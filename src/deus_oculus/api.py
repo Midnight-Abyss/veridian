@@ -674,6 +674,19 @@ def make_handler(repo: Repository, config: ServiceConfig):
             if tenant_id is None or not self._rate_limit(tenant_id, request_id, "POST", path_label, start):
                 return
 
+            content_type = self.headers.get("Content-Type", "")
+            if "application/json" not in content_type.lower():
+                self._respond_error(
+                    "POST",
+                    path_label,
+                    HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                    "unsupported_media_type",
+                    "Content-Type must be application/json",
+                    request_id,
+                    start,
+                )
+                return
+
             payload = self._read_json_body("POST", path_label, request_id, start)
             if payload is None:
                 return

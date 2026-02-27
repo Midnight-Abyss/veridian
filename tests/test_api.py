@@ -263,6 +263,23 @@ class ApiTests(unittest.TestCase):
             urlopen(req)
         self.assertEqual(ctx.exception.code, 401)
 
+    def test_unsupported_media_type(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        token = self._token(["decisions:write"])
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "text/plain",
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 415)
+
     def test_forbidden_scope(self):
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
         token = self._token(["decisions:read"])  # missing write
