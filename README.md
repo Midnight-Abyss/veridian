@@ -1,1 +1,183 @@
 # deus_oculus
+
+Deus Oculus is a fraud-intelligence platform blueprint built with **Tazama-compatible real-time decisioning** at its core.
+
+## What this repository now contains
+
+- Architecture specification and system views
+- ADRs that lock critical design decisions
+- Initial interface contract for decision envelopes
+- Deployment skeletons for Kubernetes and Terraform
+- A phased implementation roadmap
+- Example decision envelope payload (`examples/`)
+- Automated validation script and CI workflow (`scripts/`, `.github/workflows/`)
+- CLI entrypoint for local decision evaluation (`python -m deus_oculus.cli`)
+
+## Repository Structure
+
+```text
+contracts/               JSON schema contracts
+  decision-envelope.schema.json
+
+examples/
+  decision-envelope.example.json
+
+scripts/
+  validate_repo.py
+
+.github/workflows/
+  validate.yml
+
+docs/
+  architecture/
+    target-architecture.md
+  adr/
+    0001-core-decision-authority.md
+    0002-ai-advisory-rollout.md
+    0003-blockchain-audit-hashing.md
+  implementation-roadmap.md
+
+deploy/
+  kubernetes/base/
+    namespace.yaml
+    tadproc-deployment.yaml
+    ai-scorer-deployment.yaml
+  terraform/
+    main.tf
+    modules/
+      network/
+      compute/
+      data/
+      observability/
+    README.md
+```
+
+## Core Concept
+
+1. Keep deterministic rules/typologies authoritative for initial releases.
+2. Add AI in advisory/shadow mode with reason codes and strict controls.
+3. Record integrity proofs to blockchain (hashes/metadata only; no sensitive payloads).
+4. Operate cloud-natively with observability and resilience from day one.
+
+## Immediate Next Actions
+
+1. Populate cloud-provider specific Terraform module implementations.
+2. Implement transaction ingestion and rule execution services.
+3. Add schema validation in CI for `contracts/`.
+4. Introduce load/perf test harness to verify latency goals.
+
+
+## Validation
+
+Run local checks:
+
+```bash
+make validate
+```
+
+
+## Next executable step
+
+A minimal Python decision engine prototype is available in `src/deus_oculus/engine.py` to demonstrate:
+- deterministic authority (default)
+- optional policy-gated AI influence
+- canonical artifact hashing for audit integrity
+
+Run:
+
+```bash
+make validate
+make test
+python -m deus_oculus.cli examples/decision-envelope.example.json
+```
+
+
+## Commercial baseline (now implemented)
+
+This repo now includes a real HTTP service layer, not only a test prototype:
+
+- `GET /health` for health checks
+- `GET /ready` for readiness (database connectivity)
+- `POST /v1/decisions` for decisioning (authenticated)
+- `POST /v1/decisions/batch` for high-throughput batch decisioning
+- `GET /v1/decisions?transactionId=...` for retrieval
+- `GET /v1/decisions/recent?limit=...` for recent decision summaries
+- `GET /v1/audit/recent?limit=...` for recent audit trail events
+- SQLite-backed persistence of decisions
+- tenant-aware idempotent replay behavior by `(tenantId, transactionId)`
+- request correlation via `X-Request-Id`
+- per-tenant in-memory rate limiting
+- `GET /metrics` for Prometheus-style service metrics
+- `GET /openapi.json` for machine-readable API contract
+
+Run locally:
+
+```bash
+PYTHONPATH=src python -m deus_oculus.api \
+  --host 127.0.0.1 \
+  --port 8080 \
+  --db-backend sqlite \
+  --db-path ./data/deus_oculus.db \
+  --jwt-secret dev-jwt-secret \
+  --jwt-issuer deus-oculus \
+  --jwt-audience deus-oculus-api \
+  --rate-limit-per-minute 120
+```
+
+Single decision request example:
+
+```bash
+curl -sS -X POST http://127.0.0.1:8080/v1/decisions \
+  -H "Authorization: Bearer <JWT_TOKEN>" \
+  -H "X-Tenant-Id: bank-a" \
+  -H "Content-Type: application/json" \
+  --data @examples/decision-envelope.example.json
+```
+
+Batch request example:
+
+```bash
+cat <<'JSON' | curl -sS -X POST http://127.0.0.1:8080/v1/decisions/batch \
+  -H "Authorization: Bearer <JWT_TOKEN>" \
+  -H "X-Tenant-Id: bank-a" \
+  -H "Content-Type: application/json" \
+  --data @-
+{"items":[{"transactionId":"tx-2026-100001","timestamp":"2026-02-27T12:00:00Z","deterministicScore":0.7,"typologies":[{"name":"velocity","score":0.7}],"ruleSignals":[{"ruleId":"velocity-24h","triggered":true}]}]}
+JSON
+```
+
+## Platform-independent runtime options
+
+- Linux/macOS app launcher: `scripts/run-api.sh`
+- Windows CMD launcher: `scripts\run-api.cmd`
+- Windows PowerShell launcher: `scripts/run-api.ps1`
+- WSL launch path documented under `docs/platform/platform-independence.md`
+- Container image and Docker Compose for cloud-style deployment (`Dockerfile`, `docker-compose.yml`)
+
+Quick start:
+
+```bash
+make run
+```
+
+## JWT security
+
+Protected endpoints validate HS256 JWT bearer tokens with issuer/audience/expiry checks and scope + tenant authorization.
+
+Environment variables:
+
+- `DEUS_OCULUS_JWT_SECRET`
+- `DEUS_OCULUS_JWT_ISSUER` (default `deus-oculus`)
+- `DEUS_OCULUS_JWT_AUDIENCE` (default `deus-oculus-api`)
+- `DEUS_OCULUS_API_KEY`, `DEUS_OCULUS_LEGACY_API_KEY_HEADER`, and `--enable-legacy-api-key` (optional compatibility mode via header, default `X-API-Key`)
+- `DEUS_OCULUS_MAX_REQUEST_BYTES` / `--max-request-bytes` to cap POST payload sizes (default `1048576`)
+
+
+## Data backend selection
+
+The service now supports a pluggable repository backend:
+
+- SQLite (default): `--db-backend sqlite --db-path ./data/deus_oculus.db`
+- PostgreSQL: `--db-backend postgres --db-url <postgres_dsn>` (requires `psycopg` runtime dependency)
+
+See `docs/data-layer.md` for rollout notes.

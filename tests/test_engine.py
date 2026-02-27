@@ -1,0 +1,69 @@
+import json
+from pathlib import Path
+import os
+import subprocess
+import unittest
+
+from deus_oculus.engine import canonical_json_hash, evaluate_transaction
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE = ROOT / "examples" / "decision-envelope.example.json"
+
+
+class EngineTests(unittest.TestCase):
+    def load_example(self):
+        return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+
+    def test_deterministic_authority_by_default(self):
+        env = self.load_example()
+        env["deterministicScore"] = 0.91
+        env["ai"]["riskScore"] = 0.1
+
+        out = evaluate_transaction(env, ai_enforcement=False)
+        self.assertEqual(out["deterministicDecision"], "block")
+        self.assertEqual(out["finalDecision"], "block")
+
+    def test_optional_ai_policy_can_raise_to_review(self):
+        env = self.load_example()
+        env["deterministicScore"] = 0.45
+        env["ai"]["riskScore"] = 0.95
+
+        out = evaluate_transaction(env, ai_enforcement=True)
+        self.assertEqual(out["deterministicDecision"], "allow")
+        self.assertEqual(out["finalDecision"], "review")
+
+    def test_canonical_hash_stable(self):
+        payload_a = {"b": 1, "a": 2}
+        payload_b = {"a": 2, "b": 1}
+        self.assertEqual(canonical_json_hash(payload_a), canonical_json_hash(payload_b))
+
+    def test_validation_rejects_missing_field(self):
+        env = self.load_example()
+        env.pop("transactionId")
+        with self.assertRaisesRegex(ValueError, "missing required field"):
+            evaluate_transaction(env)
+
+    def test_validation_rejects_invalid_score(self):
+        env = self.load_example()
+        env["deterministicScore"] = 1.5
+        with self.assertRaisesRegex(ValueError, "must be in \[0,1\]"):
+            evaluate_transaction(env)
+
+    def test_cli_executes(self):
+        cmd = [
+            "python",
+            "-m",
+            "deus_oculus.cli",
+            str(EXAMPLE),
+            "--ai-enforcement",
+        ]
+        env = os.environ.copy()
+        env["PYTHONPATH"] = "src"
+        out = subprocess.check_output(cmd, cwd=ROOT, env=env, text=True)
+        parsed = json.loads(out)
+        self.assertIn("finalDecision", parsed)
+        self.assertIn("audit", parsed)
+
+
+if __name__ == "__main__":
+    unittest.main()

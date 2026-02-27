@@ -1,0 +1,819 @@
+"""HTTP API service for Deus Oculus decisioning.
+
+Production-oriented baseline features:
+- health and readiness endpoints
+- JWT-authenticated decision endpoints (legacy API-key optional)
+- pluggable repository backends (SQLite + PostgreSQL)
+- tenant-aware idempotency by (tenant_id, transaction_id)
+- decision and audit retrieval endpoints
+- in-memory per-tenant rate limiting
+- Prometheus-style metrics endpoint
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import hmac
+import json
+import os
+import sqlite3
+import threading
+import time
+import uuid
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Protocol
+from urllib.parse import parse_qs, urlparse
+
+from .engine import evaluate_transaction
+
+OPENAPI_SPEC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.json"
+
+
+@dataclass(frozen=True)
+class ServiceConfig:
+    host: str = "0.0.0.0"
+    port: int = 8080
+    db_path: str = "deus_oculus.db"
+    db_backend: str = "sqlite"
+    db_url: str = ""
+    default_ai_enforcement: bool = False
+    rate_limit_per_minute: int = 120
+    jwt_secret: str = "dev-jwt-secret"
+    jwt_issuer: str = "deus-oculus"
+    jwt_audience: str = "deus-oculus-api"
+    enable_legacy_api_key: bool = False
+    api_key: str = ""
+    legacy_api_key_header: str = "X-API-Key"
+    max_request_bytes: int = 1_048_576
+
+
+@dataclass(frozen=True)
+class AuthContext:
+    subject: str
+    scopes: set[str]
+    tenants: set[str]
+
+
+class Repository(Protocol):
+    def ping(self) -> bool: ...
+    def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None: ...
+    def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict[str, Any]]: ...
+    def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]: ...
+    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None) -> None: ...
+    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None: ...
+
+
+class SQLiteDecisionRepository:
+    def __init__(self, db_path: str) -> None:
+        self.db_path = db_path
+        self._init_db()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def ping(self) -> bool:
+        try:
+            with self._connect() as conn:
+                conn.execute("SELECT 1")
+            return True
+        except sqlite3.Error:
+            return False
+
+    def _init_db(self) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS decisions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tenant_id TEXT NOT NULL,
+                    transaction_id TEXT NOT NULL,
+                    request_json TEXT NOT NULL,
+                    response_json TEXT NOT NULL,
+                    deterministic_decision TEXT NOT NULL,
+                    final_decision TEXT NOT NULL,
+                    artifact_hash TEXT NOT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(tenant_id, transaction_id)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    tenant_id TEXT NOT NULL,
+                    transaction_id TEXT,
+                    event_type TEXT NOT NULL,
+                    details_json TEXT NOT NULL,
+                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+            conn.commit()
+
+    def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT response_json FROM decisions WHERE tenant_id = ? AND transaction_id = ?",
+                (tenant_id, transaction_id),
+            ).fetchone()
+        return None if not row else json.loads(row["response_json"])
+
+    def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT transaction_id, deterministic_decision, final_decision, artifact_hash, created_at
+                FROM decisions WHERE tenant_id = ? ORDER BY id DESC LIMIT ?
+                """,
+                (tenant_id, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT transaction_id, event_type, details_json, created_at
+                FROM audit_events WHERE tenant_id = ? ORDER BY id DESC LIMIT ?
+                """,
+                (tenant_id, limit),
+            ).fetchall()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            item["details"] = json.loads(item.pop("details_json"))
+            items.append(item)
+        return items
+
+    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO audit_events (tenant_id, transaction_id, event_type, details_json) VALUES (?, ?, ?, ?)",
+                (tenant_id, transaction_id, event_type, json.dumps(details, sort_keys=True)),
+            )
+            conn.commit()
+
+    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO decisions (
+                    tenant_id, transaction_id, request_json, response_json,
+                    deterministic_decision, final_decision, artifact_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tenant_id,
+                    transaction_id,
+                    json.dumps(request_payload, sort_keys=True),
+                    json.dumps(response_payload, sort_keys=True),
+                    response_payload["deterministicDecision"],
+                    response_payload["finalDecision"],
+                    response_payload["audit"]["artifactHash"],
+                ),
+            )
+            conn.commit()
+        self.add_audit_event(
+            tenant_id=tenant_id,
+            transaction_id=transaction_id,
+            event_type="decision.saved",
+            details={
+                "finalDecision": response_payload["finalDecision"],
+                "deterministicDecision": response_payload["deterministicDecision"],
+                "artifactHash": response_payload["audit"]["artifactHash"],
+            },
+        )
+
+
+class PostgresDecisionRepository:
+    """PostgreSQL repository backend.
+
+    Requires psycopg package at runtime when selected.
+    """
+
+    def __init__(self, db_url: str) -> None:
+        try:
+            import psycopg  # type: ignore
+        except Exception as exc:
+            raise RuntimeError("psycopg is required for postgres backend") from exc
+        self._psycopg = psycopg
+        self.db_url = db_url
+        self._init_db()
+
+    def _connect(self):
+        return self._psycopg.connect(self.db_url)
+
+    def ping(self) -> bool:
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1")
+            return True
+        except Exception:
+            return False
+
+    def _init_db(self) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS decisions (
+                        id BIGSERIAL PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        transaction_id TEXT NOT NULL,
+                        request_json JSONB NOT NULL,
+                        response_json JSONB NOT NULL,
+                        deterministic_decision TEXT NOT NULL,
+                        final_decision TEXT NOT NULL,
+                        artifact_hash TEXT NOT NULL,
+                        created_at TIMESTAMPTZ DEFAULT NOW(),
+                        UNIQUE(tenant_id, transaction_id)
+                    )
+                    """
+                )
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS audit_events (
+                        id BIGSERIAL PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        transaction_id TEXT,
+                        event_type TEXT NOT NULL,
+                        details_json JSONB NOT NULL,
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                    """
+                )
+            conn.commit()
+
+    def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT response_json FROM decisions WHERE tenant_id = %s AND transaction_id = %s",
+                    (tenant_id, transaction_id),
+                )
+                row = cur.fetchone()
+        return None if not row else row[0]
+
+    def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
+                cur.execute(
+                    """
+                    SELECT transaction_id, deterministic_decision, final_decision, artifact_hash, created_at
+                    FROM decisions WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
+                    """,
+                    (tenant_id, limit),
+                )
+                rows = cur.fetchall()
+        return [dict(row) for row in rows]
+
+    def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            with conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
+                cur.execute(
+                    """
+                    SELECT transaction_id, event_type, details_json, created_at
+                    FROM audit_events WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
+                    """,
+                    (tenant_id, limit),
+                )
+                rows = cur.fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            item["details"] = item.pop("details_json")
+            out.append(item)
+        return out
+
+    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO audit_events (tenant_id, transaction_id, event_type, details_json) VALUES (%s, %s, %s, %s)",
+                    (tenant_id, transaction_id, event_type, json.dumps(details, sort_keys=True)),
+                )
+            conn.commit()
+
+    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None:
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO decisions (
+                        tenant_id, transaction_id, request_json, response_json,
+                        deterministic_decision, final_decision, artifact_hash
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        tenant_id,
+                        transaction_id,
+                        json.dumps(request_payload, sort_keys=True),
+                        json.dumps(response_payload, sort_keys=True),
+                        response_payload["deterministicDecision"],
+                        response_payload["finalDecision"],
+                        response_payload["audit"]["artifactHash"],
+                    ),
+                )
+            conn.commit()
+        self.add_audit_event(
+            tenant_id=tenant_id,
+            transaction_id=transaction_id,
+            event_type="decision.saved",
+            details={
+                "finalDecision": response_payload["finalDecision"],
+                "deterministicDecision": response_payload["deterministicDecision"],
+                "artifactHash": response_payload["audit"]["artifactHash"],
+            },
+        )
+
+
+def create_repository(config: ServiceConfig) -> Repository:
+    if config.db_backend == "sqlite":
+        return SQLiteDecisionRepository(config.db_path)
+    if config.db_backend == "postgres":
+        if not config.db_url:
+            raise RuntimeError("db_url is required for postgres backend")
+        return PostgresDecisionRepository(config.db_url)
+    raise RuntimeError(f"unsupported db backend: {config.db_backend}")
+
+
+class TenantRateLimiter:
+    def __init__(self, limit_per_minute: int) -> None:
+        self.limit_per_minute = max(1, limit_per_minute)
+        self._events: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, tenant_id: str) -> bool:
+        now = time.time()
+        threshold = now - 60.0
+        q = self._events[tenant_id]
+        while q and q[0] < threshold:
+            q.popleft()
+        if len(q) >= self.limit_per_minute:
+            return False
+        q.append(now)
+        return True
+
+
+class InMemoryMetrics:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.requests_total: dict[tuple[str, str, int], int] = defaultdict(int)
+        self.duration_sum_seconds: dict[tuple[str, str], float] = defaultdict(float)
+        self.duration_count: dict[tuple[str, str], int] = defaultdict(int)
+
+    def observe(self, method: str, path: str, status: int, duration_s: float) -> None:
+        with self._lock:
+            self.requests_total[(method, path, status)] += 1
+            self.duration_sum_seconds[(method, path)] += duration_s
+            self.duration_count[(method, path)] += 1
+
+    def render_prometheus(self) -> str:
+        with self._lock:
+            lines = [
+                "# HELP deus_oculus_http_requests_total Total HTTP requests",
+                "# TYPE deus_oculus_http_requests_total counter",
+            ]
+            for (method, path, status), value in sorted(self.requests_total.items()):
+                lines.append(f'deus_oculus_http_requests_total{{method="{method}",path="{path}",status="{status}"}} {value}')
+
+            lines += [
+                "# HELP deus_oculus_http_request_duration_seconds_sum Sum of request durations in seconds",
+                "# TYPE deus_oculus_http_request_duration_seconds_sum counter",
+            ]
+            for (method, path), value in sorted(self.duration_sum_seconds.items()):
+                lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {value:.6f}')
+
+            lines += [
+                "# HELP deus_oculus_http_request_duration_seconds_count Count of request durations",
+                "# TYPE deus_oculus_http_request_duration_seconds_count counter",
+            ]
+            for (method, path), value in sorted(self.duration_count.items()):
+                lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {value}')
+            return "\n".join(lines) + "\n"
+
+
+def _b64url_decode(data: str) -> bytes:
+    padding = "=" * (-len(data) % 4)
+    return base64.urlsafe_b64decode(data + padding)
+
+
+def _decode_jwt(token: str, config: ServiceConfig) -> AuthContext | None:
+    try:
+        header_b64, payload_b64, sig_b64 = token.split(".")
+    except ValueError:
+        return None
+
+    try:
+        header = json.loads(_b64url_decode(header_b64))
+        payload = json.loads(_b64url_decode(payload_b64))
+    except Exception:
+        return None
+
+    if header.get("alg") != "HS256":
+        return None
+    if "typ" in header and header.get("typ") != "JWT":
+        return None
+
+    signing_input = f"{header_b64}.{payload_b64}".encode("utf-8")
+    expected_sig = hmac.new(config.jwt_secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    try:
+        provided_sig = _b64url_decode(sig_b64)
+    except Exception:
+        return None
+
+    if not hmac.compare_digest(expected_sig, provided_sig):
+        return None
+
+    if payload.get("iss") != config.jwt_issuer:
+        return None
+
+    aud = payload.get("aud")
+    if isinstance(aud, list):
+        if config.jwt_audience not in aud:
+            return None
+    elif aud != config.jwt_audience:
+        return None
+
+    exp = payload.get("exp")
+    if not isinstance(exp, (int, float)) or time.time() >= float(exp):
+        return None
+
+    subject = str(payload.get("sub", "unknown"))
+    scopes: set[str] = set()
+    if isinstance(payload.get("scope"), str):
+        scopes |= {s for s in payload["scope"].split(" ") if s}
+    if isinstance(payload.get("scopes"), list):
+        scopes |= {str(s) for s in payload["scopes"]}
+
+    tenants: set[str] = set()
+    if isinstance(payload.get("tenant"), str):
+        tenants.add(payload["tenant"])
+    if isinstance(payload.get("tenants"), list):
+        tenants |= {str(t) for t in payload["tenants"]}
+
+    if not scopes or not tenants:
+        return None
+
+    return AuthContext(subject=subject, scopes=scopes, tenants=tenants)
+
+
+def _json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict[str, Any], request_id: str) -> None:
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(encoded)))
+    handler.send_header("X-Request-Id", request_id)
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+    handler.wfile.write(encoded)
+
+
+def make_handler(repo: Repository, config: ServiceConfig):
+    rate_limiter = TenantRateLimiter(config.rate_limit_per_minute)
+    metrics = InMemoryMetrics()
+
+    class Handler(BaseHTTPRequestHandler):
+        def _request_id(self) -> str:
+            return self.headers.get("X-Request-Id") or str(uuid.uuid4())
+
+        def _record(self, method: str, path: str, status: int, start_time: float) -> None:
+            metrics.observe(method, path, status, time.time() - start_time)
+
+        def _respond_json(self, method: str, path: str, status: int, payload: dict[str, Any], request_id: str, start_time: float) -> None:
+            payload.setdefault("requestId", request_id)
+            _json_response(self, status, payload, request_id)
+            self._record(method, path, status, start_time)
+
+        def _respond_error(self, method: str, path: str, status: int, code: str, message: str, request_id: str, start_time: float) -> None:
+            self._respond_json(method, path, status, {"error": {"code": code, "message": message}}, request_id, start_time)
+
+        def _authorize(self, request_id: str, method: str, path: str, start_time: float, required_scope: str) -> AuthContext | None:
+            ctx: AuthContext | None = None
+
+            auth = self.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                token = auth.split(" ", 1)[1]
+                ctx = _decode_jwt(token, config)
+
+            if ctx is None and config.enable_legacy_api_key and self.headers.get(config.legacy_api_key_header, "") == config.api_key:
+                ctx = AuthContext(subject="legacy-api-key", scopes={"*"}, tenants={"*"})
+
+            if ctx is None:
+                self._respond_error(
+                    method,
+                    path,
+                    HTTPStatus.UNAUTHORIZED,
+                    "unauthorized",
+                    "missing or invalid bearer token (or legacy API key)",
+                    request_id,
+                    start_time,
+                )
+                return None
+
+            if required_scope not in ctx.scopes and "*" not in ctx.scopes:
+                self._respond_error(method, path, HTTPStatus.FORBIDDEN, "forbidden", f"missing scope: {required_scope}", request_id, start_time)
+                return None
+            return ctx
+
+        def _tenant_id(self, ctx: AuthContext, request_id: str, method: str, path: str, start_time: float) -> str | None:
+            tenant_id = self.headers.get("X-Tenant-Id", "").strip()
+            if not tenant_id:
+                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "tenant_required", "X-Tenant-Id header is required", request_id, start_time)
+                return None
+            if tenant_id not in ctx.tenants and "*" not in ctx.tenants:
+                self._respond_error(method, path, HTTPStatus.FORBIDDEN, "tenant_forbidden", "token does not permit this tenant", request_id, start_time)
+                return None
+            return tenant_id
+
+        def _rate_limit(self, tenant_id: str, request_id: str, method: str, path: str, start_time: float) -> bool:
+            if not rate_limiter.allow(tenant_id):
+                self._respond_error(method, path, HTTPStatus.TOO_MANY_REQUESTS, "rate_limited", "tenant rate limit exceeded", request_id, start_time)
+                return False
+            return True
+
+        def _read_json_body(self, method: str, path: str, request_id: str, start_time: float) -> dict[str, Any] | list[Any] | None:
+            raw_content_length = self.headers.get("Content-Length", "")
+            try:
+                content_length = int(raw_content_length)
+            except ValueError:
+                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_content_length", "Content-Length must be an integer", request_id, start_time)
+                return None
+
+            if content_length < 0:
+                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_content_length", "Content-Length must be non-negative", request_id, start_time)
+                return None
+            if content_length == 0:
+                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_json", "request body must not be empty", request_id, start_time)
+                return None
+            if content_length > config.max_request_bytes:
+                self._respond_error(method, path, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "payload_too_large", f"request body exceeds {config.max_request_bytes} bytes", request_id, start_time)
+                return None
+
+            raw_body = self.rfile.read(content_length)
+            if len(raw_body) != content_length:
+                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_content_length", "Content-Length does not match request body", request_id, start_time)
+                return None
+
+            try:
+                return json.loads(raw_body.decode("utf-8"))
+            except json.JSONDecodeError:
+                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_json", "request body must be valid JSON", request_id, start_time)
+                return None
+
+        def do_GET(self) -> None:  # noqa: N802
+            request_id = self._request_id()
+            start = time.time()
+            parsed = urlparse(self.path)
+
+            if parsed.path == "/health":
+                self._respond_json("GET", "/health", HTTPStatus.OK, {"status": "ok"}, request_id, start)
+                return
+            if parsed.path == "/ready":
+                if not repo.ping():
+                    self._respond_error("GET", "/ready", HTTPStatus.SERVICE_UNAVAILABLE, "db_unavailable", "database unavailable", request_id, start)
+                    return
+                self._respond_json("GET", "/ready", HTTPStatus.OK, {"status": "ready"}, request_id, start)
+                return
+            if parsed.path == "/metrics":
+                body = metrics.render_prometheus().encode("utf-8")
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/plain; version=0.0.4")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                self._record("GET", "/metrics", HTTPStatus.OK, start)
+                return
+            if parsed.path == "/openapi.json":
+                body = OPENAPI_SPEC_PATH.read_bytes()
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+                self._record("GET", "/openapi.json", HTTPStatus.OK, start)
+                return
+
+            if parsed.path == "/v1/decisions":
+                ctx = self._authorize(request_id, "GET", "/v1/decisions", start, "decisions:read")
+                if ctx is None:
+                    return
+                tenant_id = self._tenant_id(ctx, request_id, "GET", "/v1/decisions", start)
+                if tenant_id is None or not self._rate_limit(tenant_id, request_id, "GET", "/v1/decisions", start):
+                    return
+                tx = parse_qs(parsed.query).get("transactionId", [""])[0]
+                if not tx:
+                    self._respond_error("GET", "/v1/decisions", HTTPStatus.BAD_REQUEST, "transaction_required", "transactionId query parameter is required", request_id, start)
+                    return
+                existing = repo.get_by_transaction_id(tenant_id, tx)
+                if existing is None:
+                    self._respond_error("GET", "/v1/decisions", HTTPStatus.NOT_FOUND, "not_found", "decision not found", request_id, start)
+                    return
+                existing["idempotent"] = True
+                self._respond_json("GET", "/v1/decisions", HTTPStatus.OK, existing, request_id, start)
+                return
+
+            if parsed.path == "/v1/decisions/recent":
+                ctx = self._authorize(request_id, "GET", "/v1/decisions/recent", start, "decisions:read")
+                if ctx is None:
+                    return
+                tenant_id = self._tenant_id(ctx, request_id, "GET", "/v1/decisions/recent", start)
+                if tenant_id is None or not self._rate_limit(tenant_id, request_id, "GET", "/v1/decisions/recent", start):
+                    return
+                raw_limit = parse_qs(parsed.query).get("limit", ["20"])[0]
+                try:
+                    limit = max(1, min(100, int(raw_limit)))
+                except ValueError:
+                    self._respond_error("GET", "/v1/decisions/recent", HTTPStatus.BAD_REQUEST, "invalid_limit", "limit must be an integer", request_id, start)
+                    return
+                self._respond_json("GET", "/v1/decisions/recent", HTTPStatus.OK, {"items": repo.list_recent(tenant_id, limit)}, request_id, start)
+                return
+
+            if parsed.path == "/v1/audit/recent":
+                ctx = self._authorize(request_id, "GET", "/v1/audit/recent", start, "audit:read")
+                if ctx is None:
+                    return
+                tenant_id = self._tenant_id(ctx, request_id, "GET", "/v1/audit/recent", start)
+                if tenant_id is None or not self._rate_limit(tenant_id, request_id, "GET", "/v1/audit/recent", start):
+                    return
+                raw_limit = parse_qs(parsed.query).get("limit", ["50"])[0]
+                try:
+                    limit = max(1, min(200, int(raw_limit)))
+                except ValueError:
+                    self._respond_error("GET", "/v1/audit/recent", HTTPStatus.BAD_REQUEST, "invalid_limit", "limit must be an integer", request_id, start)
+                    return
+                self._respond_json("GET", "/v1/audit/recent", HTTPStatus.OK, {"items": repo.list_recent_audit(tenant_id, limit)}, request_id, start)
+                return
+
+            self._respond_error("GET", parsed.path or "unknown", HTTPStatus.NOT_FOUND, "not_found", "endpoint not found", request_id, start)
+
+        def do_POST(self) -> None:  # noqa: N802
+            request_id = self._request_id()
+            start = time.time()
+            if self.path not in {"/v1/decisions", "/v1/decisions/batch"}:
+                self._respond_error("POST", self.path, HTTPStatus.NOT_FOUND, "not_found", "endpoint not found", request_id, start)
+                return
+
+            path_label = self.path
+            ctx = self._authorize(request_id, "POST", path_label, start, "decisions:write")
+            if ctx is None:
+                return
+            tenant_id = self._tenant_id(ctx, request_id, "POST", path_label, start)
+            if tenant_id is None or not self._rate_limit(tenant_id, request_id, "POST", path_label, start):
+                return
+
+            payload = self._read_json_body("POST", path_label, request_id, start)
+            if payload is None:
+                return
+
+            ai_enforcement = self.headers.get("X-AI-Enforcement", "false").lower() == "true"
+            if not ai_enforcement:
+                ai_enforcement = config.default_ai_enforcement
+
+            if self.path == "/v1/decisions":
+                tx_id = payload.get("transactionId") if isinstance(payload, dict) else None
+                if not isinstance(tx_id, str) or not tx_id:
+                    self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "transaction_required", "transactionId is required", request_id, start)
+                    return
+                existing = repo.get_by_transaction_id(tenant_id, tx_id)
+                if existing is not None:
+                    existing["idempotent"] = True
+                    self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, existing, request_id, start)
+                    return
+                try:
+                    result = evaluate_transaction(payload, ai_enforcement=ai_enforcement)
+                except ValueError as exc:
+                    self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "validation_error", str(exc), request_id, start)
+                    return
+                repo.save_decision(tenant_id, tx_id, payload, result)
+                result["idempotent"] = False
+                self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, result, request_id, start)
+                return
+
+            if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
+                self._respond_error("POST", "/v1/decisions/batch", HTTPStatus.BAD_REQUEST, "items_required", "request body must include an items array", request_id, start)
+                return
+            items = payload["items"]
+            if not items:
+                self._respond_error("POST", "/v1/decisions/batch", HTTPStatus.BAD_REQUEST, "items_required", "items array cannot be empty", request_id, start)
+                return
+            if len(items) > 100:
+                self._respond_error("POST", "/v1/decisions/batch", HTTPStatus.BAD_REQUEST, "batch_too_large", "max 100 items per batch", request_id, start)
+                return
+
+            out_items: list[dict[str, Any]] = []
+            saved = failed = 0
+            for idx, item in enumerate(items):
+                if not isinstance(item, dict):
+                    out_items.append({"index": idx, "error": {"code": "invalid_item", "message": "item must be an object"}})
+                    failed += 1
+                    continue
+                tx_id = item.get("transactionId")
+                if not isinstance(tx_id, str) or not tx_id:
+                    out_items.append({"index": idx, "error": {"code": "transaction_required", "message": "transactionId is required"}})
+                    failed += 1
+                    continue
+                existing = repo.get_by_transaction_id(tenant_id, tx_id)
+                if existing is not None:
+                    existing["idempotent"] = True
+                    out_items.append({"index": idx, "transactionId": tx_id, "result": existing})
+                    continue
+                try:
+                    decision = evaluate_transaction(item, ai_enforcement=ai_enforcement)
+                except ValueError as exc:
+                    out_items.append({"index": idx, "transactionId": tx_id, "error": {"code": "validation_error", "message": str(exc)}})
+                    failed += 1
+                    continue
+                repo.save_decision(tenant_id, tx_id, item, decision)
+                decision["idempotent"] = False
+                out_items.append({"index": idx, "transactionId": tx_id, "result": decision})
+                saved += 1
+
+            self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), "items": out_items}, request_id, start)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A003
+            print(json.dumps({"msg": format % args, "client": self.client_address[0]}))
+
+    return Handler
+
+
+def create_server(config: ServiceConfig) -> ThreadingHTTPServer:
+    repo = create_repository(config)
+    handler_cls = make_handler(repo, config)
+    return ThreadingHTTPServer((config.host, config.port), handler_cls)
+
+
+def parse_args() -> ServiceConfig:
+    parser = argparse.ArgumentParser(description="Run Deus Oculus HTTP decision service")
+    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--port", default=8080, type=int)
+    parser.add_argument("--db-path", default="deus_oculus.db")
+    parser.add_argument("--db-backend", default="sqlite", choices=["sqlite", "postgres"])
+    parser.add_argument("--db-url", default=os.getenv("DEUS_OCULUS_DB_URL", ""))
+    parser.add_argument("--default-ai-enforcement", action="store_true")
+    parser.add_argument("--rate-limit-per-minute", default=120, type=int)
+    parser.add_argument("--jwt-secret", default=os.getenv("DEUS_OCULUS_JWT_SECRET", "dev-jwt-secret"))
+    parser.add_argument("--jwt-issuer", default=os.getenv("DEUS_OCULUS_JWT_ISSUER", "deus-oculus"))
+    parser.add_argument("--jwt-audience", default=os.getenv("DEUS_OCULUS_JWT_AUDIENCE", "deus-oculus-api"))
+    parser.add_argument("--enable-legacy-api-key", action="store_true")
+    parser.add_argument("--api-key", default=os.getenv("DEUS_OCULUS_API_KEY", "dev-api-key"))
+    parser.add_argument("--legacy-api-key-header", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_HEADER", "X-API-Key"))
+    parser.add_argument("--max-request-bytes", default=int(os.getenv("DEUS_OCULUS_MAX_REQUEST_BYTES", "1048576")), type=int)
+    args = parser.parse_args()
+    return ServiceConfig(
+        host=args.host,
+        port=args.port,
+        db_path=args.db_path,
+        db_backend=args.db_backend,
+        db_url=args.db_url,
+        default_ai_enforcement=args.default_ai_enforcement,
+        rate_limit_per_minute=args.rate_limit_per_minute,
+        jwt_secret=args.jwt_secret,
+        jwt_issuer=args.jwt_issuer,
+        jwt_audience=args.jwt_audience,
+        enable_legacy_api_key=args.enable_legacy_api_key,
+        api_key=args.api_key,
+        legacy_api_key_header=args.legacy_api_key_header,
+        max_request_bytes=max(1024, args.max_request_bytes),
+    )
+
+
+def main() -> int:
+    config = parse_args()
+    if config.db_backend == "sqlite":
+        Path(config.db_path).parent.mkdir(parents=True, exist_ok=True)
+    server = create_server(config)
+    print(json.dumps({
+        "service": "deus-oculus",
+        "host": config.host,
+        "port": config.port,
+        "db_backend": config.db_backend,
+        "db_path": config.db_path if config.db_backend == "sqlite" else None,
+        "db_url_set": bool(config.db_url),
+        "default_ai_enforcement": config.default_ai_enforcement,
+        "auth": "jwt",
+        "jwt_issuer": config.jwt_issuer,
+        "jwt_audience": config.jwt_audience,
+        "legacy_api_key_enabled": config.enable_legacy_api_key,
+        "legacy_api_key_header": config.legacy_api_key_header,
+        "max_request_bytes": config.max_request_bytes,
+        "rate_limit_per_minute": config.rate_limit_per_minute,
+    }))
+    server.serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

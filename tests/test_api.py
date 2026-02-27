@@ -1,0 +1,403 @@
+import base64
+import hashlib
+import hmac
+import json
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from deus_oculus.api import ServiceConfig, create_server
+
+ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode("utf-8").rstrip("=")
+
+
+def build_jwt(secret: str, issuer: str, audience: str, scopes: list[str], tenants: list[str], sub: str = "tester", exp_s: int = 3600) -> str:
+    header = {"alg": "HS256", "typ": "JWT"}
+    payload = {
+        "sub": sub,
+        "iss": issuer,
+        "aud": audience,
+        "exp": int(time.time()) + exp_s,
+        "scope": " ".join(scopes),
+        "tenants": tenants,
+    }
+    h = _b64url(json.dumps(header, separators=(",", ":")).encode())
+    p = _b64url(json.dumps(payload, separators=(",", ":")).encode())
+    sig = hmac.new(secret.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest()
+    s = _b64url(sig)
+    return f"{h}.{p}.{s}"
+
+
+class ApiTests(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        db_path = str(Path(self.tempdir.name) / "decisions.db")
+        self.jwt_secret = "test-secret"
+        self.jwt_issuer = "deus-oculus"
+        self.jwt_audience = "deus-oculus-api"
+        self.tenant = "bank-a"
+        self.server = create_server(
+            ServiceConfig(
+                host="127.0.0.1",
+                port=0,
+                db_path=db_path,
+                jwt_secret=self.jwt_secret,
+                jwt_issuer=self.jwt_issuer,
+                jwt_audience=self.jwt_audience,
+                rate_limit_per_minute=500,
+            )
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        host, port = self.server.server_address
+        self.base_url = f"http://{host}:{port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+        self.tempdir.cleanup()
+
+    def _token(self, scopes: list[str], tenants: list[str] | None = None):
+        return build_jwt(
+            secret=self.jwt_secret,
+            issuer=self.jwt_issuer,
+            audience=self.jwt_audience,
+            scopes=scopes,
+            tenants=tenants or [self.tenant],
+        )
+
+    def _post(self, payload: dict, headers: dict[str, str] | None = None, scopes: list[str] | None = None) -> dict:
+        token = self._token(scopes or ["decisions:write", "decisions:read", "audit:read"])
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+                **(headers or {}),
+            },
+            method="POST",
+        )
+        with urlopen(req) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def _get(self, path: str, headers: dict[str, str] | None = None, scopes: list[str] | None = None) -> tuple[dict, dict]:
+        token = self._token(scopes or ["decisions:read", "audit:read"])
+        req = Request(
+            self.base_url + path,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+                **(headers or {}),
+            },
+            method="GET",
+        )
+        with urlopen(req) as resp:
+            return json.loads(resp.read().decode("utf-8")), dict(resp.headers)
+
+    def test_health(self):
+        with urlopen(self.base_url + "/health") as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(body["status"], "ok")
+
+    def test_ready(self):
+        with urlopen(self.base_url + "/ready") as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(body["status"], "ready")
+
+    def test_decision_endpoint(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        out = self._post(payload)
+        self.assertIn("finalDecision", out)
+        self.assertFalse(out["idempotent"])
+
+    def test_idempotent_replay(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        first = self._post(payload)
+        second = self._post(payload)
+        self.assertEqual(first["audit"]["artifactHash"], second["audit"]["artifactHash"])
+        self.assertTrue(second["idempotent"])
+
+    def test_get_by_transaction(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        tx_id = payload["transactionId"]
+        self._post(payload)
+        got, _ = self._get(f"/v1/decisions?transactionId={tx_id}")
+        self.assertTrue(got["idempotent"])
+        self.assertIn("audit", got)
+
+    def test_get_recent(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        self._post(payload)
+        got, _ = self._get("/v1/decisions/recent?limit=10")
+        self.assertIn("items", got)
+        self.assertGreaterEqual(len(got["items"]), 1)
+
+    def test_audit_recent(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        self._post(payload)
+        got, _ = self._get("/v1/audit/recent?limit=10")
+        self.assertIn("items", got)
+        self.assertGreaterEqual(len(got["items"]), 1)
+        self.assertEqual(got["items"][0]["event_type"], "decision.saved")
+
+    def test_batch_decisions(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        payload2 = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        payload2["transactionId"] = "tx-2026-000002"
+        token = self._token(["decisions:write"])
+        req = Request(
+            self.base_url + "/v1/decisions/batch",
+            data=json.dumps({"items": [payload, payload2]}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with urlopen(req) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(out["total"], 2)
+        self.assertEqual(out["saved"], 2)
+        self.assertEqual(out["failed"], 0)
+
+    def test_openapi(self):
+        req = Request(self.base_url + "/openapi.json", method="GET")
+        with urlopen(req) as resp:
+            spec = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(spec["openapi"], "3.0.3")
+        self.assertIn("/v1/decisions", spec["paths"])
+        self.assertIn("legacyApiKey", spec["components"]["securitySchemes"])
+
+    def test_payload_too_large(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+        self.server = create_server(
+            ServiceConfig(
+                host="127.0.0.1",
+                port=0,
+                db_path=str(Path(self.tempdir.name) / "decisions-small-limit.db"),
+                jwt_secret=self.jwt_secret,
+                jwt_issuer=self.jwt_issuer,
+                jwt_audience=self.jwt_audience,
+                rate_limit_per_minute=500,
+                max_request_bytes=128,
+            )
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        host, port = self.server.server_address
+        self.base_url = f"http://{host}:{port}"
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        token = self._token(["decisions:write"])
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 413)
+
+    def test_jwt_without_tenants_or_scopes_rejected(self):
+        header = {"alg": "HS256", "typ": "JWT"}
+        payload = {
+            "sub": "tester",
+            "iss": self.jwt_issuer,
+            "aud": self.jwt_audience,
+            "exp": int(time.time()) + 3600,
+        }
+        h = _b64url(json.dumps(header, separators=(",", ":")).encode())
+        p = _b64url(json.dumps(payload, separators=(",", ":")).encode())
+        sig = hmac.new(self.jwt_secret.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest()
+        token = f"{h}.{p}.{_b64url(sig)}"
+
+        req = Request(
+            self.base_url + "/v1/decisions/recent?limit=10",
+            headers={"Authorization": f"Bearer {token}", "X-Tenant-Id": self.tenant},
+            method="GET",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 401)
+
+    def test_metrics(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        self._post(payload)
+        req = Request(self.base_url + "/metrics", method="GET")
+        with urlopen(req) as resp:
+            text = resp.read().decode("utf-8")
+            headers = dict(resp.headers)
+        self.assertIn("deus_oculus_http_requests_total", text)
+        self.assertEqual(headers.get("Content-Type"), "text/plain; version=0.0.4")
+
+    def test_unauthorized(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 401)
+
+    def test_forbidden_scope(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        token = self._token(["decisions:read"])  # missing write
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": self.tenant},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
+
+
+    def test_legacy_api_key_header_authorized_when_enabled(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+        self.server = create_server(
+            ServiceConfig(
+                host="127.0.0.1",
+                port=0,
+                db_path=str(Path(self.tempdir.name) / "decisions-legacy.db"),
+                jwt_secret=self.jwt_secret,
+                jwt_issuer=self.jwt_issuer,
+                jwt_audience=self.jwt_audience,
+                rate_limit_per_minute=500,
+                enable_legacy_api_key=True,
+                api_key="legacy-secret",
+            )
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        host, port = self.server.server_address
+        self.base_url = f"http://{host}:{port}"
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            method="POST",
+        )
+        with urlopen(req) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+        self.assertIn("finalDecision", out)
+
+    def test_legacy_api_key_in_bearer_token_not_accepted(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+        self.server = create_server(
+            ServiceConfig(
+                host="127.0.0.1",
+                port=0,
+                db_path=str(Path(self.tempdir.name) / "decisions-legacy-bearer.db"),
+                jwt_secret=self.jwt_secret,
+                jwt_issuer=self.jwt_issuer,
+                jwt_audience=self.jwt_audience,
+                rate_limit_per_minute=500,
+                enable_legacy_api_key=True,
+                api_key="legacy-secret",
+            )
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        host, port = self.server.server_address
+        self.base_url = f"http://{host}:{port}"
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer legacy-secret",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 401)
+
+    def test_tenant_forbidden(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        token = self._token(["decisions:write"], tenants=["bank-z"])
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": self.tenant},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
+
+
+class ApiRateLimitTests(unittest.TestCase):
+    def test_rate_limit(self):
+        with tempfile.TemporaryDirectory() as td:
+            secret = "s"
+            server = create_server(
+                ServiceConfig(host="127.0.0.1", port=0, db_path=str(Path(td) / "d.db"), jwt_secret=secret, rate_limit_per_minute=1)
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            host, port = server.server_address
+            base = f"http://{host}:{port}"
+
+            payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+            req1 = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+            with urlopen(req1):
+                pass
+            req2 = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+            with self.assertRaises(HTTPError) as ctx:
+                urlopen(req2)
+            self.assertEqual(ctx.exception.code, 429)
+
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class RepositoryConfigTests(unittest.TestCase):
+    def test_postgres_backend_requires_db_url(self):
+        from deus_oculus.api import ServiceConfig, create_repository
+
+        with self.assertRaises(RuntimeError):
+            create_repository(ServiceConfig(db_backend="postgres", db_url=""))

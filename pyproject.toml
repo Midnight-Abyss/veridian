@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deus-oculus"
+version = "0.1.0"
+description = "Deus Oculus minimal decision engine prototype"
+requires-python = ">=3.10"
+
+[project.scripts]
+deus-oculus-eval = "deus_oculus.cli:main"
+deus-oculus-server = "deus_oculus.api:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

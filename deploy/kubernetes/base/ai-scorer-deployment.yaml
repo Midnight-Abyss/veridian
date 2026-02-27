@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-scorer
+  namespace: deus-oculus
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ai-scorer
+  template:
+    metadata:
+      labels:
+        app: ai-scorer
+    spec:
+      containers:
+        - name: ai-scorer
+          image: ghcr.io/example/deus-oculus-ai-scorer:latest
+          ports:
+            - containerPort: 8090
+          env:
+            - name: MODEL_VERSION
+              value: "v0-shadow"
+            - name: EXPLAINABILITY_ENABLED
+              value: "true"
