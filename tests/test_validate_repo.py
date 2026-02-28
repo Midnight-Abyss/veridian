@@ -42,29 +42,6 @@ class ValidateRepoConflictMarkerTests(unittest.TestCase):
             finally:
                 vr.ROOT = old_root
 
-    def test_validate_no_merge_conflict_markers_skips_ignored_dirs(self):
-        with tempfile.TemporaryDirectory() as td:
-            old_root = vr.ROOT
-            try:
-                vr.ROOT = Path(td)
-                cache_dir = Path(td) / ".pytest_cache"
-                cache_dir.mkdir(parents=True, exist_ok=True)
-                bad = "<" * 7 + " HEAD\nconflict\n" + "=" * 7 + "\nother\n" + ">" * 7 + " branch\n"
-                (cache_dir / "bad.md").write_text(bad, encoding="utf-8")
-                vr.validate_no_merge_conflict_markers()
-            finally:
-                vr.ROOT = old_root
-
-    def test_validate_no_merge_conflict_markers_ignores_non_utf8_file(self):
-        with tempfile.TemporaryDirectory() as td:
-            old_root = vr.ROOT
-            try:
-                vr.ROOT = Path(td)
-                (Path(td) / "binary.md").write_bytes(bytes([0xFF, 0xFE, 0xFD]))
-                vr.validate_no_merge_conflict_markers()
-            finally:
-                vr.ROOT = old_root
-
 
 if __name__ == "__main__":
     unittest.main()

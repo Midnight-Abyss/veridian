@@ -52,15 +52,13 @@ def send_once(base_url: str, token: str, tenant_id: str, index: int, timeout_s: 
     )
     start = time.perf_counter()
     try:
-        with urlopen(req, timeout=timeout_s) as resp:
+        with urlopen(req) as resp:
             status = resp.status
             _ = resp.read()
     except HTTPError as exc:
         status = exc.code
         _ = exc.read()
-    except (URLError, TimeoutError):
-        status = 0
-    except Exception:
+    except URLError:
         status = 0
     elapsed_ms = (time.perf_counter() - start) * 1000
     return status, elapsed_ms
