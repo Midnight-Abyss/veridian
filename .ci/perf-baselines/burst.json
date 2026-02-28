@@ -1,0 +1,17 @@
+{
+  "requests": 240,
+  "concurrency": 16,
+  "timeout_s": 10,
+  "retries": 1,
+  "retry_backoff_ms": 50,
+  "status_counts": {"200": 240},
+  "duration_s": 6.0,
+  "throughput_rps": 40.0,
+  "latency_ms": {
+    "min": 8.0,
+    "mean": 24.0,
+    "p50": 22.0,
+    "p95": 60.0,
+    "max": 120.0
+  }
+}

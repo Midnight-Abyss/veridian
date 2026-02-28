@@ -11,6 +11,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
+SKIP_DIRS = {".git", ".pytest_cache", "__pycache__", ".venv", "venv"}
 
 
 class SchemaValidationError(ValueError):
@@ -139,6 +140,25 @@ def validate_platform_artifacts() -> None:
             fail(f"missing platform artifact: {p}")
 
 
+def _contains_merge_conflict_markers(text: str) -> bool:
+    markers = ("<" * 7 + " ", "=" * 7, ">" * 7 + " ")
+    return any(marker in text for marker in markers)
+
+
+def validate_no_merge_conflict_markers() -> None:
+    scan_patterns = ("*.py", "*.md", "*.yml", "*.yaml", "*.toml", "*.json", "*.sh", "*.cmd", "*.ps1")
+    for pattern in scan_patterns:
+        for file_path in ROOT.rglob(pattern):
+            if any(part in SKIP_DIRS for part in file_path.parts):
+                continue
+            try:
+                text = file_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if _contains_merge_conflict_markers(text):
+                fail(f"merge conflict markers found in: {file_path}")
+
+
 def main() -> int:
     schema = load_json(SCHEMA_PATH)
     example = load_json(EXAMPLE_PATH)
@@ -147,6 +167,7 @@ def main() -> int:
     validate_k8s_manifests()
     validate_docs_presence()
     validate_platform_artifacts()
+    validate_no_merge_conflict_markers()
 
     print("PASS: repository scaffolding validation checks")
     return 0
