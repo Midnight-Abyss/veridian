@@ -11,6 +11,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
+SKIP_DIRS = {".git", ".pytest_cache", "__pycache__", ".venv", "venv"}
 
 
 class SchemaValidationError(ValueError):

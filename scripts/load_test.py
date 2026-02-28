@@ -38,7 +38,7 @@ def build_payload(index: int) -> dict:
     }
 
 
-def send_once(base_url: str, token: str, tenant_id: str, index: int) -> tuple[int, float]:
+def send_once(base_url: str, token: str, tenant_id: str, index: int, timeout_s: float = 10.0) -> tuple[int, float]:
     payload = build_payload(index)
     req = Request(
         base_url.rstrip("/") + "/v1/decisions",
@@ -64,13 +64,20 @@ def send_once(base_url: str, token: str, tenant_id: str, index: int) -> tuple[in
     return status, elapsed_ms
 
 
-def run_load(base_url: str, token: str, tenant_id: str, requests_total: int, concurrency: int) -> dict:
+def run_load(
+    base_url: str,
+    token: str,
+    tenant_id: str,
+    requests_total: int,
+    concurrency: int,
+    timeout_s: float = 10.0,
+) -> dict:
     statuses: dict[int, int] = {}
     latencies_ms: list[float] = []
 
     started = time.perf_counter()
     with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
-        futures = [pool.submit(send_once, base_url, token, tenant_id, i) for i in range(requests_total)]
+        futures = [pool.submit(send_once, base_url, token, tenant_id, i, timeout_s) for i in range(requests_total)]
         for fut in concurrent.futures.as_completed(futures):
             status, elapsed_ms = fut.result()
             statuses[status] = statuses.get(status, 0) + 1
@@ -81,6 +88,7 @@ def run_load(base_url: str, token: str, tenant_id: str, requests_total: int, con
     return {
         "requests": requests_total,
         "concurrency": concurrency,
+        "timeout_s": timeout_s,
         "status_counts": statuses,
         "duration_s": duration_s,
         "throughput_rps": requests_total / duration_s,
@@ -101,6 +109,7 @@ def main() -> int:
     parser.add_argument("--tenant-id", default="bank-a")
     parser.add_argument("--requests", type=int, default=200)
     parser.add_argument("--concurrency", type=int, default=10)
+    parser.add_argument("--timeout-s", type=float, default=10.0)
     args = parser.parse_args()
 
     result = run_load(
@@ -109,6 +118,7 @@ def main() -> int:
         tenant_id=args.tenant_id,
         requests_total=max(1, args.requests),
         concurrency=max(1, args.concurrency),
+        timeout_s=max(0.1, args.timeout_s),
     )
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0
