@@ -139,6 +139,22 @@ def validate_platform_artifacts() -> None:
             fail(f"missing platform artifact: {p}")
 
 
+def _contains_merge_conflict_markers(text: str) -> bool:
+    markers = ("<" * 7 + " ", "=" * 7, ">" * 7 + " ")
+    return any(marker in text for marker in markers)
+
+
+def validate_no_merge_conflict_markers() -> None:
+    scan_patterns = ("*.py", "*.md", "*.yml", "*.yaml", "*.toml", "*.json", "*.sh", "*.cmd", "*.ps1")
+    for pattern in scan_patterns:
+        for file_path in ROOT.rglob(pattern):
+            if ".git" in file_path.parts:
+                continue
+            text = file_path.read_text(encoding="utf-8")
+            if _contains_merge_conflict_markers(text):
+                fail(f"merge conflict markers found in: {file_path}")
+
+
 def main() -> int:
     schema = load_json(SCHEMA_PATH)
     example = load_json(EXAMPLE_PATH)
@@ -147,6 +163,7 @@ def main() -> int:
     validate_k8s_manifests()
     validate_docs_presence()
     validate_platform_artifacts()
+    validate_no_merge_conflict_markers()
 
     print("PASS: repository scaffolding validation checks")
     return 0
