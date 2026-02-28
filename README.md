@@ -52,6 +52,10 @@ deploy/
     README.md
 ```
 
+## Architecture scaffold package
+
+To make system boundaries easy to review before full implementation, a code scaffold now exists at `src/deus_oculus/architecture/` with contracts, event routing, advisory AI boundary, audit gateway, and an orchestrator skeleton. See `docs/architecture/code-structure.md`.
+
 ## Core Concept
 
 1. Keep deterministic rules/typologies authoritative for initial releases.
