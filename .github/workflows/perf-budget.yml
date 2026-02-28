@@ -47,7 +47,27 @@ jobs:
       - name: Run load harness
         run: |
           set -euo pipefail
-          TOKEN=$(python scripts/gen_jwt.py --secret ci-jwt-secret --issuer deus-oculus --audience deus-oculus-api --subject ci --expires-in 3600 --scopes decisions:write --tenants bank-a)
+          TOKEN=$(python - <<'PY'
+import base64, hashlib, hmac, json, time
+
+def b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode().rstrip('=')
+
+header = {"alg": "HS256", "typ": "JWT"}
+payload = {
+    "sub": "ci",
+    "iss": "deus-oculus",
+    "aud": "deus-oculus-api",
+    "exp": int(time.time()) + 3600,
+    "scope": "decisions:write",
+    "tenants": ["bank-a"],
+}
+h = b64url(json.dumps(header, separators=(",", ":")).encode())
+p = b64url(json.dumps(payload, separators=(",", ":")).encode())
+s = b64url(hmac.new(b"ci-jwt-secret", f"{h}.{p}".encode(), hashlib.sha256).digest())
+print(f"{h}.{p}.{s}")
+PY
+)
           python scripts/load_test.py --base-url http://127.0.0.1:8080 --token "$TOKEN" --tenant-id bank-a --requests 120 --concurrency 8 > perf-result.json
           cat perf-result.json
       - name: Enforce perf budget
