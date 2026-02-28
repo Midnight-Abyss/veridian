@@ -51,6 +51,7 @@ class ServiceConfig:
     api_key: str = ""
     legacy_api_key_header: str = "X-API-Key"
     max_request_bytes: int = 1_048_576
+    max_batch_items: int = 100
 
 
 @dataclass(frozen=True)
@@ -722,8 +723,16 @@ def make_handler(repo: Repository, config: ServiceConfig):
             if not items:
                 self._respond_error("POST", "/v1/decisions/batch", HTTPStatus.BAD_REQUEST, "items_required", "items array cannot be empty", request_id, start)
                 return
-            if len(items) > 100:
-                self._respond_error("POST", "/v1/decisions/batch", HTTPStatus.BAD_REQUEST, "batch_too_large", "max 100 items per batch", request_id, start)
+            if len(items) > config.max_batch_items:
+                self._respond_error(
+                    "POST",
+                    "/v1/decisions/batch",
+                    HTTPStatus.BAD_REQUEST,
+                    "batch_too_large",
+                    f"max {config.max_batch_items} items per batch",
+                    request_id,
+                    start,
+                )
                 return
 
             out_items: list[dict[str, Any]] = []
@@ -784,6 +793,7 @@ def parse_args() -> ServiceConfig:
     parser.add_argument("--api-key", default=os.getenv("DEUS_OCULUS_API_KEY", "dev-api-key"))
     parser.add_argument("--legacy-api-key-header", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_HEADER", "X-API-Key"))
     parser.add_argument("--max-request-bytes", default=int(os.getenv("DEUS_OCULUS_MAX_REQUEST_BYTES", "1048576")), type=int)
+    parser.add_argument("--max-batch-items", default=int(os.getenv("DEUS_OCULUS_MAX_BATCH_ITEMS", "100")), type=int)
     args = parser.parse_args()
     return ServiceConfig(
         host=args.host,
@@ -800,6 +810,7 @@ def parse_args() -> ServiceConfig:
         api_key=args.api_key,
         legacy_api_key_header=args.legacy_api_key_header,
         max_request_bytes=max(1024, args.max_request_bytes),
+        max_batch_items=max(1, args.max_batch_items),
     )
 
 
@@ -822,6 +833,7 @@ def main() -> int:
         "legacy_api_key_enabled": config.enable_legacy_api_key,
         "legacy_api_key_header": config.legacy_api_key_header,
         "max_request_bytes": config.max_request_bytes,
+        "max_batch_items": config.max_batch_items,
         "rate_limit_per_minute": config.rate_limit_per_minute,
     }))
     server.serve_forever()

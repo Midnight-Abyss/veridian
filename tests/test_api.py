@@ -173,6 +173,49 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(out["saved"], 2)
         self.assertEqual(out["failed"], 0)
 
+
+    def test_batch_limit_configurable(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+        self.server = create_server(
+            ServiceConfig(
+                host="127.0.0.1",
+                port=0,
+                db_path=str(Path(self.tempdir.name) / "decisions-batch-limit.db"),
+                jwt_secret=self.jwt_secret,
+                jwt_issuer=self.jwt_issuer,
+                jwt_audience=self.jwt_audience,
+                rate_limit_per_minute=500,
+                max_batch_items=1,
+            )
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        host, port = self.server.server_address
+        self.base_url = f"http://{host}:{port}"
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        payload2 = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        payload2["transactionId"] = "tx-2026-009999"
+        token = self._token(["decisions:write"])
+        req = Request(
+            self.base_url + "/v1/decisions/batch",
+            data=json.dumps({"items": [payload, payload2]}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 400)
+        body = json.loads(ctx.exception.read().decode("utf-8"))
+        self.assertEqual(body["error"]["code"], "batch_too_large")
+
     def test_openapi(self):
         req = Request(self.base_url + "/openapi.json", method="GET")
         with urlopen(req) as resp:

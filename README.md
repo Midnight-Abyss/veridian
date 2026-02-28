@@ -171,6 +171,7 @@ Environment variables:
 - `DEUS_OCULUS_JWT_AUDIENCE` (default `deus-oculus-api`)
 - `DEUS_OCULUS_API_KEY`, `DEUS_OCULUS_LEGACY_API_KEY_HEADER`, and `--enable-legacy-api-key` (optional compatibility mode via header, default `X-API-Key`)
 - `DEUS_OCULUS_MAX_REQUEST_BYTES` / `--max-request-bytes` to cap POST payload sizes (default `1048576`)
+- `DEUS_OCULUS_MAX_BATCH_ITEMS` / `--max-batch-items` to cap `/v1/decisions/batch` item counts (default `100`)
 
 
 ## Data backend selection
