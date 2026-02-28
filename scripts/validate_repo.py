@@ -6,10 +6,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
+
+
+class SchemaValidationError(ValueError):
+    pass
 
 
 def load_json(path: Path) -> dict:
@@ -22,24 +27,75 @@ def fail(msg: str) -> None:
     raise SystemExit(1)
 
 
+def _is_type(value: Any, expected: str) -> bool:
+    if expected == "object":
+        return isinstance(value, dict)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    return True
+
+
+def validate_against_schema(schema: dict[str, Any], value: Any, path: str = "$") -> None:
+    schema_type = schema.get("type")
+    if isinstance(schema_type, str) and not _is_type(value, schema_type):
+        raise SchemaValidationError(f"{path}: expected {schema_type}")
+
+    if "enum" in schema and value not in schema["enum"]:
+        raise SchemaValidationError(f"{path}: value {value!r} not in enum {schema['enum']!r}")
+
+    if isinstance(value, str):
+        min_length = schema.get("minLength")
+        if isinstance(min_length, int) and len(value) < min_length:
+            raise SchemaValidationError(f"{path}: string length < {min_length}")
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        minimum = schema.get("minimum")
+        maximum = schema.get("maximum")
+        if isinstance(minimum, (int, float)) and value < minimum:
+            raise SchemaValidationError(f"{path}: value < minimum {minimum}")
+        if isinstance(maximum, (int, float)) and value > maximum:
+            raise SchemaValidationError(f"{path}: value > maximum {maximum}")
+
+    if isinstance(value, list):
+        min_items = schema.get("minItems")
+        max_items = schema.get("maxItems")
+        if isinstance(min_items, int) and len(value) < min_items:
+            raise SchemaValidationError(f"{path}: array length < {min_items}")
+        if isinstance(max_items, int) and len(value) > max_items:
+            raise SchemaValidationError(f"{path}: array length > {max_items}")
+        item_schema = schema.get("items")
+        if isinstance(item_schema, dict):
+            for idx, item in enumerate(value):
+                validate_against_schema(item_schema, item, f"{path}[{idx}]")
+
+    if isinstance(value, dict):
+        required = schema.get("required", [])
+        for field in required:
+            if field not in value:
+                raise SchemaValidationError(f"{path}: missing required field {field!r}")
+
+        properties = schema.get("properties", {})
+        if schema.get("additionalProperties") is False:
+            for key in value:
+                if key not in properties:
+                    raise SchemaValidationError(f"{path}: additional property not allowed: {key!r}")
+
+        for key, sub_schema in properties.items():
+            if key in value and isinstance(sub_schema, dict):
+                validate_against_schema(sub_schema, value[key], f"{path}.{key}")
+
+
 def validate_example_shape(schema: dict, example: dict) -> None:
-    required = schema.get("required", [])
-    for field in required:
-        if field not in example:
-            fail(f"example missing required field: {field}")
-
-    if example["deterministicDecision"] not in {"allow", "review", "block"}:
-        fail("deterministicDecision has invalid value")
-
-    score = example["deterministicScore"]
-    if not isinstance(score, (int, float)) or not (0 <= score <= 1):
-        fail("deterministicScore out of range [0,1]")
-
-    if not isinstance(example["typologies"], list) or not example["typologies"]:
-        fail("typologies must be a non-empty array")
-
-    if not isinstance(example["ruleSignals"], list) or not example["ruleSignals"]:
-        fail("ruleSignals must be a non-empty array")
+    try:
+        validate_against_schema(schema, example)
+    except SchemaValidationError as exc:
+        fail(f"example does not satisfy schema: {exc}")
 
 
 def validate_k8s_manifests() -> None:
@@ -67,8 +123,6 @@ def validate_docs_presence() -> None:
             fail(f"required documentation missing: {p}")
 
 
-
-
 def validate_platform_artifacts() -> None:
     required = [
         ROOT / "Dockerfile",
@@ -83,6 +137,7 @@ def validate_platform_artifacts() -> None:
     for p in required:
         if not p.exists():
             fail(f"missing platform artifact: {p}")
+
 
 def main() -> int:
     schema = load_json(SCHEMA_PATH)

@@ -67,8 +67,7 @@ To make system boundaries easy to review before full implementation, a code scaf
 
 1. Populate cloud-provider specific Terraform module implementations.
 2. Implement transaction ingestion and rule execution services.
-3. Add schema validation in CI for `contracts/`.
-4. Introduce load/perf test harness to verify latency goals.
+3. Introduce load/perf test harness to verify latency goals.
 
 
 ## Validation
@@ -78,6 +77,8 @@ Run local checks:
 ```bash
 make validate
 ```
+
+`make validate` now performs lightweight JSON Schema contract validation (including `additionalProperties`, required fields, enums, and numeric/string bounds) against `examples/decision-envelope.example.json`.
 
 
 ## Next executable step
