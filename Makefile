@@ -20,3 +20,8 @@ docker-build:
 
 docker-run:
 	docker run --rm -p 8080:8080 -v $$(pwd)/data:/data deus-oculus:local
+
+.PHONY: perf
+
+perf:
+	python scripts/load_test.py --help

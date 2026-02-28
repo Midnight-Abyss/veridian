@@ -67,7 +67,7 @@ To make system boundaries easy to review before full implementation, a code scaf
 
 1. Populate cloud-provider specific Terraform module implementations.
 2. Implement transaction ingestion and rule execution services.
-3. Introduce load/perf test harness to verify latency goals.
+3. Expand load/perf test harness coverage and set CI regression thresholds.
 
 
 ## Validation
@@ -94,6 +94,13 @@ Run:
 make validate
 make test
 python -m deus_oculus.cli examples/decision-envelope.example.json
+```
+
+
+Quick load harness (requires a running API and valid JWT):
+
+```bash
+python scripts/load_test.py --base-url http://127.0.0.1:8080 --token <JWT_TOKEN> --tenant-id bank-a --requests 200 --concurrency 10
 ```
 
 
