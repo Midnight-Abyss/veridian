@@ -267,6 +267,53 @@ class ApiTests(unittest.TestCase):
             urlopen(req)
         self.assertEqual(ctx.exception.code, 413)
 
+    def test_expired_jwt_rejected(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        token = build_jwt(
+            secret=self.jwt_secret,
+            issuer=self.jwt_issuer,
+            audience=self.jwt_audience,
+            scopes=["decisions:write"],
+            tenants=[self.tenant],
+            exp_s=-10,
+        )
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 401)
+
+    def test_wrong_audience_jwt_rejected(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        token = build_jwt(
+            secret=self.jwt_secret,
+            issuer=self.jwt_issuer,
+            audience="wrong-audience",
+            scopes=["decisions:write"],
+            tenants=[self.tenant],
+        )
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 401)
+
     def test_jwt_without_tenants_or_scopes_rejected(self):
         header = {"alg": "HS256", "typ": "JWT"}
         payload = {
