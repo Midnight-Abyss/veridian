@@ -223,6 +223,11 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(spec["openapi"], "3.0.3")
         self.assertIn("/v1/decisions", spec["paths"])
         self.assertIn("legacyApiKey", spec["components"]["securitySchemes"])
+        decision_body = spec["paths"]["/v1/decisions"]["post"]["requestBody"]
+        self.assertTrue(decision_body["required"])
+        self.assertIn("application/json", decision_body["content"])
+        batch_items_schema = spec["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["items"]
+        self.assertEqual(batch_items_schema["maxItems"], 100)
 
     def test_payload_too_large(self):
         self.server.shutdown()

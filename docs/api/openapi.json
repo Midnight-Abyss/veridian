@@ -112,6 +112,50 @@
           "415": {
             "description": "Unsupported media type"
           }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "transactionId",
+                  "timestamp",
+                  "deterministicScore",
+                  "typologies",
+                  "ruleSignals"
+                ],
+                "properties": {
+                  "transactionId": {
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "type": "string"
+                  },
+                  "deterministicScore": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "typologies": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object"
+                    }
+                  },
+                  "ruleSignals": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       },
       "get": {
@@ -279,6 +323,64 @@
           },
           "415": {
             "description": "Unsupported media type"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "description": "Server default; effective runtime limit is configurable via DEUS_OCULUS_MAX_BATCH_ITEMS/--max-batch-items.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "transactionId",
+                        "timestamp",
+                        "deterministicScore",
+                        "typologies",
+                        "ruleSignals"
+                      ],
+                      "properties": {
+                        "transactionId": {
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "type": "string"
+                        },
+                        "deterministicScore": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "typologies": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "ruleSignals": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
