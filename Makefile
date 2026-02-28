@@ -8,7 +8,7 @@ validate:
 .PHONY: test
 
 test:
-	PYTHONPATH=src python -m unittest discover -s tests -p "test_*.py"
+	pytest -q
 
 .PHONY: run docker-build docker-run
 
@@ -21,7 +21,10 @@ docker-build:
 docker-run:
 	docker run --rm -p 8080:8080 -v $$(pwd)/data:/data deus-oculus:local
 
-.PHONY: perf
+.PHONY: perf perf-gate
 
 perf:
 	python scripts/load_test.py --help
+
+perf-gate:
+	python scripts/check_perf_budget.py --input $${PERF_RESULT:-perf-result.json} --max-p95-ms $${MAX_P95_MS:-250} --min-success-rate $${MIN_SUCCESS_RATE:-0.995} --min-rps $${MIN_RPS:-20} --success-statuses "$${SUCCESS_STATUSES:-200}"
