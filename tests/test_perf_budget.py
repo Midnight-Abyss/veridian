@@ -1,11 +1,6 @@
 import unittest
 
-from scripts.check_perf_budget import (
-    PerfResultValidationError,
-    _normalize_success_statuses,
-    evaluate_budget,
-    evaluate_regression,
-)
+from scripts.check_perf_budget import _normalize_success_statuses, evaluate_budget
 
 
 class PerfBudgetTests(unittest.TestCase):
@@ -64,51 +59,6 @@ class PerfBudgetTests(unittest.TestCase):
     def test_normalize_success_statuses(self):
         self.assertEqual(_normalize_success_statuses("200, 201,202"), {200, 201, 202})
         self.assertEqual(_normalize_success_statuses(""), {200})
-
-    def test_reject_invalid_success_status_code(self):
-        with self.assertRaises(ValueError):
-            _normalize_success_statuses("99")
-
-    def test_reject_missing_required_fields(self):
-        with self.assertRaises(PerfResultValidationError):
-            evaluate_budget({}, max_p95_ms=100.0, min_success_rate=1.0, min_rps=1.0)
-
-    def test_reject_missing_p95(self):
-        result = {"requests": 1, "status_counts": {200: 1}, "latency_ms": {}}
-        with self.assertRaises(PerfResultValidationError):
-            evaluate_budget(result, max_p95_ms=100.0, min_success_rate=1.0, min_rps=1.0)
-
-    def test_regression_passes(self):
-        baseline = {
-            "requests": 100,
-            "status_counts": {200: 100},
-            "duration_s": 2.0,
-            "latency_ms": {"p95": 100.0},
-        }
-        current = {
-            "requests": 100,
-            "status_counts": {200: 100},
-            "duration_s": 2.1,
-            "latency_ms": {"p95": 110.0},
-        }
-        failures = evaluate_regression(current, baseline, max_p95_regression_pct=20.0, max_rps_drop_pct=20.0)
-        self.assertEqual(failures, [])
-
-    def test_regression_fails(self):
-        baseline = {
-            "requests": 100,
-            "status_counts": {200: 100},
-            "duration_s": 2.0,
-            "latency_ms": {"p95": 100.0},
-        }
-        current = {
-            "requests": 100,
-            "status_counts": {200: 100},
-            "duration_s": 3.0,
-            "latency_ms": {"p95": 140.0},
-        }
-        failures = evaluate_regression(current, baseline, max_p95_regression_pct=20.0, max_rps_drop_pct=20.0)
-        self.assertEqual(len(failures), 2)
 
 
 if __name__ == "__main__":

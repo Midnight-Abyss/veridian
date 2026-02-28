@@ -149,12 +149,9 @@ def validate_no_merge_conflict_markers() -> None:
     scan_patterns = ("*.py", "*.md", "*.yml", "*.yaml", "*.toml", "*.json", "*.sh", "*.cmd", "*.ps1")
     for pattern in scan_patterns:
         for file_path in ROOT.rglob(pattern):
-            if any(part in SKIP_DIRS for part in file_path.parts):
+            if ".git" in file_path.parts:
                 continue
-            try:
-                text = file_path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                continue
+            text = file_path.read_text(encoding="utf-8")
             if _contains_merge_conflict_markers(text):
                 fail(f"merge conflict markers found in: {file_path}")
 
