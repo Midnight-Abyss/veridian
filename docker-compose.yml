@@ -1,0 +1,12 @@
+version: "3.9"
+services:
+  deus-oculus:
+    build: .
+    image: deus-oculus:local
+    ports:
+      - "8080:8080"
+    environment:
+      - DEUS_OCULUS_API_KEY=dev-api-key
+    volumes:
+      - ./data:/data
+    command: ["deus-oculus-server", "--host", "0.0.0.0", "--port", "8080", "--db-path", "/data/deus_oculus.db", "--api-key", "dev-api-key", "--rate-limit-per-minute", "120"]

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://deus-oculus/contracts/decision-envelope.schema.json",
+  "title": "DecisionEnvelope",
+  "type": "object",
+  "required": [
+    "transactionId",
+    "timestamp",
+    "deterministicDecision",
+    "deterministicScore",
+    "typologies",
+    "ruleSignals"
+  ],
+  "properties": {
+    "transactionId": { "type": "string", "minLength": 1 },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "deterministicDecision": { "type": "string", "enum": ["allow", "review", "block"] },
+    "deterministicScore": { "type": "number", "minimum": 0, "maximum": 1 },
+    "typologies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "score"],
+        "properties": {
+          "name": { "type": "string" },
+          "score": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "ruleSignals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ruleId", "triggered"],
+        "properties": {
+          "ruleId": { "type": "string" },
+          "triggered": { "type": "boolean" },
+          "weight": { "type": "number" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "ai": {
+      "type": "object",
+      "properties": {
+        "riskScore": { "type": "number", "minimum": 0, "maximum": 1 },
+        "reasons": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "mode": { "type": "string", "enum": ["offline", "shadow", "advisory", "gated"] }
+      },
+      "additionalProperties": false
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "artifactHash": { "type": "string" },
+        "hashAlgo": { "type": "string", "default": "SHA-256" },
+        "chainRef": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

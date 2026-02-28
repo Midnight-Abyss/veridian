@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tadproc
+  namespace: deus-oculus
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: tadproc
+  template:
+    metadata:
+      labels:
+        app: tadproc
+    spec:
+      containers:
+        - name: tadproc
+          image: ghcr.io/example/deus-oculus-tadproc:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: AI_MODE
+              value: "shadow"
+            - name: BLOCKCHAIN_AUDIT_ENABLED
+              value: "true"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
