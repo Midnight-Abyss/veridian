@@ -8,6 +8,7 @@ import concurrent.futures
 import json
 import statistics
 import time
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
@@ -50,9 +51,15 @@ def send_once(base_url: str, token: str, tenant_id: str, index: int) -> tuple[in
         method="POST",
     )
     start = time.perf_counter()
-    with urlopen(req) as resp:
-        status = resp.status
-        _ = resp.read()
+    try:
+        with urlopen(req) as resp:
+            status = resp.status
+            _ = resp.read()
+    except HTTPError as exc:
+        status = exc.code
+        _ = exc.read()
+    except URLError:
+        status = 0
     elapsed_ms = (time.perf_counter() - start) * 1000
     return status, elapsed_ms
 
@@ -61,6 +68,7 @@ def run_load(base_url: str, token: str, tenant_id: str, requests_total: int, con
     statuses: dict[int, int] = {}
     latencies_ms: list[float] = []
 
+    started = time.perf_counter()
     with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
         futures = [pool.submit(send_once, base_url, token, tenant_id, i) for i in range(requests_total)]
         for fut in concurrent.futures.as_completed(futures):
@@ -68,10 +76,14 @@ def run_load(base_url: str, token: str, tenant_id: str, requests_total: int, con
             statuses[status] = statuses.get(status, 0) + 1
             latencies_ms.append(elapsed_ms)
 
+    duration_s = max(time.perf_counter() - started, 1e-9)
+
     return {
         "requests": requests_total,
         "concurrency": concurrency,
         "status_counts": statuses,
+        "duration_s": duration_s,
+        "throughput_rps": requests_total / duration_s,
         "latency_ms": {
             "min": min(latencies_ms) if latencies_ms else 0.0,
             "mean": statistics.mean(latencies_ms) if latencies_ms else 0.0,

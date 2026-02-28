@@ -1,5 +1,9 @@
+import io
 import unittest
+from urllib.error import HTTPError, URLError
+from unittest.mock import patch
 
+import scripts.load_test as lt
 from scripts.load_test import percentile
 
 
@@ -16,6 +20,42 @@ class LoadTestHarnessTests(unittest.TestCase):
         values = [10.0, 20.0, 30.0, 40.0]
         self.assertAlmostEqual(percentile(values, 50), 25.0)
         self.assertAlmostEqual(percentile(values, 95), 38.5)
+
+    def test_run_load_reports_duration_and_throughput(self):
+        with patch.object(lt, "send_once", return_value=(200, 5.0)):
+            out = lt.run_load(
+                base_url="http://example",
+                token="token",
+                tenant_id="bank-a",
+                requests_total=4,
+                concurrency=2,
+            )
+
+        self.assertIn("duration_s", out)
+        self.assertIn("throughput_rps", out)
+        self.assertGreater(out["duration_s"], 0.0)
+        self.assertGreater(out["throughput_rps"], 0.0)
+
+    def test_send_once_records_http_error_status(self):
+        err = HTTPError(
+            url="http://example/v1/decisions",
+            code=429,
+            msg="too many requests",
+            hdrs=None,
+            fp=io.BytesIO(b"{}"),
+        )
+        with patch.object(lt, "urlopen", side_effect=err):
+            status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1)
+
+        self.assertEqual(status, 429)
+        self.assertGreaterEqual(elapsed_ms, 0.0)
+
+    def test_send_once_records_network_errors_as_zero_status(self):
+        with patch.object(lt, "urlopen", side_effect=URLError("offline")):
+            status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1)
+
+        self.assertEqual(status, 0)
+        self.assertGreaterEqual(elapsed_ms, 0.0)
 
 
 if __name__ == "__main__":
