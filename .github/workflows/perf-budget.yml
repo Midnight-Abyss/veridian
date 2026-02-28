@@ -1,0 +1,71 @@
+name: Perf Budget Gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  perf-budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install project
+        run: python -m pip install -e .
+      - name: Start API
+        env:
+          DEUS_OCULUS_JWT_SECRET: ci-jwt-secret
+          DEUS_OCULUS_JWT_ISSUER: deus-oculus
+          DEUS_OCULUS_JWT_AUDIENCE: deus-oculus-api
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          deus-oculus-server \
+            --host 127.0.0.1 \
+            --port 8080 \
+            --db-path ./data/deus_oculus_ci.db \
+            --jwt-secret "$DEUS_OCULUS_JWT_SECRET" \
+            --jwt-issuer "$DEUS_OCULUS_JWT_ISSUER" \
+            --jwt-audience "$DEUS_OCULUS_JWT_AUDIENCE" \
+            --rate-limit-per-minute 10000 > /tmp/deus-oculus-api.log 2>&1 &
+          echo $! > /tmp/deus-oculus-api.pid
+      - name: Wait for readiness
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/ready >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "API failed to become ready"
+          cat /tmp/deus-oculus-api.log
+          exit 1
+      - name: Run load harness
+        run: |
+          set -euo pipefail
+          TOKEN=$(python scripts/gen_jwt.py --secret ci-jwt-secret --issuer deus-oculus --audience deus-oculus-api --subject ci --expires-in 3600 --scopes decisions:write --tenants bank-a)
+          python scripts/load_test.py --base-url http://127.0.0.1:8080 --token "$TOKEN" --tenant-id bank-a --requests 120 --concurrency 8 > perf-result.json
+          cat perf-result.json
+      - name: Enforce perf budget
+        run: |
+          set -euo pipefail
+          python scripts/check_perf_budget.py --input perf-result.json --max-p95-ms 1000 --min-success-rate 1.0 --min-rps 20 --success-statuses 200
+      - name: Upload perf artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-budget-artifacts
+          path: |
+            perf-result.json
+            /tmp/deus-oculus-api.log
+          if-no-files-found: warn
+      - name: Stop API
+        if: always()
+        run: |
+          if [ -f /tmp/deus-oculus-api.pid ]; then
+            kill "$(cat /tmp/deus-oculus-api.pid)" || true
+          fi
