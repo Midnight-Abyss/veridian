@@ -8,6 +8,8 @@ from pathlib import Path
 import sys
 from typing import Any
 
+from check_perf_budget import PerfResultValidationError, validate_result_shape
+
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
