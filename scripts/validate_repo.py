@@ -8,9 +8,13 @@ from pathlib import Path
 import sys
 from typing import Any
 
+from check_perf_budget import PerfResultValidationError, validate_result_shape
+
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
+PERF_WORKFLOW_PATH = ROOT / ".github" / "workflows" / "perf-budget.yml"
+SKIP_DIRS = {".git", ".pytest_cache", "__pycache__", ".venv", "venv"}
 
 
 class SchemaValidationError(ValueError):
@@ -139,6 +143,124 @@ def validate_platform_artifacts() -> None:
             fail(f"missing platform artifact: {p}")
 
 
+
+def validate_perf_baselines() -> None:
+    baselines = [
+        ROOT / ".ci" / "perf-baselines" / "smoke.json",
+        ROOT / ".ci" / "perf-baselines" / "burst.json",
+    ]
+    for baseline_path in baselines:
+        if not baseline_path.exists():
+            fail(f"missing perf baseline: {baseline_path}")
+        try:
+            baseline = load_json(baseline_path)
+            validate_result_shape(baseline)
+        except (json.JSONDecodeError, PerfResultValidationError, ValueError) as exc:
+            fail(f"invalid perf baseline {baseline_path}: {exc}")
+
+
+def validate_perf_baseline_profile_metadata() -> None:
+    expected = {
+        "smoke": {
+            "requests": 120,
+            "concurrency": 8,
+            "timeout_s": 10,
+            "retries": 1,
+            "retry_backoff_ms": 50,
+        },
+        "burst": {
+            "requests": 240,
+            "concurrency": 16,
+            "timeout_s": 10,
+            "retries": 1,
+            "retry_backoff_ms": 50,
+        },
+    }
+
+    for profile, expected_fields in expected.items():
+        baseline_path = ROOT / ".ci" / "perf-baselines" / f"{profile}.json"
+        baseline = load_json(baseline_path)
+        for key, expected_value in expected_fields.items():
+            actual = baseline.get(key)
+            if actual != expected_value:
+                fail(
+                    f"perf baseline {profile} expected {key}={expected_value!r}, got {actual!r}"
+                )
+
+
+def _extract_profile_block(workflow_text: str, profile: str) -> str:
+    marker = f"- name: {profile}"
+    idx = workflow_text.find(marker)
+    if idx < 0:
+        return ""
+    rest = workflow_text[idx:]
+    next_idx = rest.find("\n          - name: ", 1)
+    if next_idx < 0:
+        return rest
+    return rest[:next_idx]
+
+
+def validate_perf_workflow_profile_metadata() -> None:
+    if not PERF_WORKFLOW_PATH.exists():
+        fail(f"missing perf workflow: {PERF_WORKFLOW_PATH}")
+
+    try:
+        workflow_text = PERF_WORKFLOW_PATH.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"unable to read perf workflow {PERF_WORKFLOW_PATH}: {exc}")
+
+    expected_snippets = {
+        "smoke": [
+            "requests: 120",
+            "concurrency: 8",
+            "timeout_s: 10",
+            "baseline: .ci/perf-baselines/smoke.json",
+            "max_p95_regression_pct: 30",
+            "max_rps_drop_pct: 25",
+        ],
+        "burst": [
+            "requests: 240",
+            "concurrency: 16",
+            "timeout_s: 10",
+            "baseline: .ci/perf-baselines/burst.json",
+            "max_p95_regression_pct: 35",
+            "max_rps_drop_pct: 30",
+        ],
+    }
+
+    for profile, snippets in expected_snippets.items():
+        marker = f"- name: {profile}"
+        marker_count = workflow_text.count(marker)
+        if marker_count != 1:
+            fail(f"perf workflow expected exactly one {profile} profile block, found {marker_count}")
+
+        block = _extract_profile_block(workflow_text, profile)
+        if not block:
+            fail(f"perf workflow missing profile block: {profile}")
+        for snippet in snippets:
+            if snippet not in block:
+                fail(f"perf workflow missing {profile} snippet: {snippet}")
+
+
+def _contains_merge_conflict_markers(text: str) -> bool:
+    markers = ("<" * 7 + " ", "=" * 7, ">" * 7 + " ")
+    return any(marker in text for marker in markers)
+
+
+def validate_no_merge_conflict_markers() -> None:
+    scan_patterns = ("*.py", "*.md", "*.yml", "*.yaml", "*.toml", "*.json", "*.sh", "*.cmd", "*.ps1")
+    for pattern in scan_patterns:
+        for file_path in ROOT.rglob(pattern):
+            if any(part in SKIP_DIRS for part in file_path.parts):
+                continue
+            try:
+                text = file_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if _contains_merge_conflict_markers(text):
+                fail(f"merge conflict markers found in: {file_path}")
+
+
 def main() -> int:
     schema = load_json(SCHEMA_PATH)
     example = load_json(EXAMPLE_PATH)
@@ -147,6 +269,10 @@ def main() -> int:
     validate_k8s_manifests()
     validate_docs_presence()
     validate_platform_artifacts()
+    validate_perf_baselines()
+    validate_perf_baseline_profile_metadata()
+    validate_perf_workflow_profile_metadata()
+    validate_no_merge_conflict_markers()
 
     print("PASS: repository scaffolding validation checks")
     return 0
