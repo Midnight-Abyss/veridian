@@ -101,18 +101,13 @@ python -m deus_oculus.cli examples/decision-envelope.example.json
 Quick load harness (requires a running API and valid JWT):
 
 ```bash
-JWT_TOKEN=$(python scripts/gen_jwt.py --secret dev-jwt-secret --issuer deus-oculus --audience deus-oculus-api --scopes decisions:write --tenants bank-a)
-python scripts/load_test.py --base-url http://127.0.0.1:8080 --token "$JWT_TOKEN" --tenant-id bank-a --requests 200 --concurrency 10 --timeout-s 10 --retries 1 --retry-backoff-ms 50 > perf-result.json
+python scripts/load_test.py --base-url http://127.0.0.1:8080 --token <JWT_TOKEN> --tenant-id bank-a --requests 200 --concurrency 10 > perf-result.json
 python scripts/check_perf_budget.py --input perf-result.json --max-p95-ms 250 --min-success-rate 0.995 --min-rps 20 --success-statuses 200
-# optional baseline regression guard:
-python scripts/check_perf_budget.py --input perf-result.json --baseline-input perf-baseline.json --max-p95-regression-pct 25 --max-rps-drop-pct 20
 # or via Makefile defaults/overrides:
 make perf-gate PERF_RESULT=perf-result.json MAX_P95_MS=250 MIN_SUCCESS_RATE=0.995 MIN_RPS=20 SUCCESS_STATUSES=200
-# with baseline regression checks:
-make perf-gate PERF_RESULT=perf-result.json BASELINE_INPUT=.ci/perf-baselines/smoke.json MAX_P95_REGRESSION_PCT=25 MAX_RPS_DROP_PCT=20
 ```
 
-A CI performance budget gate is now defined in `.github/workflows/perf-budget.yml` and runs **two load profiles** (`smoke`, `burst`) on pull requests, each with its own thresholds, baseline regression guard (from `.ci/perf-baselines/`), and artifacts (`perf-budget-<profile>`).
+A CI performance budget gate is now defined in `.github/workflows/perf-budget.yml` and runs load + budget checks on pull requests, publishing `perf-result.json` and API logs as artifacts for troubleshooting.
 
 ## Commercial baseline (now implemented)
 
