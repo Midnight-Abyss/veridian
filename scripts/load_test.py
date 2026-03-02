@@ -38,15 +38,7 @@ def build_payload(index: int) -> dict:
     }
 
 
-def send_once(
-    base_url: str,
-    token: str,
-    tenant_id: str,
-    index: int,
-    timeout_s: float = 10.0,
-    retries: int = 0,
-    retry_backoff_ms: int = 100,
-) -> tuple[int, float]:
+def send_once(base_url: str, token: str, tenant_id: str, index: int, timeout_s: float = 10.0) -> tuple[int, float]:
     payload = build_payload(index)
     req = Request(
         base_url.rstrip("/") + "/v1/decisions",
@@ -58,37 +50,18 @@ def send_once(
         },
         method="POST",
     )
-
-    started = time.perf_counter()
-    attempts = max(0, retries) + 1
-
-    for attempt in range(attempts):
-        try:
-            with urlopen(req, timeout=timeout_s) as resp:
-                status = resp.status
-                _ = resp.read()
-                elapsed_ms = (time.perf_counter() - started) * 1000
-                return status, elapsed_ms
-        except HTTPError as exc:
-            status = exc.code
-            _ = exc.read()
-            elapsed_ms = (time.perf_counter() - started) * 1000
-            return status, elapsed_ms
-        except (URLError, TimeoutError):
-            if attempt < attempts - 1:
-                time.sleep(max(retry_backoff_ms, 0) / 1000)
-                continue
-            elapsed_ms = (time.perf_counter() - started) * 1000
-            return 0, elapsed_ms
-        except Exception:
-            if attempt < attempts - 1:
-                time.sleep(max(retry_backoff_ms, 0) / 1000)
-                continue
-            elapsed_ms = (time.perf_counter() - started) * 1000
-            return 0, elapsed_ms
-
-    elapsed_ms = (time.perf_counter() - started) * 1000
-    return 0, elapsed_ms
+    start = time.perf_counter()
+    try:
+        with urlopen(req) as resp:
+            status = resp.status
+            _ = resp.read()
+    except HTTPError as exc:
+        status = exc.code
+        _ = exc.read()
+    except URLError:
+        status = 0
+    elapsed_ms = (time.perf_counter() - start) * 1000
+    return status, elapsed_ms
 
 
 def run_load(
@@ -98,18 +71,13 @@ def run_load(
     requests_total: int,
     concurrency: int,
     timeout_s: float = 10.0,
-    retries: int = 0,
-    retry_backoff_ms: int = 100,
 ) -> dict:
     statuses: dict[int, int] = {}
     latencies_ms: list[float] = []
 
     started = time.perf_counter()
     with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
-        futures = [
-            pool.submit(send_once, base_url, token, tenant_id, i, timeout_s, retries, retry_backoff_ms)
-            for i in range(requests_total)
-        ]
+        futures = [pool.submit(send_once, base_url, token, tenant_id, i, timeout_s) for i in range(requests_total)]
         for fut in concurrent.futures.as_completed(futures):
             status, elapsed_ms = fut.result()
             statuses[status] = statuses.get(status, 0) + 1
@@ -121,8 +89,6 @@ def run_load(
         "requests": requests_total,
         "concurrency": concurrency,
         "timeout_s": timeout_s,
-        "retries": retries,
-        "retry_backoff_ms": retry_backoff_ms,
         "status_counts": statuses,
         "duration_s": duration_s,
         "throughput_rps": requests_total / duration_s,
@@ -144,8 +110,6 @@ def main() -> int:
     parser.add_argument("--requests", type=int, default=200)
     parser.add_argument("--concurrency", type=int, default=10)
     parser.add_argument("--timeout-s", type=float, default=10.0)
-    parser.add_argument("--retries", type=int, default=0)
-    parser.add_argument("--retry-backoff-ms", type=int, default=100)
     args = parser.parse_args()
 
     result = run_load(
@@ -155,8 +119,6 @@ def main() -> int:
         requests_total=max(1, args.requests),
         concurrency=max(1, args.concurrency),
         timeout_s=max(0.1, args.timeout_s),
-        retries=max(0, args.retries),
-        retry_backoff_ms=max(0, args.retry_backoff_ms),
     )
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0

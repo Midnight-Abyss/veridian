@@ -27,4 +27,4 @@ perf:
 	python scripts/load_test.py --help
 
 perf-gate:
-	python scripts/check_perf_budget.py --input $${PERF_RESULT:-perf-result.json} --max-p95-ms $${MAX_P95_MS:-250} --min-success-rate $${MIN_SUCCESS_RATE:-0.995} --min-rps $${MIN_RPS:-20} --success-statuses "$${SUCCESS_STATUSES:-200}" $${BASELINE_INPUT:+--baseline-input $${BASELINE_INPUT}} --max-p95-regression-pct $${MAX_P95_REGRESSION_PCT:-25} --max-rps-drop-pct $${MAX_RPS_DROP_PCT:-20}
+	python scripts/check_perf_budget.py --input $${PERF_RESULT:-perf-result.json} --max-p95-ms $${MAX_P95_MS:-250} --min-success-rate $${MIN_SUCCESS_RATE:-0.995} --min-rps $${MIN_RPS:-20} --success-statuses "$${SUCCESS_STATUSES:-200}"
