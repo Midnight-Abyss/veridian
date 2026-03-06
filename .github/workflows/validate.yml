@@ -14,5 +14,9 @@ jobs:
           python-version: '3.11'
       - name: Run repository checks
         run: make validate
+      - name: Replay deterministic golden vectors
+        run: make determinism-gate
+      - name: Run auditability smoke check
+        run: make audit-smoke
       - name: Run unit tests
         run: make test

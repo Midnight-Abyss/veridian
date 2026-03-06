@@ -1,4 +1,5 @@
 import io
+import socket
 import unittest
 from urllib.error import HTTPError, URLError
 from unittest.mock import patch
@@ -48,6 +49,36 @@ class LoadTestHarnessTests(unittest.TestCase):
             status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1)
 
         self.assertEqual(status, 429)
+        self.assertGreaterEqual(elapsed_ms, 0.0)
+
+
+    def test_send_once_passes_timeout_to_urlopen(self):
+        class _Resp:
+            status = 200
+
+            def read(self):
+                return b"{}"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        with patch.object(lt, "urlopen", return_value=_Resp()) as mocked:
+            status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1, timeout_s=3.5)
+
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(elapsed_ms, 0.0)
+        _, kwargs = mocked.call_args
+        self.assertEqual(kwargs.get("timeout"), 3.5)
+
+
+    def test_send_once_records_socket_timeout_as_zero_status(self):
+        with patch.object(lt, "urlopen", side_effect=socket.timeout("timed out")):
+            status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1)
+
+        self.assertEqual(status, 0)
         self.assertGreaterEqual(elapsed_ms, 0.0)
 
     def test_send_once_records_network_errors_as_zero_status(self):

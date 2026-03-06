@@ -1,6 +1,13 @@
 import unittest
 
-from scripts.check_perf_budget import _normalize_success_statuses, evaluate_budget
+from scripts.check_perf_budget import (
+    PerfBudgetArgumentError,
+    PerfResultValidationError,
+    _normalize_success_statuses,
+    _validate_threshold_args,
+    evaluate_budget,
+    validate_result_shape,
+)
 
 
 class PerfBudgetTests(unittest.TestCase):
@@ -59,6 +66,51 @@ class PerfBudgetTests(unittest.TestCase):
     def test_normalize_success_statuses(self):
         self.assertEqual(_normalize_success_statuses("200, 201,202"), {200, 201, 202})
         self.assertEqual(_normalize_success_statuses(""), {200})
+
+    def test_normalize_success_statuses_rejects_bad_value(self):
+        with self.assertRaises(PerfBudgetArgumentError):
+            _normalize_success_statuses("200,abc")
+
+    def test_validate_threshold_args(self):
+        _validate_threshold_args(max_p95_ms=1000, min_success_rate=0.9, min_rps=1)
+        with self.assertRaises(PerfBudgetArgumentError):
+            _validate_threshold_args(max_p95_ms=0, min_success_rate=0.9, min_rps=1)
+        with self.assertRaises(PerfBudgetArgumentError):
+            _validate_threshold_args(max_p95_ms=1000, min_success_rate=1.5, min_rps=1)
+        with self.assertRaises(PerfBudgetArgumentError):
+            _validate_threshold_args(max_p95_ms=1000, min_success_rate=0.9, min_rps=-1)
+
+
+class PerfBudgetShapeValidationTests(unittest.TestCase):
+    def test_validate_result_shape_accepts_load_harness_result(self):
+        result = {
+            "requests": 10,
+            "status_counts": {"200": 10},
+            "duration_s": 1.0,
+            "throughput_rps": 10.0,
+            "latency_ms": {"p95": 12.0},
+        }
+        validate_result_shape(result)
+
+    def test_validate_result_shape_rejects_status_total_mismatch(self):
+        result = {
+            "requests": 10,
+            "status_counts": {"200": 9},
+            "duration_s": 1.0,
+            "latency_ms": {"p95": 12.0},
+        }
+        with self.assertRaises(PerfResultValidationError):
+            validate_result_shape(result)
+
+    def test_validate_result_shape_rejects_bad_status_counts(self):
+        result = {
+            "requests": 10,
+            "status_counts": {"ok": 10},
+            "duration_s": 1.0,
+            "latency_ms": {"p95": 12.0},
+        }
+        with self.assertRaises(PerfResultValidationError):
+            validate_result_shape(result)
 
 
 if __name__ == "__main__":
