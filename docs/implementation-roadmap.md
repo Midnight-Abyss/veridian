@@ -34,3 +34,29 @@
 - [ ] Define model-risk governance and approvals.
 - [ ] Enable bounded policy influence where approved.
 - [ ] Expand cross-institution intelligence sharing.
+
+## Snapshot: What is done, what is left, and what to improve next
+
+### What is done
+| Area | Completed baseline |
+| --- | --- |
+| Deterministic core | API and engine scaffolding with deterministic test coverage. |
+| Operability | Health/readiness/metrics endpoints and initial load-test harness. |
+| Integrity rail | Canonical decision artifact hashing foundation for auditability. |
+
+### What is left
+| Milestone | Remaining work |
+| --- | --- |
+| M1 Deterministic Core Bring-up | Expand baseline rule packs and typology mapping; validate reproducibility with golden vectors. |
+| M2 Operability | Add SLO dashboards and paging policy; enforce CI perf budgets from API-backed load test results. |
+| M3 AI Shadow Mode | Implement feature pipeline/model server; run shadow scoring and measure lift vs deterministic baseline. |
+| M4 Blockchain Integrity Rail | Integrate smart-contract gateway and publish auditor verification runbook. |
+| M5 Controlled Policy Integration | Implement governance approvals and bounded policy influence controls. |
+
+### Immediate improvements (next 2-3 sprints)
+| Priority improvement | Primary owner | Target sprint | Success criteria |
+| --- | --- | --- | --- |
+| Determinism gate in CI: add versioned golden vectors and deterministic replay checks on every PR. | Platform Engineering | Sprint 1 | CI fails on any non-deterministic replay mismatch and publishes diff artifacts for triage. |
+| Perf gate in CI: wire `scripts/load_test.py` and `scripts/check_perf_budget.py` with fail-fast thresholds. | SRE + Backend | Sprint 1 | Pull requests are blocked when p95 latency or TPS budget falls outside defined limits. |
+| Auditability automation: add a smoke test that validates checksum/proof verification flow used by auditors. | Security + Compliance Engineering | Sprint 2 | One-command verification passes in CI and outputs auditor-readable proof artifacts. |
+| Milestone execution ownership: assign DRI, delivery date, and measurable KPI for each M1-M5 action item. | Program Management + Tech Leads | Sprint 2 | Each milestone task has an accountable owner, due date, and KPI tracked in weekly review. |

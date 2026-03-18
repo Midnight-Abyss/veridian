@@ -28,3 +28,21 @@ perf:
 
 perf-gate:
 	python scripts/check_perf_budget.py --input $${PERF_RESULT:-perf-result.json} --max-p95-ms $${MAX_P95_MS:-250} --min-success-rate $${MIN_SUCCESS_RATE:-0.995} --min-rps $${MIN_RPS:-20} --success-statuses "$${SUCCESS_STATUSES:-200}"
+
+.PHONY: determinism-gate
+
+determinism-gate:
+	python scripts/replay_golden_vectors.py --vectors $${GOLDEN_VECTORS:-tests/golden/decision_replay_vectors.json}
+
+.PHONY: audit-smoke
+
+audit-smoke:
+	python scripts/verify_audit_artifact.py --envelope $${AUDIT_ENVELOPE:-examples/decision-envelope.example.json}
+
+.PHONY: ci-gates
+
+ci-gates:
+	make validate
+	make determinism-gate
+	make audit-smoke
+	make test

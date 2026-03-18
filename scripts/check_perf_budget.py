@@ -5,17 +5,39 @@ from __future__ import annotations
 
 import argparse
 import json
+from json import JSONDecodeError
 import sys
 from pathlib import Path
+from typing import Any
 
 
 DEFAULT_SUCCESS_STATUSES = (200,)
 
 
+class PerfResultValidationError(ValueError):
+    """Raised when a load-test result document does not match expected shape."""
+
+
+class PerfBudgetArgumentError(ValueError):
+    """Raised when perf-budget CLI thresholds are invalid."""
+
+
 def _load_json(path: str) -> dict:
     if path == "-":
-        return json.load(sys.stdin)
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            return json.load(sys.stdin)
+        except JSONDecodeError as exc:
+            raise PerfResultValidationError("stdin input is not valid JSON") from exc
+
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise PerfResultValidationError(f"input file not found: {path}") from exc
+
+    try:
+        return json.loads(raw)
+    except JSONDecodeError as exc:
+        raise PerfResultValidationError(f"input file is not valid JSON: {path}") from exc
 
 
 def _normalize_success_statuses(raw: str) -> set[int]:
@@ -24,14 +46,77 @@ def _normalize_success_statuses(raw: str) -> set[int]:
         piece = piece.strip()
         if not piece:
             continue
-        statuses.add(int(piece))
+        try:
+            code = int(piece)
+        except ValueError as exc:
+            raise PerfBudgetArgumentError(f"invalid success status code: {piece!r}") from exc
+        if code < 100 or code > 599:
+            raise PerfBudgetArgumentError(f"success status code out of range: {code}")
+        statuses.add(code)
     if not statuses:
         return set(DEFAULT_SUCCESS_STATUSES)
     return statuses
 
 
+def _validate_threshold_args(*, max_p95_ms: float, min_success_rate: float, min_rps: float) -> None:
+    if max_p95_ms <= 0:
+        raise PerfBudgetArgumentError("max-p95-ms must be > 0")
+    if min_success_rate < 0 or min_success_rate > 1:
+        raise PerfBudgetArgumentError("min-success-rate must be within [0,1]")
+    if min_rps < 0:
+        raise PerfBudgetArgumentError("min-rps must be >= 0")
+
+
 def _status_count(statuses: dict, status: int) -> int:
     return int(statuses.get(status, statuses.get(str(status), 0)))
+
+
+def _ensure_number(value: Any, field_path: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise PerfResultValidationError(f"{field_path} must be a number")
+    return float(value)
+
+
+def validate_result_shape(result: dict[str, Any]) -> None:
+    """Validate a load-harness JSON document has required perf-budget fields."""
+    if not isinstance(result, dict):
+        raise PerfResultValidationError("result payload must be a JSON object")
+
+    requests = result.get("requests")
+    if isinstance(requests, bool) or not isinstance(requests, int) or requests < 0:
+        raise PerfResultValidationError("requests must be a non-negative integer")
+
+    status_counts = result.get("status_counts")
+    if not isinstance(status_counts, dict):
+        raise PerfResultValidationError("status_counts must be an object")
+
+    for key, count in status_counts.items():
+        if isinstance(key, str):
+            if not key.isdigit():
+                raise PerfResultValidationError("status_counts keys must be integer status codes")
+        elif not isinstance(key, int):
+            raise PerfResultValidationError("status_counts keys must be integer status codes")
+
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            raise PerfResultValidationError("status_counts values must be non-negative integers")
+
+    total_status_counts = sum(int(v) for v in status_counts.values())
+    if total_status_counts != requests:
+        raise PerfResultValidationError(
+            f"status_counts total ({total_status_counts}) must equal requests ({requests})"
+        )
+
+    latency = result.get("latency_ms")
+    if not isinstance(latency, dict):
+        raise PerfResultValidationError("latency_ms must be an object")
+
+    _ensure_number(latency.get("p95"), "latency_ms.p95")
+
+    _ensure_number(result.get("duration_s"), "duration_s")
+
+    throughput_rps = result.get("throughput_rps")
+    if throughput_rps is not None:
+        _ensure_number(throughput_rps, "throughput_rps")
 
 
 def evaluate_budget(
@@ -78,8 +163,26 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    result = _load_json(args.input)
-    success_statuses = _normalize_success_statuses(args.success_statuses)
+    try:
+        _validate_threshold_args(
+            max_p95_ms=args.max_p95_ms,
+            min_success_rate=args.min_success_rate,
+            min_rps=args.min_rps,
+        )
+        success_statuses = _normalize_success_statuses(args.success_statuses)
+    except PerfBudgetArgumentError as exc:
+        print("PERF_BUDGET_CONFIG_INVALID")
+        print(f"- {exc}")
+        return 2
+
+    try:
+        result = _load_json(args.input)
+        validate_result_shape(result)
+    except PerfResultValidationError as exc:
+        print("PERF_RESULT_INVALID")
+        print(f"- {exc}")
+        return 2
+
     failures = evaluate_budget(
         result,
         max_p95_ms=args.max_p95_ms,

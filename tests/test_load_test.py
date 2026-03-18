@@ -1,4 +1,5 @@
 import io
+import socket
 import unittest
 from urllib.error import HTTPError, URLError
 from unittest.mock import patch
@@ -36,6 +37,29 @@ class LoadTestHarnessTests(unittest.TestCase):
         self.assertGreater(out["duration_s"], 0.0)
         self.assertGreater(out["throughput_rps"], 0.0)
 
+
+    def test_run_load_defensively_handles_worker_exceptions(self):
+        with patch.object(lt, "send_once", side_effect=RuntimeError("boom")):
+            out = lt.run_load(
+                base_url="http://example",
+                token="token",
+                tenant_id="bank-a",
+                requests_total=3,
+                concurrency=2,
+            )
+
+        self.assertEqual(out["requests"], 3)
+        self.assertEqual(out["status_counts"].get(0), 3)
+
+
+    def test_run_load_rejects_invalid_arguments(self):
+        with self.assertRaisesRegex(ValueError, "requests_total"):
+            lt.run_load("http://example", "token", "bank-a", requests_total=0, concurrency=1, timeout_s=1.0)
+        with self.assertRaisesRegex(ValueError, "concurrency"):
+            lt.run_load("http://example", "token", "bank-a", requests_total=1, concurrency=0, timeout_s=1.0)
+        with self.assertRaisesRegex(ValueError, "timeout_s"):
+            lt.run_load("http://example", "token", "bank-a", requests_total=1, concurrency=1, timeout_s=0)
+
     def test_send_once_records_http_error_status(self):
         err = HTTPError(
             url="http://example/v1/decisions",
@@ -48,6 +72,36 @@ class LoadTestHarnessTests(unittest.TestCase):
             status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1)
 
         self.assertEqual(status, 429)
+        self.assertGreaterEqual(elapsed_ms, 0.0)
+
+
+    def test_send_once_passes_timeout_to_urlopen(self):
+        class _Resp:
+            status = 200
+
+            def read(self):
+                return b"{}"
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        with patch.object(lt, "urlopen", return_value=_Resp()) as mocked:
+            status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1, timeout_s=3.5)
+
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(elapsed_ms, 0.0)
+        _, kwargs = mocked.call_args
+        self.assertEqual(kwargs.get("timeout"), 3.5)
+
+
+    def test_send_once_records_socket_timeout_as_zero_status(self):
+        with patch.object(lt, "urlopen", side_effect=socket.timeout("timed out")):
+            status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1)
+
+        self.assertEqual(status, 0)
         self.assertGreaterEqual(elapsed_ms, 0.0)
 
     def test_send_once_records_network_errors_as_zero_status(self):

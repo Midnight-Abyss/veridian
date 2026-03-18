@@ -1,0 +1,152 @@
+[
+  {
+    "ai_enforcement": false,
+    "expected": {
+      "artifactHash": "742bfa81b1b1f01fbcfc4ace5294e67af1af48fd63f09e45bbcff9cd2b54d47a",
+      "deterministicDecision": "block",
+      "finalDecision": "block"
+    },
+    "input": {
+      "ai": {
+        "mode": "shadow",
+        "reasons": [
+          "beneficiary_not_seen_recently",
+          "unusual_transaction_cluster"
+        ],
+        "riskScore": 0.1
+      },
+      "audit": {
+        "artifactHash": "4f8bb8d326f73fca3efddce4abf6e0f5ef20d8f6d579b5b4f2f5bc5b8f2a6113",
+        "chainRef": "fabric:channel-ops:block-1024:tx-abc123",
+        "hashAlgo": "SHA-256"
+      },
+      "deterministicDecision": "review",
+      "deterministicScore": 0.92,
+      "ruleSignals": [
+        {
+          "ruleId": "velocity-24h",
+          "triggered": true,
+          "weight": 0.6
+        },
+        {
+          "ruleId": "geo-distance",
+          "triggered": false,
+          "weight": 0.2
+        }
+      ],
+      "timestamp": "2026-02-27T12:00:00Z",
+      "transactionId": "tx-golden-0001",
+      "typologies": [
+        {
+          "name": "rapid-transfers",
+          "score": 0.81
+        },
+        {
+          "name": "new-beneficiary",
+          "score": 0.64
+        }
+      ]
+    },
+    "name": "deterministic_block_default_policy"
+  },
+  {
+    "ai_enforcement": true,
+    "expected": {
+      "artifactHash": "f2d6383997c0ed32663c96c03495dad843a064e94b589d630c0d2192a70804a6",
+      "deterministicDecision": "allow",
+      "finalDecision": "review"
+    },
+    "input": {
+      "ai": {
+        "mode": "shadow",
+        "reasons": [
+          "beneficiary_not_seen_recently",
+          "unusual_transaction_cluster"
+        ],
+        "riskScore": 0.95
+      },
+      "audit": {
+        "artifactHash": "4f8bb8d326f73fca3efddce4abf6e0f5ef20d8f6d579b5b4f2f5bc5b8f2a6113",
+        "chainRef": "fabric:channel-ops:block-1024:tx-abc123",
+        "hashAlgo": "SHA-256"
+      },
+      "deterministicDecision": "review",
+      "deterministicScore": 0.45,
+      "ruleSignals": [
+        {
+          "ruleId": "velocity-24h",
+          "triggered": true,
+          "weight": 0.6
+        },
+        {
+          "ruleId": "geo-distance",
+          "triggered": false,
+          "weight": 0.2
+        }
+      ],
+      "timestamp": "2026-02-27T12:00:00Z",
+      "transactionId": "tx-golden-0002",
+      "typologies": [
+        {
+          "name": "rapid-transfers",
+          "score": 0.81
+        },
+        {
+          "name": "new-beneficiary",
+          "score": 0.64
+        }
+      ]
+    },
+    "name": "ai_policy_raises_allow_to_review"
+  },
+  {
+    "ai_enforcement": false,
+    "expected": {
+      "artifactHash": "e6ff0216928e1cd0243468ff58fa84375b3843b90d1627108ec9a1749ba106a0",
+      "deterministicDecision": "review",
+      "finalDecision": "review"
+    },
+    "input": {
+      "ai": {
+        "mode": "shadow",
+        "reasons": [
+          "beneficiary_not_seen_recently",
+          "unusual_transaction_cluster"
+        ],
+        "riskScore": 0.99
+      },
+      "audit": {
+        "artifactHash": "4f8bb8d326f73fca3efddce4abf6e0f5ef20d8f6d579b5b4f2f5bc5b8f2a6113",
+        "chainRef": "fabric:channel-ops:block-1024:tx-abc123",
+        "hashAlgo": "SHA-256"
+      },
+      "deterministicDecision": "review",
+      "deterministicScore": 0.62,
+      "ruleSignals": [
+        {
+          "ruleId": "velocity-24h",
+          "triggered": true,
+          "weight": 0.6
+        },
+        {
+          "ruleId": "geo-distance",
+          "triggered": false,
+          "weight": 0.2
+        }
+      ],
+      "timestamp": "2026-02-27T12:00:00Z",
+      "transactionId": "tx-golden-0003",
+      "typologies": [
+        {
+          "name": "rapid-transfers",
+          "score": 0.81
+        },
+        {
+          "name": "new-beneficiary",
+          "score": 0.64
+        }
+      ]
+    },
+    "name": "advisory_mode_ignores_high_ai_when_disabled"
+  }
+]
