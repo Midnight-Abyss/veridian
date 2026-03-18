@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from json import JSONDecodeError
 import sys
 from pathlib import Path
 from typing import Any
@@ -23,8 +24,20 @@ class PerfBudgetArgumentError(ValueError):
 
 def _load_json(path: str) -> dict:
     if path == "-":
-        return json.load(sys.stdin)
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            return json.load(sys.stdin)
+        except JSONDecodeError as exc:
+            raise PerfResultValidationError("stdin input is not valid JSON") from exc
+
+    try:
+        raw = Path(path).read_text(encoding="utf-8")
+    except FileNotFoundError as exc:
+        raise PerfResultValidationError(f"input file not found: {path}") from exc
+
+    try:
+        return json.loads(raw)
+    except JSONDecodeError as exc:
+        raise PerfResultValidationError(f"input file is not valid JSON: {path}") from exc
 
 
 def _normalize_success_statuses(raw: str) -> set[int]:

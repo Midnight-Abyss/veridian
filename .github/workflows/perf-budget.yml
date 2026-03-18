@@ -8,6 +8,10 @@ jobs:
   perf-budget:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      LOAD_REQUESTS: 120
+      LOAD_CONCURRENCY: 8
+      LOAD_TIMEOUT_S: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

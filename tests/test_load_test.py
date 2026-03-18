@@ -37,6 +37,29 @@ class LoadTestHarnessTests(unittest.TestCase):
         self.assertGreater(out["duration_s"], 0.0)
         self.assertGreater(out["throughput_rps"], 0.0)
 
+
+    def test_run_load_defensively_handles_worker_exceptions(self):
+        with patch.object(lt, "send_once", side_effect=RuntimeError("boom")):
+            out = lt.run_load(
+                base_url="http://example",
+                token="token",
+                tenant_id="bank-a",
+                requests_total=3,
+                concurrency=2,
+            )
+
+        self.assertEqual(out["requests"], 3)
+        self.assertEqual(out["status_counts"].get(0), 3)
+
+
+    def test_run_load_rejects_invalid_arguments(self):
+        with self.assertRaisesRegex(ValueError, "requests_total"):
+            lt.run_load("http://example", "token", "bank-a", requests_total=0, concurrency=1, timeout_s=1.0)
+        with self.assertRaisesRegex(ValueError, "concurrency"):
+            lt.run_load("http://example", "token", "bank-a", requests_total=1, concurrency=0, timeout_s=1.0)
+        with self.assertRaisesRegex(ValueError, "timeout_s"):
+            lt.run_load("http://example", "token", "bank-a", requests_total=1, concurrency=1, timeout_s=0)
+
     def test_send_once_records_http_error_status(self):
         err = HTTPError(
             url="http://example/v1/decisions",

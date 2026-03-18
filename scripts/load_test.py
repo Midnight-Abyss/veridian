@@ -13,6 +13,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
+logger = logging.getLogger(__name__)
+
+
 def percentile(values: list[float], pct: float) -> float:
     if not values:
         return 0.0
@@ -37,6 +40,15 @@ def build_payload(index: int) -> dict:
         "typologies": [{"name": "velocity", "score": 0.75}],
         "ruleSignals": [{"ruleId": "velocity-24h", "triggered": True, "weight": 1.0}],
     }
+
+
+def _validate_run_load_args(requests_total: int, concurrency: int, timeout_s: float) -> None:
+    if requests_total <= 0:
+        raise ValueError("requests_total must be > 0")
+    if concurrency <= 0:
+        raise ValueError("concurrency must be > 0")
+    if timeout_s <= 0:
+        raise ValueError("timeout_s must be > 0")
 
 
 def send_once(base_url: str, token: str, tenant_id: str, index: int, timeout_s: float = 10.0) -> tuple[int, float]:
@@ -73,6 +85,8 @@ def run_load(
     concurrency: int,
     timeout_s: float = 10.0,
 ) -> dict:
+    _validate_run_load_args(requests_total, concurrency, timeout_s)
+
     statuses: dict[int, int] = {}
     latencies_ms: list[float] = []
 
@@ -80,7 +94,11 @@ def run_load(
     with concurrent.futures.ThreadPoolExecutor(max_workers=concurrency) as pool:
         futures = [pool.submit(send_once, base_url, token, tenant_id, i, timeout_s) for i in range(requests_total)]
         for fut in concurrent.futures.as_completed(futures):
-            status, elapsed_ms = fut.result()
+            try:
+                status, elapsed_ms = fut.result()
+            except Exception as exc:  # defensive guard to keep harness reporting complete
+                logger.warning("load worker raised unexpected exception: %s", exc)
+                status, elapsed_ms = 0, 0.0
             statuses[status] = statuses.get(status, 0) + 1
             latencies_ms.append(elapsed_ms)
 
