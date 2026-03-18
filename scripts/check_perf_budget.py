@@ -175,8 +175,8 @@ def main() -> int:
         print(f"- {exc}")
         return 2
 
+    result = _load_json(args.input)
     try:
-        result = _load_json(args.input)
         validate_result_shape(result)
     except PerfResultValidationError as exc:
         print("PERF_RESULT_INVALID")

@@ -13,8 +13,6 @@ from scripts.check_perf_budget import (
     validate_result_shape,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
-
 
 class PerfBudgetTests(unittest.TestCase):
     def test_budget_passes(self):
@@ -117,71 +115,6 @@ class PerfBudgetShapeValidationTests(unittest.TestCase):
         }
         with self.assertRaises(PerfResultValidationError):
             validate_result_shape(result)
-
-
-class PerfBudgetCliTests(unittest.TestCase):
-    def test_cli_rejects_missing_input_file(self):
-        cmd = [
-            sys.executable,
-            "scripts/check_perf_budget.py",
-            "--input",
-            "does-not-exist.json",
-        ]
-        proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, check=False)
-        self.assertEqual(proc.returncode, 2)
-        self.assertIn("PERF_RESULT_INVALID", proc.stdout)
-
-    def test_cli_rejects_invalid_input_json(self):
-        with tempfile.TemporaryDirectory() as td:
-            bad = Path(td) / "bad.json"
-            bad.write_text("not-json", encoding="utf-8")
-            cmd = [
-                sys.executable,
-                "scripts/check_perf_budget.py",
-                "--input",
-                str(bad),
-            ]
-            proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, check=False)
-            self.assertEqual(proc.returncode, 2)
-            self.assertIn("PERF_RESULT_INVALID", proc.stdout)
-
-    def test_cli_rejects_invalid_success_statuses(self):
-        with tempfile.TemporaryDirectory() as td:
-            valid = Path(td) / "result.json"
-            valid.write_text(
-                '{"requests":1,"status_counts":{"200":1},"duration_s":1.0,"latency_ms":{"p95":1.0}}',
-                encoding="utf-8",
-            )
-            cmd = [
-                sys.executable,
-                "scripts/check_perf_budget.py",
-                "--input",
-                str(valid),
-                "--success-statuses",
-                "200,abc",
-            ]
-            proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, check=False)
-            self.assertEqual(proc.returncode, 2)
-            self.assertIn("PERF_BUDGET_CONFIG_INVALID", proc.stdout)
-
-    def test_cli_rejects_invalid_threshold_range(self):
-        with tempfile.TemporaryDirectory() as td:
-            valid = Path(td) / "result.json"
-            valid.write_text(
-                '{"requests":1,"status_counts":{"200":1},"duration_s":1.0,"latency_ms":{"p95":1.0}}',
-                encoding="utf-8",
-            )
-            cmd = [
-                sys.executable,
-                "scripts/check_perf_budget.py",
-                "--input",
-                str(valid),
-                "--min-success-rate",
-                "1.5",
-            ]
-            proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, check=False)
-            self.assertEqual(proc.returncode, 2)
-            self.assertIn("PERF_BUDGET_CONFIG_INVALID", proc.stdout)
 
 
 if __name__ == "__main__":

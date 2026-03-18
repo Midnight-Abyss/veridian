@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-from json import JSONDecodeError
 from pathlib import Path
 import sys
 
@@ -66,23 +65,12 @@ def main() -> int:
     parser.add_argument("--ai-enforcement", action="store_true")
     args = parser.parse_args()
 
-    envelope_path = Path(args.envelope)
-    try:
-        raw = envelope_path.read_text(encoding="utf-8")
-        envelope = json.loads(raw)
-    except FileNotFoundError:
-        print("AUDIT_VERIFY_INVALID")
-        print(f"- envelope file not found: {envelope_path}")
-        return 2
-    except JSONDecodeError:
-        print("AUDIT_VERIFY_INVALID")
-        print(f"- envelope file is not valid JSON: {envelope_path}")
-        return 2
+    envelope = json.loads(Path(args.envelope).read_text(encoding="utf-8"))
+    decision = evaluate_transaction(envelope, ai_enforcement=args.ai_enforcement)
 
     try:
-        decision = evaluate_transaction(envelope, ai_enforcement=args.ai_enforcement)
         verify_decision_audit_hash(envelope, decision)
-    except (AuditVerificationError, ValueError) as exc:
+    except AuditVerificationError as exc:
         print("AUDIT_VERIFY_FAIL")
         print(f"- {exc}")
         return 1

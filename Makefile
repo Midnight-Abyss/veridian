@@ -38,11 +38,3 @@ determinism-gate:
 
 audit-smoke:
 	python scripts/verify_audit_artifact.py --envelope $${AUDIT_ENVELOPE:-examples/decision-envelope.example.json}
-
-.PHONY: ci-gates
-
-ci-gates:
-	make validate
-	make determinism-gate
-	make audit-smoke
-	make test

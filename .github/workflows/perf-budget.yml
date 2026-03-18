@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           TOKEN=$(python scripts/gen_jwt.py --secret ci-jwt-secret --issuer deus-oculus --audience deus-oculus-api --subject ci --scopes decisions:write --tenants bank-a --expires-in 3600)
-          python scripts/load_test.py --base-url http://127.0.0.1:8080 --token "$TOKEN" --tenant-id bank-a --requests "$LOAD_REQUESTS" --concurrency "$LOAD_CONCURRENCY" --timeout-s "$LOAD_TIMEOUT_S" > perf-result.json
+          python scripts/load_test.py --base-url http://127.0.0.1:8080 --token "$TOKEN" --tenant-id bank-a --requests 120 --concurrency 8 > perf-result.json
           cat perf-result.json
       - name: Enforce perf budget
         env:

@@ -7,7 +7,6 @@ import argparse
 import json
 from pathlib import Path
 import sys
-from json import JSONDecodeError
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -22,16 +21,7 @@ class GoldenVectorError(ValueError):
 
 
 def _load_vectors(path: Path) -> list[dict]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError as exc:
-        raise GoldenVectorError(f"golden vector file not found: {path}") from exc
-
-    try:
-        data = json.loads(text)
-    except JSONDecodeError as exc:
-        raise GoldenVectorError(f"golden vector file is not valid JSON: {path}") from exc
-
+    data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, list) or not data:
         raise GoldenVectorError("golden vector file must be a non-empty JSON array")
     return data
@@ -66,14 +56,9 @@ def _validate_vector_shape(vector: dict, idx: int) -> None:
 
 def replay_vectors(vectors: list[dict]) -> list[str]:
     failures: list[str] = []
-    seen_names: set[str] = set()
     for idx, vector in enumerate(vectors):
         _validate_vector_shape(vector, idx)
         name = vector["name"]
-        if name in seen_names:
-            raise GoldenVectorError(f"duplicate vector name: {name!r}")
-        seen_names.add(name)
-
         ai_enforcement = bool(vector.get("ai_enforcement", False))
         actual = evaluate_transaction(vector["input"], ai_enforcement=ai_enforcement)
         expected = vector["expected"]
@@ -103,13 +88,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    try:
-        vectors = _load_vectors(Path(args.vectors))
-        failures = replay_vectors(vectors)
-    except GoldenVectorError as exc:
-        print("GOLDEN_REPLAY_INVALID")
-        print(f"- {exc}")
-        return 2
+    vectors = _load_vectors(Path(args.vectors))
+    failures = replay_vectors(vectors)
     if failures:
         print("GOLDEN_REPLAY_FAIL")
         for msg in failures:

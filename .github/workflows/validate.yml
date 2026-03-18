@@ -12,5 +12,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Run consolidated quality gates
-        run: make ci-gates
+      - name: Run repository checks
+        run: make validate
+      - name: Replay deterministic golden vectors
+        run: make determinism-gate
+      - name: Run auditability smoke check
+        run: make audit-smoke
+      - name: Run unit tests
+        run: make test
