@@ -6,59 +6,117 @@
   "required": [
     "transactionId",
     "timestamp",
-    "deterministicDecision",
     "deterministicScore",
     "typologies",
     "ruleSignals"
   ],
   "properties": {
-    "transactionId": { "type": "string", "minLength": 1 },
-    "timestamp": { "type": "string", "format": "date-time" },
-    "deterministicDecision": { "type": "string", "enum": ["allow", "review", "block"] },
-    "deterministicScore": { "type": "number", "minimum": 0, "maximum": 1 },
+    "transactionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "deterministicScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
     "typologies": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "score"],
+        "required": [
+          "name",
+          "score"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "score": { "type": "number", "minimum": 0, "maximum": 1 }
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
         },
         "additionalProperties": false
-      }
+      },
+      "minItems": 1
     },
     "ruleSignals": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["ruleId", "triggered"],
+        "required": [
+          "ruleId",
+          "triggered"
+        ],
         "properties": {
-          "ruleId": { "type": "string" },
-          "triggered": { "type": "boolean" },
-          "weight": { "type": "number" }
+          "ruleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "triggered": {
+            "type": "boolean"
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
         },
         "additionalProperties": false
-      }
+      },
+      "minItems": 1
     },
     "ai": {
       "type": "object",
       "properties": {
-        "riskScore": { "type": "number", "minimum": 0, "maximum": 1 },
+        "riskScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
         "reasons": {
           "type": "array",
-          "items": { "type": "string" }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
         },
-        "mode": { "type": "string", "enum": ["offline", "shadow", "advisory", "gated"] }
+        "mode": {
+          "type": "string",
+          "enum": [
+            "offline",
+            "shadow",
+            "advisory",
+            "gated"
+          ]
+        }
       },
       "additionalProperties": false
     },
     "audit": {
       "type": "object",
       "properties": {
-        "artifactHash": { "type": "string" },
-        "hashAlgo": { "type": "string", "default": "SHA-256" },
-        "chainRef": { "type": "string" }
+        "artifactHash": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hashAlgo": {
+          "type": "string",
+          "default": "SHA-256",
+          "minLength": 1
+        },
+        "chainRef": {
+          "type": "string",
+          "minLength": 1
+        }
       },
       "additionalProperties": false
     }

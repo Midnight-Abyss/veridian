@@ -35,6 +35,11 @@ from .engine import evaluate_transaction
 OPENAPI_SPEC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.json"
 
 
+class DecisionThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128
+
+
 @dataclass(frozen=True)
 class ServiceConfig:
     host: str = "0.0.0.0"
@@ -47,6 +52,9 @@ class ServiceConfig:
     jwt_secret: str = "dev-jwt-secret"
     jwt_issuer: str = "deus-oculus"
     jwt_audience: str = "deus-oculus-api"
+    allowed_tenants: tuple[str, ...] = ()
+    allowed_scopes: tuple[str, ...] = ()
+    allow_audit_read: bool = True
     enable_legacy_api_key: bool = False
     api_key: str = ""
     legacy_api_key_header: str = "X-API-Key"
@@ -350,8 +358,8 @@ def create_repository(config: ServiceConfig) -> Repository:
 
 @dataclass
 class _TenantRateWindow:
-    lock: threading.Lock
     events: deque[float]
+    last_seen_at: float
 
 
 class TenantRateLimiter:
@@ -360,24 +368,32 @@ class TenantRateLimiter:
         self._states_lock = threading.Lock()
         self._tenant_windows: dict[str, _TenantRateWindow] = {}
 
-    def _window_for(self, tenant_id: str) -> _TenantRateWindow:
+    def _prune_stale_windows(self, threshold: float) -> None:
+        stale_tenants = [
+            tenant_id
+            for tenant_id, window in self._tenant_windows.items()
+            if not window.events and window.last_seen_at < threshold
+        ]
+        for tenant_id in stale_tenants:
+            del self._tenant_windows[tenant_id]
+
+    def allow(self, tenant_id: str) -> bool:
+        now = time.monotonic()
+        threshold = now - 60.0
         with self._states_lock:
             window = self._tenant_windows.get(tenant_id)
             if window is None:
-                window = _TenantRateWindow(lock=threading.Lock(), events=deque())
+                window = _TenantRateWindow(events=deque(), last_seen_at=now)
                 self._tenant_windows[tenant_id] = window
-            return window
 
-    def allow(self, tenant_id: str) -> bool:
-        now = time.time()
-        threshold = now - 60.0
-        window = self._window_for(tenant_id)
-        with window.lock:
             while window.events and window.events[0] < threshold:
                 window.events.popleft()
+            window.last_seen_at = now
             if len(window.events) >= self.limit_per_minute:
+                self._prune_stale_windows(threshold)
                 return False
             window.events.append(now)
+            self._prune_stale_windows(threshold)
             return True
 
 
@@ -394,34 +410,111 @@ class InMemoryMetrics:
             self.duration_sum_seconds[(method, path)] += duration_s
             self.duration_count[(method, path)] += 1
 
-    def render_prometheus(self) -> str:
+    def snapshot(self) -> tuple[dict[tuple[str, str, int], int], dict[tuple[str, str], float], dict[tuple[str, str], int]]:
         with self._lock:
-            lines = [
-                "# HELP deus_oculus_http_requests_total Total HTTP requests",
-                "# TYPE deus_oculus_http_requests_total counter",
-            ]
-            for (method, path, status), value in sorted(self.requests_total.items()):
-                lines.append(f'deus_oculus_http_requests_total{{method="{method}",path="{path}",status="{status}"}} {value}')
+            return (
+                dict(self.requests_total),
+                dict(self.duration_sum_seconds),
+                dict(self.duration_count),
+            )
 
-            lines += [
-                "# HELP deus_oculus_http_request_duration_seconds_sum Sum of request durations in seconds",
-                "# TYPE deus_oculus_http_request_duration_seconds_sum counter",
-            ]
-            for (method, path), value in sorted(self.duration_sum_seconds.items()):
-                lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {value:.6f}')
+    def render_prometheus(self) -> str:
+        requests_total, duration_sum_seconds, duration_count = self.snapshot()
+        lines = [
+            "# HELP deus_oculus_http_requests_total Total HTTP requests",
+            "# TYPE deus_oculus_http_requests_total counter",
+        ]
+        for (method, path, status), value in sorted(requests_total.items()):
+            lines.append(f'deus_oculus_http_requests_total{{method="{method}",path="{path}",status="{status}"}} {value}')
 
-            lines += [
-                "# HELP deus_oculus_http_request_duration_seconds_count Count of request durations",
-                "# TYPE deus_oculus_http_request_duration_seconds_count counter",
-            ]
-            for (method, path), value in sorted(self.duration_count.items()):
-                lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {value}')
-            return "\n".join(lines) + "\n"
+        lines += [
+            "# HELP deus_oculus_http_request_duration_seconds_sum Sum of request durations in seconds",
+            "# TYPE deus_oculus_http_request_duration_seconds_sum counter",
+        ]
+        for (method, path), value in sorted(duration_sum_seconds.items()):
+            lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {value:.6f}')
+
+        lines += [
+            "# HELP deus_oculus_http_request_duration_seconds_count Count of request durations",
+            "# TYPE deus_oculus_http_request_duration_seconds_count counter",
+        ]
+        for (method, path), value in sorted(duration_count.items()):
+            lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {value}')
+        return "\n".join(lines) + "\n"
+
+
+@dataclass(frozen=True)
+class HandlerSharedState:
+    """Shared mutable server state for threaded handlers.
+
+    Add new caches or counters here so their synchronization strategy is explicit.
+    """
+
+    rate_limiter: TenantRateLimiter
+    metrics: InMemoryMetrics
 
 
 def _b64url_decode(data: str) -> bytes:
     padding = "=" * (-len(data) % 4)
     return base64.urlsafe_b64decode(data + padding)
+
+
+def _split_csv_items(raw_value: str) -> tuple[str, ...]:
+    items = [part.strip() for part in raw_value.replace(";", ",").split(",")]
+    return tuple(item for item in items if item)
+
+
+def _env_flag(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _configured_allowed_scopes(config: ServiceConfig) -> set[str]:
+    allowed = set(config.allowed_scopes)
+    if not config.allow_audit_read:
+        allowed.discard("audit:read")
+    return allowed
+
+
+def _apply_auth_constraints(ctx: AuthContext, config: ServiceConfig) -> AuthContext:
+    scopes = set(ctx.scopes)
+    tenants = set(ctx.tenants)
+
+    configured_scopes = _configured_allowed_scopes(config)
+    if configured_scopes:
+        scopes &= configured_scopes
+    if not config.allow_audit_read:
+        scopes.discard("audit:read")
+
+    configured_tenants = set(config.allowed_tenants)
+    if configured_tenants:
+        tenants &= configured_tenants
+
+    return AuthContext(subject=ctx.subject, scopes=scopes, tenants=tenants)
+
+
+def _legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
+    if not config.enable_legacy_api_key:
+        return None
+
+    scopes = _configured_allowed_scopes(config)
+    tenants = set(config.allowed_tenants)
+    if not config.api_key or not scopes or not tenants:
+        raise RuntimeError(
+            "legacy API key auth requires api_key, allowed_scopes, and allowed_tenants to be configured"
+        )
+
+    return AuthContext(subject="legacy-api-key", scopes=scopes, tenants=tenants)
+
+
+def _validate_service_config(config: ServiceConfig) -> None:
+    if any(item == "*" for item in config.allowed_scopes):
+        raise RuntimeError("allowed_scopes must enumerate concrete scopes; wildcard '*' is not permitted")
+    if any(item == "*" for item in config.allowed_tenants):
+        raise RuntimeError("allowed_tenants must enumerate concrete tenants; wildcard '*' is not permitted")
+    _legacy_auth_context(config)
 
 
 def _decode_jwt(token: str, config: ServiceConfig) -> AuthContext | None:
@@ -497,15 +590,17 @@ def _json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict[s
 
 
 def make_handler(repo: Repository, config: ServiceConfig):
-    rate_limiter = TenantRateLimiter(config.rate_limit_per_minute)
-    metrics = InMemoryMetrics()
+    shared_state = HandlerSharedState(
+        rate_limiter=TenantRateLimiter(config.rate_limit_per_minute),
+        metrics=InMemoryMetrics(),
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def _request_id(self) -> str:
             return self.headers.get("X-Request-Id") or str(uuid.uuid4())
 
         def _record(self, method: str, path: str, status: int, start_time: float) -> None:
-            metrics.observe(method, path, status, time.time() - start_time)
+            shared_state.metrics.observe(method, path, status, time.time() - start_time)
 
         def _respond_json(self, method: str, path: str, status: int, payload: dict[str, Any], request_id: str, start_time: float) -> None:
             payload.setdefault("requestId", request_id)
@@ -523,8 +618,12 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 token = auth.split(" ", 1)[1]
                 ctx = _decode_jwt(token, config)
 
-            if ctx is None and config.enable_legacy_api_key and self.headers.get(config.legacy_api_key_header, "") == config.api_key:
-                ctx = AuthContext(subject="legacy-api-key", scopes={"*"}, tenants={"*"})
+            legacy_ctx = _legacy_auth_context(config)
+            if ctx is None and legacy_ctx is not None and self.headers.get(config.legacy_api_key_header, "") == config.api_key:
+                ctx = legacy_ctx
+
+            if ctx is not None:
+                ctx = _apply_auth_constraints(ctx, config)
 
             if ctx is None:
                 self._respond_error(
@@ -538,7 +637,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 )
                 return None
 
-            if required_scope not in ctx.scopes and "*" not in ctx.scopes:
+            if required_scope not in ctx.scopes:
                 self._respond_error(method, path, HTTPStatus.FORBIDDEN, "forbidden", f"missing scope: {required_scope}", request_id, start_time)
                 return None
             return ctx
@@ -548,13 +647,13 @@ def make_handler(repo: Repository, config: ServiceConfig):
             if not tenant_id:
                 self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "tenant_required", "X-Tenant-Id header is required", request_id, start_time)
                 return None
-            if tenant_id not in ctx.tenants and "*" not in ctx.tenants:
+            if tenant_id not in ctx.tenants:
                 self._respond_error(method, path, HTTPStatus.FORBIDDEN, "tenant_forbidden", "token does not permit this tenant", request_id, start_time)
                 return None
             return tenant_id
 
         def _rate_limit(self, tenant_id: str, request_id: str, method: str, path: str, start_time: float) -> bool:
-            if not rate_limiter.allow(tenant_id):
+            if not shared_state.rate_limiter.allow(tenant_id):
                 self._respond_error(method, path, HTTPStatus.TOO_MANY_REQUESTS, "rate_limited", "tenant rate limit exceeded", request_id, start_time)
                 return False
             return True
@@ -603,7 +702,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 self._respond_json("GET", "/ready", HTTPStatus.OK, {"status": "ready"}, request_id, start)
                 return
             if parsed.path == "/metrics":
-                body = metrics.render_prometheus().encode("utf-8")
+                body = shared_state.metrics.render_prometheus().encode("utf-8")
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/plain; version=0.0.4")
                 self.send_header("Content-Length", str(len(body)))
@@ -788,9 +887,10 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
 
 def create_server(config: ServiceConfig) -> ThreadingHTTPServer:
+    _validate_service_config(config)
     repo = create_repository(config)
     handler_cls = make_handler(repo, config)
-    return ThreadingHTTPServer((config.host, config.port), handler_cls)
+    return DecisionThreadingHTTPServer((config.host, config.port), handler_cls)
 
 
 def parse_args() -> ServiceConfig:
@@ -805,13 +905,20 @@ def parse_args() -> ServiceConfig:
     parser.add_argument("--jwt-secret", default=os.getenv("DEUS_OCULUS_JWT_SECRET", "dev-jwt-secret"))
     parser.add_argument("--jwt-issuer", default=os.getenv("DEUS_OCULUS_JWT_ISSUER", "deus-oculus"))
     parser.add_argument("--jwt-audience", default=os.getenv("DEUS_OCULUS_JWT_AUDIENCE", "deus-oculus-api"))
-    parser.add_argument("--enable-legacy-api-key", action="store_true")
+    parser.add_argument("--allowed-tenants", default=os.getenv("DEUS_OCULUS_ALLOWED_TENANTS", os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", "")))
+    parser.add_argument("--allowed-scopes", default=os.getenv("DEUS_OCULUS_ALLOWED_SCOPES", os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", "")))
+    parser.add_argument(
+        "--allow-audit-read",
+        action=argparse.BooleanOptionalAction,
+        default=_env_flag("DEUS_OCULUS_ALLOW_AUDIT_READ", True),
+    )
+    parser.add_argument("--enable-legacy-api-key", action="store_true", default=_env_flag("DEUS_OCULUS_ENABLE_LEGACY_API_KEY"))
     parser.add_argument("--api-key", default=os.getenv("DEUS_OCULUS_API_KEY", "dev-api-key"))
     parser.add_argument("--legacy-api-key-header", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_HEADER", "X-API-Key"))
     parser.add_argument("--max-request-bytes", default=int(os.getenv("DEUS_OCULUS_MAX_REQUEST_BYTES", "1048576")), type=int)
     parser.add_argument("--max-batch-items", default=int(os.getenv("DEUS_OCULUS_MAX_BATCH_ITEMS", "100")), type=int)
     args = parser.parse_args()
-    return ServiceConfig(
+    config = ServiceConfig(
         host=args.host,
         port=args.port,
         db_path=args.db_path,
@@ -822,12 +929,17 @@ def parse_args() -> ServiceConfig:
         jwt_secret=args.jwt_secret,
         jwt_issuer=args.jwt_issuer,
         jwt_audience=args.jwt_audience,
+        allowed_tenants=_split_csv_items(args.allowed_tenants),
+        allowed_scopes=_split_csv_items(args.allowed_scopes),
+        allow_audit_read=args.allow_audit_read,
         enable_legacy_api_key=args.enable_legacy_api_key,
         api_key=args.api_key,
         legacy_api_key_header=args.legacy_api_key_header,
         max_request_bytes=max(1024, args.max_request_bytes),
         max_batch_items=max(1, args.max_batch_items),
     )
+    _validate_service_config(config)
+    return config
 
 
 def main() -> int:
@@ -846,6 +958,9 @@ def main() -> int:
         "auth": "jwt",
         "jwt_issuer": config.jwt_issuer,
         "jwt_audience": config.jwt_audience,
+        "allowed_tenants": list(config.allowed_tenants),
+        "allowed_scopes": list(config.allowed_scopes),
+        "allow_audit_read": config.allow_audit_read,
         "legacy_api_key_enabled": config.enable_legacy_api_key,
         "legacy_api_key_header": config.legacy_api_key_header,
         "max_request_bytes": config.max_request_bytes,
