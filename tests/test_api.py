@@ -2,6 +2,7 @@ import base64
 import hashlib
 import hmac
 import json
+import sys
 import tempfile
 import threading
 import time
@@ -13,7 +14,12 @@ from urllib.request import Request, urlopen
 from deus_oculus.api import ServiceConfig, create_server
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import validate_repo as vr  # noqa: E402
+
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
+CONTRACT_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 
 
 def _b64url(data: bytes) -> str:
@@ -226,8 +232,41 @@ class ApiTests(unittest.TestCase):
         decision_body = spec["paths"]["/v1/decisions"]["post"]["requestBody"]
         self.assertTrue(decision_body["required"])
         self.assertIn("application/json", decision_body["content"])
+        decision_schema = decision_body["content"]["application/json"]["schema"]
+        self.assertNotIn("deterministicDecision", decision_schema["properties"])
+        self.assertNotIn("deterministicDecision", decision_schema["required"])
         batch_items_schema = spec["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["items"]
         self.assertEqual(batch_items_schema["maxItems"], 100)
+
+    def test_api_accepts_payload_that_matches_contract(self):
+        schema = vr.load_json(CONTRACT_PATH)
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        vr.validate_against_schema(schema, payload)
+
+        out = self._post(payload)
+
+        self.assertIn("finalDecision", out)
+
+    def test_api_rejects_client_supplied_deterministic_decision(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        payload["deterministicDecision"] = "review"
+        token = self._token(["decisions:write"])
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {token}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 400)
+        body = json.loads(ctx.exception.read().decode("utf-8"))
+        self.assertEqual(body["error"]["code"], "validation_error")
+        self.assertIn("deterministicDecision", body["error"]["message"])
 
     def test_payload_too_large(self):
         self.server.shutdown()

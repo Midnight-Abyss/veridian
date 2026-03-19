@@ -49,6 +49,12 @@ class EngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must be in \[0,1\]"):
             evaluate_transaction(env)
 
+    def test_validation_rejects_client_supplied_deterministic_decision(self):
+        env = self.load_example()
+        env["deterministicDecision"] = "review"
+        with self.assertRaisesRegex(ValueError, "unexpected field"):
+            evaluate_transaction(env)
+
     def test_cli_executes(self):
         cmd = [
             "python",

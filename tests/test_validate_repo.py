@@ -23,6 +23,17 @@ class ValidateRepoSchemaTests(unittest.TestCase):
         with self.assertRaises(vr.SchemaValidationError):
             vr.validate_against_schema(schema, example)
 
+    def test_openapi_request_schema_matches_contract(self):
+        contract = vr.load_json(ROOT / "contracts" / "decision-envelope.schema.json")
+        expected_request_schema = {
+            key: value for key, value in contract.items() if key not in {"$schema", "$id", "title"}
+        }
+        openapi = vr.load_json(ROOT / "docs" / "api" / "openapi.json")
+        request_schema = openapi["paths"]["/v1/decisions"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+        batch_item_schema = openapi["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["items"]["items"]
+        self.assertEqual(request_schema, expected_request_schema)
+        self.assertEqual(batch_item_schema, expected_request_schema)
+
 
 class ValidateRepoConflictMarkerTests(unittest.TestCase):
     def test_conflict_marker_detection_helper(self):

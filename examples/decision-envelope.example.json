@@ -1,15 +1,28 @@
 {
   "transactionId": "tx-2026-000001",
   "timestamp": "2026-02-27T12:00:00Z",
-  "deterministicDecision": "review",
   "deterministicScore": 0.78,
   "typologies": [
-    { "name": "rapid-transfers", "score": 0.81 },
-    { "name": "new-beneficiary", "score": 0.64 }
+    {
+      "name": "rapid-transfers",
+      "score": 0.81
+    },
+    {
+      "name": "new-beneficiary",
+      "score": 0.64
+    }
   ],
   "ruleSignals": [
-    { "ruleId": "velocity-24h", "triggered": true, "weight": 0.6 },
-    { "ruleId": "geo-distance", "triggered": false, "weight": 0.2 }
+    {
+      "ruleId": "velocity-24h",
+      "triggered": true,
+      "weight": 0.6
+    },
+    {
+      "ruleId": "geo-distance",
+      "triggered": false,
+      "weight": 0.2
+    }
   ],
   "ai": {
     "riskScore": 0.72,

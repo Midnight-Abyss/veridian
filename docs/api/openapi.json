@@ -128,10 +128,12 @@
                 ],
                 "properties": {
                   "transactionId": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1
                   },
                   "timestamp": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time"
                   },
                   "deterministicScore": {
                     "type": "number",
@@ -140,19 +142,91 @@
                   },
                   "typologies": {
                     "type": "array",
-                    "minItems": 1,
                     "items": {
-                      "type": "object"
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "score"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "score": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "ruleSignals": {
                     "type": "array",
-                    "minItems": 1,
                     "items": {
-                      "type": "object"
+                      "type": "object",
+                      "required": [
+                        "ruleId",
+                        "triggered"
+                      ],
+                      "properties": {
+                        "ruleId": {
+                          "type": "string"
+                        },
+                        "triggered": {
+                          "type": "boolean"
+                        },
+                        "weight": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
                     }
+                  },
+                  "ai": {
+                    "type": "object",
+                    "properties": {
+                      "riskScore": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "reasons": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "mode": {
+                        "type": "string",
+                        "enum": [
+                          "offline",
+                          "shadow",
+                          "advisory",
+                          "gated"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "audit": {
+                    "type": "object",
+                    "properties": {
+                      "artifactHash": {
+                        "type": "string"
+                      },
+                      "hashAlgo": {
+                        "type": "string",
+                        "default": "SHA-256"
+                      },
+                      "chainRef": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }
@@ -351,10 +425,12 @@
                       ],
                       "properties": {
                         "transactionId": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1
                         },
                         "timestamp": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time"
                         },
                         "deterministicScore": {
                           "type": "number",
@@ -363,19 +439,91 @@
                         },
                         "typologies": {
                           "type": "array",
-                          "minItems": 1,
                           "items": {
-                            "type": "object"
+                            "type": "object",
+                            "required": [
+                              "name",
+                              "score"
+                            ],
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "score": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            },
+                            "additionalProperties": false
                           }
                         },
                         "ruleSignals": {
                           "type": "array",
-                          "minItems": 1,
                           "items": {
-                            "type": "object"
+                            "type": "object",
+                            "required": [
+                              "ruleId",
+                              "triggered"
+                            ],
+                            "properties": {
+                              "ruleId": {
+                                "type": "string"
+                              },
+                              "triggered": {
+                                "type": "boolean"
+                              },
+                              "weight": {
+                                "type": "number"
+                              }
+                            },
+                            "additionalProperties": false
                           }
+                        },
+                        "ai": {
+                          "type": "object",
+                          "properties": {
+                            "riskScore": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "reasons": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "offline",
+                                "shadow",
+                                "advisory",
+                                "gated"
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "audit": {
+                          "type": "object",
+                          "properties": {
+                            "artifactHash": {
+                              "type": "string"
+                            },
+                            "hashAlgo": {
+                              "type": "string",
+                              "default": "SHA-256"
+                            },
+                            "chainRef": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
                         }
-                      }
+                      },
+                      "additionalProperties": false
                     }
                   }
                 }
