@@ -46,7 +46,31 @@ class EngineTests(unittest.TestCase):
     def test_validation_rejects_invalid_score(self):
         env = self.load_example()
         env["deterministicScore"] = 1.5
-        with self.assertRaisesRegex(ValueError, "must be in \[0,1\]"):
+        with self.assertRaisesRegex(ValueError, r"must be in \[0,1\]"):
+            evaluate_transaction(env)
+
+    def test_validation_rejects_empty_typologies(self):
+        env = self.load_example()
+        env["typologies"] = []
+        with self.assertRaisesRegex(ValueError, "typologies must be a non-empty array"):
+            evaluate_transaction(env)
+
+    def test_validation_rejects_invalid_rule_signal_weight(self):
+        env = self.load_example()
+        env["ruleSignals"][0]["weight"] = 1.5
+        with self.assertRaisesRegex(ValueError, r"ruleSignals\[0\]\.weight must be in \[0,1\]"):
+            evaluate_transaction(env)
+
+    def test_validation_rejects_empty_ai_reason(self):
+        env = self.load_example()
+        env["ai"]["reasons"] = [""]
+        with self.assertRaisesRegex(ValueError, r"ai\.reasons\[0\] must be a non-empty string"):
+            evaluate_transaction(env)
+
+    def test_validation_rejects_client_supplied_deterministic_decision(self):
+        env = self.load_example()
+        env["deterministicDecision"] = "review"
+        with self.assertRaisesRegex(ValueError, "unexpected field"):
             evaluate_transaction(env)
 
     def test_cli_executes(self):
