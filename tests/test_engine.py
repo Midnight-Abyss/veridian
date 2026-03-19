@@ -2,12 +2,17 @@ import json
 from pathlib import Path
 import os
 import subprocess
+import sys
 import unittest
 
-from deus_oculus.engine import canonical_json_hash, evaluate_transaction
-
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from deus_oculus.engine import AI_FIELDS, AI_MODES, ALLOWED_FIELDS, AUDIT_FIELDS, REQUIRED_FIELDS, RULE_SIGNAL_FIELDS, TYPOLOGY_FIELDS, canonical_json_hash, evaluate_transaction
+import validate_repo as vr
+
 EXAMPLE = ROOT / "examples" / "decision-envelope.example.json"
+CONTRACT = ROOT / "contracts" / "decision-envelope.schema.json"
 
 
 class EngineTests(unittest.TestCase):
@@ -54,6 +59,16 @@ class EngineTests(unittest.TestCase):
         env["deterministicDecision"] = "review"
         with self.assertRaisesRegex(ValueError, "unexpected field"):
             evaluate_transaction(env)
+
+    def test_engine_contract_constants_match_schema(self):
+        contract = vr.load_json(CONTRACT)
+        self.assertEqual(set(contract["required"]), set(REQUIRED_FIELDS))
+        self.assertEqual(set(contract["properties"]), set(ALLOWED_FIELDS))
+        self.assertEqual(set(contract["properties"]["typologies"]["items"]["properties"]), TYPOLOGY_FIELDS)
+        self.assertEqual(set(contract["properties"]["ruleSignals"]["items"]["properties"]), RULE_SIGNAL_FIELDS)
+        self.assertEqual(set(contract["properties"]["ai"]["properties"]), AI_FIELDS)
+        self.assertEqual(set(contract["properties"]["audit"]["properties"]), AUDIT_FIELDS)
+        self.assertEqual(set(contract["properties"]["ai"]["properties"]["mode"]["enum"]), AI_MODES)
 
     def test_cli_executes(self):
         cmd = [

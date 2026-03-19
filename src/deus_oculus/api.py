@@ -35,6 +35,11 @@ from .engine import evaluate_transaction
 OPENAPI_SPEC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.json"
 
 
+class ServiceHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128
+
+
 @dataclass(frozen=True)
 class ServiceConfig:
     host: str = "0.0.0.0"
@@ -72,14 +77,20 @@ class Repository(Protocol):
     def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None: ...
 
 
+class DuplicateTransactionError(RuntimeError):
+    pass
+
+
 class SQLiteDecisionRepository:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=5.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout = 5000")
         return conn
 
     def ping(self) -> bool:
@@ -166,25 +177,28 @@ class SQLiteDecisionRepository:
             conn.commit()
 
     def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None:
-        with self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO decisions (
-                    tenant_id, transaction_id, request_json, response_json,
-                    deterministic_decision, final_decision, artifact_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    tenant_id,
-                    transaction_id,
-                    json.dumps(request_payload, sort_keys=True),
-                    json.dumps(response_payload, sort_keys=True),
-                    response_payload["deterministicDecision"],
-                    response_payload["finalDecision"],
-                    response_payload["audit"]["artifactHash"],
-                ),
-            )
-            conn.commit()
+        try:
+            with self._connect() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO decisions (
+                        tenant_id, transaction_id, request_json, response_json,
+                        deterministic_decision, final_decision, artifact_hash
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        tenant_id,
+                        transaction_id,
+                        json.dumps(request_payload, sort_keys=True),
+                        json.dumps(response_payload, sort_keys=True),
+                        response_payload["deterministicDecision"],
+                        response_payload["finalDecision"],
+                        response_payload["audit"]["artifactHash"],
+                    ),
+                )
+                conn.commit()
+        except sqlite3.IntegrityError as exc:
+            raise DuplicateTransactionError(f"duplicate transaction for tenant={tenant_id} transaction={transaction_id}") from exc
         self.add_audit_event(
             tenant_id=tenant_id,
             transaction_id=transaction_id,
@@ -308,26 +322,29 @@ class PostgresDecisionRepository:
             conn.commit()
 
     def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    INSERT INTO decisions (
-                        tenant_id, transaction_id, request_json, response_json,
-                        deterministic_decision, final_decision, artifact_hash
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s)
-                    """,
-                    (
-                        tenant_id,
-                        transaction_id,
-                        json.dumps(request_payload, sort_keys=True),
-                        json.dumps(response_payload, sort_keys=True),
-                        response_payload["deterministicDecision"],
-                        response_payload["finalDecision"],
-                        response_payload["audit"]["artifactHash"],
-                    ),
-                )
-            conn.commit()
+        try:
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO decisions (
+                            tenant_id, transaction_id, request_json, response_json,
+                            deterministic_decision, final_decision, artifact_hash
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            tenant_id,
+                            transaction_id,
+                            json.dumps(request_payload, sort_keys=True),
+                            json.dumps(response_payload, sort_keys=True),
+                            response_payload["deterministicDecision"],
+                            response_payload["finalDecision"],
+                            response_payload["audit"]["artifactHash"],
+                        ),
+                    )
+                conn.commit()
+        except self._psycopg.errors.UniqueViolation as exc:
+            raise DuplicateTransactionError(f"duplicate transaction for tenant={tenant_id} transaction={transaction_id}") from exc
         self.add_audit_event(
             tenant_id=tenant_id,
             transaction_id=transaction_id,
@@ -453,6 +470,24 @@ def _legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
 
 
 def _validate_service_config(config: ServiceConfig) -> None:
+    if not config.jwt_secret.strip():
+        raise RuntimeError("jwt_secret must be configured")
+    if not config.jwt_issuer.strip():
+        raise RuntimeError("jwt_issuer must be configured")
+    if not config.jwt_audience.strip():
+        raise RuntimeError("jwt_audience must be configured")
+
+    legacy_header = config.legacy_api_key_header.strip()
+    if config.enable_legacy_api_key:
+        if not legacy_header:
+            raise RuntimeError("legacy_api_key_header must be configured when legacy API key auth is enabled")
+        if legacy_header.lower() == "authorization":
+            raise RuntimeError("legacy API key header must not reuse Authorization")
+        if "*" in config.legacy_api_key_tenants:
+            raise RuntimeError("legacy API key tenants must be explicitly enumerated")
+        if "*" in config.legacy_api_key_scopes:
+            raise RuntimeError("legacy API key scopes must be explicitly enumerated")
+
     _legacy_auth_context(config)
 
 
@@ -760,7 +795,16 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 except ValueError as exc:
                     self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "validation_error", str(exc), request_id, start)
                     return
-                repo.save_decision(tenant_id, tx_id, payload, result)
+                try:
+                    repo.save_decision(tenant_id, tx_id, payload, result)
+                except DuplicateTransactionError:
+                    existing = repo.get_by_transaction_id(tenant_id, tx_id)
+                    if existing is None:
+                        self._respond_error("POST", "/v1/decisions", HTTPStatus.CONFLICT, "duplicate_transaction", "transaction already exists", request_id, start)
+                        return
+                    existing["idempotent"] = True
+                    self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, existing, request_id, start)
+                    return
                 result["idempotent"] = False
                 self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, result, request_id, start)
                 return
@@ -807,7 +851,17 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     out_items.append({"index": idx, "transactionId": tx_id, "error": {"code": "validation_error", "message": str(exc)}})
                     failed += 1
                     continue
-                repo.save_decision(tenant_id, tx_id, item, decision)
+                try:
+                    repo.save_decision(tenant_id, tx_id, item, decision)
+                except DuplicateTransactionError:
+                    existing = repo.get_by_transaction_id(tenant_id, tx_id)
+                    if existing is None:
+                        out_items.append({"index": idx, "transactionId": tx_id, "error": {"code": "duplicate_transaction", "message": "transaction already exists"}})
+                        failed += 1
+                        continue
+                    existing["idempotent"] = True
+                    out_items.append({"index": idx, "transactionId": tx_id, "result": existing})
+                    continue
                 decision["idempotent"] = False
                 out_items.append({"index": idx, "transactionId": tx_id, "result": decision})
                 saved += 1
@@ -824,7 +878,7 @@ def create_server(config: ServiceConfig) -> ThreadingHTTPServer:
     _validate_service_config(config)
     repo = create_repository(config)
     handler_cls = make_handler(repo, config)
-    return ThreadingHTTPServer((config.host, config.port), handler_cls)
+    return ServiceHTTPServer((config.host, config.port), handler_cls)
 
 
 def parse_args() -> ServiceConfig:

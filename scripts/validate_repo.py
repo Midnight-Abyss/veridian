@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight repository validation for docs/contracts scaffolding."""
+"""Lightweight but authoritative repository validation for contracts and scaffolding."""
 
 from __future__ import annotations
 
@@ -8,12 +8,27 @@ from pathlib import Path
 import sys
 from typing import Any
 
-from check_perf_budget import PerfResultValidationError, validate_result_shape
-
 ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from check_perf_budget import PerfResultValidationError, validate_result_shape
+from deus_oculus import api as api_module
+from deus_oculus import engine as engine_module
+
 SCHEMA_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
+OPENAPI_PATH = ROOT / "docs" / "api" / "openapi.json"
 SKIP_DIRS = {".git", ".pytest_cache", "__pycache__", ".venv", "venv"}
+PUBLIC_ENDPOINTS = {"/health", "/ready", "/metrics", "/openapi.json"}
+PROTECTED_ENDPOINTS = {
+    ("/v1/decisions", "post"),
+    ("/v1/decisions", "get"),
+    ("/v1/decisions/batch", "post"),
+    ("/v1/decisions/recent", "get"),
+    ("/v1/audit/recent", "get"),
+}
 
 
 class SchemaValidationError(ValueError):
@@ -94,11 +109,125 @@ def validate_against_schema(schema: dict[str, Any], value: Any, path: str = "$")
                 validate_against_schema(sub_schema, value[key], f"{path}.{key}")
 
 
-def validate_example_shape(schema: dict, example: dict) -> None:
-    try:
-        validate_against_schema(schema, example)
-    except SchemaValidationError as exc:
-        fail(f"example does not satisfy schema: {exc}")
+def _strip_schema_metadata(schema: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(schema, dict):
+        return schema
+    return {key: value for key, value in schema.items() if key not in {"$schema", "$id", "title"}}
+
+
+def contract_request_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    return _strip_schema_metadata(schema)
+
+
+def _openapi_request_schema(openapi: dict[str, Any], path: str) -> dict[str, Any]:
+    return openapi["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"]
+
+
+def validate_openapi_contract_alignment(contract: dict[str, Any], openapi: dict[str, Any]) -> None:
+    canonical_contract = contract_request_schema(contract)
+    decision_schema = _openapi_request_schema(openapi, "/v1/decisions")
+    if decision_schema != canonical_contract:
+        raise SchemaValidationError("OpenAPI /v1/decisions request schema drifted from contracts/decision-envelope.schema.json")
+
+    batch_schema = _openapi_request_schema(openapi, "/v1/decisions/batch")
+    if batch_schema.get("type") != "object" or batch_schema.get("required") != ["items"]:
+        raise SchemaValidationError("OpenAPI /v1/decisions/batch must require an object body with items")
+    if batch_schema.get("additionalProperties") is not False:
+        raise SchemaValidationError("OpenAPI /v1/decisions/batch must forbid additional top-level properties")
+
+    items_schema = batch_schema.get("properties", {}).get("items")
+    if not isinstance(items_schema, dict):
+        raise SchemaValidationError("OpenAPI /v1/decisions/batch must define an items array schema")
+    if items_schema.get("type") != "array" or items_schema.get("minItems") != 1:
+        raise SchemaValidationError("OpenAPI /v1/decisions/batch items must be a non-empty array")
+    if items_schema.get("maxItems") != api_module.ServiceConfig.max_batch_items:
+        raise SchemaValidationError("OpenAPI /v1/decisions/batch maxItems drifted from ServiceConfig default")
+    if items_schema.get("items") != canonical_contract:
+        raise SchemaValidationError("OpenAPI /v1/decisions/batch item schema drifted from canonical decision contract")
+
+
+def validate_engine_contract_alignment(contract: dict[str, Any]) -> None:
+    properties = contract["properties"]
+    required = set(contract["required"])
+    if required != set(engine_module.REQUIRED_FIELDS):
+        raise SchemaValidationError("engine REQUIRED_FIELDS drifted from decision contract required fields")
+
+    if set(properties) != set(engine_module.ALLOWED_FIELDS):
+        raise SchemaValidationError("engine ALLOWED_FIELDS drifted from decision contract properties")
+
+    if set(properties["typologies"]["items"]["properties"]) != engine_module.TYPOLOGY_FIELDS:
+        raise SchemaValidationError("engine typology fields drifted from decision contract")
+    if set(properties["typologies"]["items"]["required"]) != {"name", "score"}:
+        raise SchemaValidationError("engine typology required fields drifted from decision contract")
+
+    if set(properties["ruleSignals"]["items"]["properties"]) != engine_module.RULE_SIGNAL_FIELDS:
+        raise SchemaValidationError("engine rule signal fields drifted from decision contract")
+    if set(properties["ruleSignals"]["items"]["required"]) != {"ruleId", "triggered"}:
+        raise SchemaValidationError("engine rule signal required fields drifted from decision contract")
+
+    if set(properties["ai"]["properties"]) != engine_module.AI_FIELDS:
+        raise SchemaValidationError("engine AI fields drifted from decision contract")
+    if set(properties["audit"]["properties"]) != engine_module.AUDIT_FIELDS:
+        raise SchemaValidationError("engine audit fields drifted from decision contract")
+    if set(properties["ai"]["properties"]["mode"]["enum"]) != engine_module.AI_MODES:
+        raise SchemaValidationError("engine AI modes drifted from decision contract")
+
+
+def validate_example_shape(schema: dict[str, Any], example: dict[str, Any]) -> None:
+    validate_against_schema(schema, example)
+    engine_module.evaluate_transaction(example)
+
+
+def validate_example_payload_consistency(schema: dict[str, Any], openapi: dict[str, Any], example: dict[str, Any]) -> None:
+    validate_against_schema(contract_request_schema(schema), example)
+    validate_against_schema(_openapi_request_schema(openapi, "/v1/decisions"), example)
+
+
+def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
+    api_module._validate_service_config(api_module.ServiceConfig())
+    api_module._validate_service_config(
+        api_module.ServiceConfig(
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+            legacy_api_key_tenants=("bank-a",),
+            legacy_api_key_scopes=("decisions:write",),
+        )
+    )
+
+    security = openapi.get("security", [])
+    expected_security = [{"bearerAuth": []}, {"legacyApiKey": []}]
+    if security != expected_security:
+        raise SchemaValidationError("OpenAPI global security must document bearer and constrained legacy API-key auth")
+
+    schemes = openapi.get("components", {}).get("securitySchemes", {})
+    legacy_scheme = schemes.get("legacyApiKey")
+    if legacy_scheme is None:
+        raise SchemaValidationError("OpenAPI missing legacyApiKey security scheme")
+    if legacy_scheme.get("type") != "apiKey" or legacy_scheme.get("in") != "header":
+        raise SchemaValidationError("legacyApiKey security scheme must be a header-based apiKey")
+    if legacy_scheme.get("name", "").lower() == "authorization":
+        raise SchemaValidationError("legacyApiKey header must not reuse Authorization")
+    if legacy_scheme.get("name") != api_module.ServiceConfig.legacy_api_key_header:
+        raise SchemaValidationError("legacyApiKey OpenAPI header drifted from ServiceConfig default header")
+
+    description = str(legacy_scheme.get("description", "")).lower()
+    required_terms = ("tenant", "scope", "constrained")
+    if not all(term in description for term in required_terms):
+        raise SchemaValidationError("legacyApiKey description must document tenant/scope-constrained behavior")
+
+    for path, path_item in openapi.get("paths", {}).items():
+        for method, operation in path_item.items():
+            if not isinstance(operation, dict):
+                continue
+            op_key = (path, method)
+            if path in PUBLIC_ENDPOINTS:
+                if operation.get("security") != []:
+                    raise SchemaValidationError(f"public endpoint {method.upper()} {path} must declare security: []")
+            elif op_key in PROTECTED_ENDPOINTS:
+                if operation.get("security") is not None:
+                    raise SchemaValidationError(
+                        f"protected endpoint {method.upper()} {path} should inherit global auth requirements instead of overriding them"
+                    )
 
 
 def validate_k8s_manifests() -> None:
@@ -134,7 +263,7 @@ def validate_platform_artifacts() -> None:
         ROOT / "scripts" / "run-api.cmd",
         ROOT / "scripts" / "run-api.ps1",
         ROOT / "docs" / "platform" / "platform-independence.md",
-        ROOT / "docs" / "api" / "openapi.json",
+        OPENAPI_PATH,
         ROOT / "docs" / "data-layer.md",
     ]
     for p in required:
@@ -151,24 +280,48 @@ def validate_no_merge_conflict_markers() -> None:
     scan_patterns = ("*.py", "*.md", "*.yml", "*.yaml", "*.toml", "*.json", "*.sh", "*.cmd", "*.ps1")
     for pattern in scan_patterns:
         for file_path in ROOT.rglob(pattern):
-            if ".git" in file_path.parts:
+            if any(part in SKIP_DIRS for part in file_path.parts):
                 continue
             text = file_path.read_text(encoding="utf-8")
             if _contains_merge_conflict_markers(text):
                 fail(f"merge conflict markers found in: {file_path}")
 
 
+def validate_perf_result_contract() -> None:
+    sample = {
+        "requests": 1,
+        "duration_s": 1.0,
+        "throughput_rps": 1.0,
+        "latency_ms": {"p95": 10.0},
+        "status_counts": {"200": 1},
+    }
+    try:
+        validate_result_shape(sample)
+    except PerfResultValidationError as exc:
+        fail(f"performance result contract invalid: {exc}")
+
+
 def main() -> int:
     schema = load_json(SCHEMA_PATH)
     example = load_json(EXAMPLE_PATH)
+    openapi = load_json(OPENAPI_PATH)
 
-    validate_example_shape(schema, example)
+    try:
+        validate_example_shape(schema, example)
+        validate_example_payload_consistency(schema, openapi, example)
+        validate_openapi_contract_alignment(schema, openapi)
+        validate_engine_contract_alignment(schema)
+        validate_auth_configuration_safety(openapi)
+    except SchemaValidationError as exc:
+        fail(str(exc))
+
     validate_k8s_manifests()
     validate_docs_presence()
     validate_platform_artifacts()
     validate_no_merge_conflict_markers()
+    validate_perf_result_contract()
 
-    print("PASS: repository scaffolding validation checks")
+    print("PASS: repository validation checks")
     return 0
 
 

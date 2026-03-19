@@ -527,7 +527,8 @@
                       "additionalProperties": false
                     }
                   }
-                }
+                },
+                "additionalProperties": false
               }
             }
           }

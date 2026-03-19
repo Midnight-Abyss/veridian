@@ -228,6 +228,12 @@ class ApiTests(unittest.TestCase):
         body = json.loads(ctx.exception.read().decode("utf-8"))
         self.assertEqual(body["error"]["code"], "batch_too_large")
 
+    def test_openapi_contract_alignment_is_authoritative(self):
+        spec = vr.load_json(ROOT / "docs" / "api" / "openapi.json")
+        contract = vr.load_json(CONTRACT_PATH)
+        vr.validate_openapi_contract_alignment(contract, spec)
+        vr.validate_auth_configuration_safety(spec)
+
     def test_openapi(self):
         req = Request(self.base_url + "/openapi.json", method="GET")
         with urlopen(req) as resp:
@@ -516,6 +522,47 @@ class ApiTests(unittest.TestCase):
             urlopen(req)
         self.assertEqual(ctx.exception.code, 403)
 
+    def test_legacy_api_key_config_rejects_authorization_header_and_wildcards(self):
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                    legacy_api_key_header="Authorization",
+                    legacy_api_key_tenants=(self.tenant,),
+                    legacy_api_key_scopes=("decisions:write",),
+                )
+            )
+
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                    legacy_api_key_tenants=("*",),
+                    legacy_api_key_scopes=("decisions:write",),
+                )
+            )
+
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                    legacy_api_key_tenants=(self.tenant,),
+                    legacy_api_key_scopes=("*",),
+                )
+            )
+
     def test_legacy_api_key_audit_endpoint_requires_explicit_scope(self):
         self._restart_server(
             enable_legacy_api_key=True,
@@ -599,6 +646,48 @@ class ApiRateLimitTests(unittest.TestCase):
 
             self.assertEqual(len(results), concurrent_requests)
             self.assertLessEqual(sum(results), limit_per_minute)
+
+    def test_concurrent_duplicate_transaction_requests_resolve_to_single_saved_decision(self):
+        with tempfile.TemporaryDirectory() as td:
+            secret = "s"
+            server = create_server(
+                ServiceConfig(host="127.0.0.1", port=0, db_path=str(Path(td) / "d.db"), jwt_secret=secret, rate_limit_per_minute=100)
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            host, port = server.server_address
+            base = f"http://{host}:{port}"
+
+            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write", "decisions:read"], ["bank-a"])
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+            start = threading.Barrier(2)
+            results: list[dict[str, object]] = []
+            results_lock = threading.Lock()
+
+            def worker() -> None:
+                payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+                req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+                start.wait()
+                with urlopen(req) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                with results_lock:
+                    results.append(body)
+
+            threads = [threading.Thread(target=worker) for _ in range(2)]
+            for worker_thread in threads:
+                worker_thread.start()
+            for worker_thread in threads:
+                worker_thread.join(timeout=5)
+
+            self.assertEqual(len(results), 2)
+            self.assertEqual(sum(1 for result in results if result["idempotent"] is False), 1)
+            self.assertEqual(sum(1 for result in results if result["idempotent"] is True), 1)
+            hashes = {result["audit"]["artifactHash"] for result in results}
+            self.assertEqual(len(hashes), 1)
+
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
     def test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests(self):
         with tempfile.TemporaryDirectory() as td:

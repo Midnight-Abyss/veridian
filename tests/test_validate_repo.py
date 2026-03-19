@@ -6,33 +6,50 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "src"))
 
+from deus_oculus import api as api_module  # noqa: E402
 import validate_repo as vr  # noqa: E402
 
 
 class ValidateRepoSchemaTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.schema = vr.load_json(ROOT / "contracts" / "decision-envelope.schema.json")
+        self.example = vr.load_json(ROOT / "examples" / "decision-envelope.example.json")
+        self.openapi = vr.load_json(ROOT / "docs" / "api" / "openapi.json")
+
     def test_example_matches_schema(self):
-        schema = vr.load_json(ROOT / "contracts" / "decision-envelope.schema.json")
-        example = vr.load_json(ROOT / "examples" / "decision-envelope.example.json")
-        vr.validate_against_schema(schema, example)
+        vr.validate_against_schema(self.schema, self.example)
 
     def test_rejects_additional_property(self):
-        schema = vr.load_json(ROOT / "contracts" / "decision-envelope.schema.json")
-        example = vr.load_json(ROOT / "examples" / "decision-envelope.example.json")
-        example["unexpected"] = "x"
+        self.example["unexpected"] = "x"
         with self.assertRaises(vr.SchemaValidationError):
-            vr.validate_against_schema(schema, example)
+            vr.validate_against_schema(self.schema, self.example)
 
     def test_openapi_request_schema_matches_contract(self):
-        contract = vr.load_json(ROOT / "contracts" / "decision-envelope.schema.json")
-        expected_request_schema = {
-            key: value for key, value in contract.items() if key not in {"$schema", "$id", "title"}
-        }
-        openapi = vr.load_json(ROOT / "docs" / "api" / "openapi.json")
-        request_schema = openapi["paths"]["/v1/decisions"]["post"]["requestBody"]["content"]["application/json"]["schema"]
-        batch_item_schema = openapi["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["items"]["items"]
-        self.assertEqual(request_schema, expected_request_schema)
-        self.assertEqual(batch_item_schema, expected_request_schema)
+        vr.validate_openapi_contract_alignment(self.schema, self.openapi)
+
+    def test_engine_contract_matches_schema(self):
+        vr.validate_engine_contract_alignment(self.schema)
+
+    def test_example_payload_matches_canonical_request_contract_everywhere(self):
+        vr.validate_example_payload_consistency(self.schema, self.openapi, self.example)
+
+    def test_auth_configuration_safety_checks_pass_for_current_spec(self):
+        vr.validate_auth_configuration_safety(self.openapi)
+
+    def test_auth_configuration_rejects_authorization_header_reuse(self):
+        broken = json.loads(json.dumps(self.openapi))
+        broken["components"]["securitySchemes"]["legacyApiKey"]["name"] = "Authorization"
+        with self.assertRaisesRegex(vr.SchemaValidationError, "must not reuse Authorization"):
+            vr.validate_auth_configuration_safety(broken)
+
+    def test_batch_schema_requires_non_empty_items_and_no_extra_properties(self):
+        batch_schema = self.openapi["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+        self.assertEqual(batch_schema["required"], ["items"])
+        self.assertIs(batch_schema["additionalProperties"], False)
+        self.assertEqual(batch_schema["properties"]["items"]["minItems"], 1)
+        self.assertEqual(batch_schema["properties"]["items"]["maxItems"], api_module.ServiceConfig.max_batch_items)
 
 
 class ValidateRepoConflictMarkerTests(unittest.TestCase):
