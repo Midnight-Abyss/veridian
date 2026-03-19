@@ -57,6 +57,14 @@ def _require_string(value: Any, *, field_name: str) -> str:
     return value
 
 
+def _require_string_array(value: Any, *, field_name: str) -> list[str]:
+    if not isinstance(value, list) or not value:
+        raise ValueError(f"{field_name} must be a non-empty array of strings")
+    for index, item in enumerate(value):
+        _require_string(item, field_name=f"{field_name}[{index}]")
+    return value
+
+
 def _require_score(value: Any, *, field_name: str) -> float:
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         raise ValueError(f"{field_name} must be numeric")
@@ -66,8 +74,8 @@ def _require_score(value: Any, *, field_name: str) -> float:
 
 
 def _validate_typologies(typologies: Any) -> None:
-    if not isinstance(typologies, list):
-        raise ValueError("typologies must be an array")
+    if not isinstance(typologies, list) or not typologies:
+        raise ValueError("typologies must be a non-empty array")
     for index, typology in enumerate(typologies):
         if not isinstance(typology, dict):
             raise ValueError(f"typologies[{index}] must be an object")
@@ -80,8 +88,8 @@ def _validate_typologies(typologies: Any) -> None:
 
 
 def _validate_rule_signals(rule_signals: Any) -> None:
-    if not isinstance(rule_signals, list):
-        raise ValueError("ruleSignals must be an array")
+    if not isinstance(rule_signals, list) or not rule_signals:
+        raise ValueError("ruleSignals must be a non-empty array")
     for index, rule_signal in enumerate(rule_signals):
         if not isinstance(rule_signal, dict):
             raise ValueError(f"ruleSignals[{index}] must be an object")
@@ -93,8 +101,7 @@ def _validate_rule_signals(rule_signals: Any) -> None:
         if not isinstance(rule_signal["triggered"], bool):
             raise ValueError(f"ruleSignals[{index}].triggered must be boolean")
         if "weight" in rule_signal:
-            if not isinstance(rule_signal["weight"], (int, float)) or isinstance(rule_signal["weight"], bool):
-                raise ValueError(f"ruleSignals[{index}].weight must be numeric")
+            _require_score(rule_signal["weight"], field_name=f"ruleSignals[{index}].weight")
 
 
 def _validate_ai(ai: Any) -> None:
@@ -104,8 +111,7 @@ def _validate_ai(ai: Any) -> None:
     if "riskScore" in ai:
         _require_score(ai["riskScore"], field_name="ai.riskScore")
     if "reasons" in ai:
-        if not isinstance(ai["reasons"], list) or not all(isinstance(reason, str) for reason in ai["reasons"]):
-            raise ValueError("ai.reasons must be an array of strings")
+        _require_string_array(ai["reasons"], field_name="ai.reasons")
     if "mode" in ai and ai["mode"] not in AI_MODES:
         raise ValueError("ai.mode must be one of: advisory, gated, offline, shadow")
 
@@ -115,8 +121,7 @@ def _validate_audit(audit: Any) -> None:
         raise ValueError("audit must be an object")
     _reject_unexpected_fields(audit, AUDIT_FIELDS, context="audit")
     for field, value in audit.items():
-        if not isinstance(value, str):
-            raise ValueError(f"audit.{field} must be a string")
+        _require_string(value, field_name=f"audit.{field}")
 
 
 def _validate_envelope(envelope: dict[str, Any]) -> None:
@@ -141,7 +146,8 @@ def evaluate_transaction(envelope: dict[str, Any], ai_enforcement: bool = False)
     """Evaluate decision envelope and return deterministic + final decision and audit hash.
 
     Args:
-        envelope: payload conforming to contracts/decision-envelope.schema.json
+        envelope: payload conforming to contracts/decision-envelope.schema.json;
+            deterministicDecision is server-computed and must not be supplied by clients.
         ai_enforcement: when False (default), AI remains advisory.
     """
     _validate_envelope(envelope)
