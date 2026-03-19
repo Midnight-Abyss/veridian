@@ -350,21 +350,37 @@ def create_repository(config: ServiceConfig) -> Repository:
     raise RuntimeError(f"unsupported db backend: {config.db_backend}")
 
 
+@dataclass
+class _TenantRateWindow:
+    lock: threading.Lock
+    events: deque[float]
+
+
 class TenantRateLimiter:
     def __init__(self, limit_per_minute: int) -> None:
         self.limit_per_minute = max(1, limit_per_minute)
-        self._events: dict[str, deque[float]] = defaultdict(deque)
+        self._states_lock = threading.Lock()
+        self._tenant_windows: dict[str, _TenantRateWindow] = {}
+
+    def _window_for(self, tenant_id: str) -> _TenantRateWindow:
+        with self._states_lock:
+            window = self._tenant_windows.get(tenant_id)
+            if window is None:
+                window = _TenantRateWindow(lock=threading.Lock(), events=deque())
+                self._tenant_windows[tenant_id] = window
+            return window
 
     def allow(self, tenant_id: str) -> bool:
         now = time.time()
         threshold = now - 60.0
-        q = self._events[tenant_id]
-        while q and q[0] < threshold:
-            q.popleft()
-        if len(q) >= self.limit_per_minute:
-            return False
-        q.append(now)
-        return True
+        window = self._window_for(tenant_id)
+        with window.lock:
+            while window.events and window.events[0] < threshold:
+                window.events.popleft()
+            if len(window.events) >= self.limit_per_minute:
+                return False
+            window.events.append(now)
+            return True
 
 
 class InMemoryMetrics:
