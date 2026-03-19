@@ -274,6 +274,40 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(body["error"]["code"], "validation_error")
         self.assertIn("deterministicDecision", body["error"]["message"])
 
+    def test_api_rejects_payloads_that_violate_contract(self):
+        schema = vr.load_json(CONTRACT_PATH)
+        cases = [
+            ("empty_typologies", lambda payload: payload.__setitem__("typologies", []), "typologies"),
+            ("invalid_rule_weight", lambda payload: payload["ruleSignals"][0].__setitem__("weight", 1.5), "ruleSignals[0].weight"),
+            ("empty_ai_reason", lambda payload: payload["ai"].__setitem__("reasons", [""]), "ai.reasons[0]"),
+        ]
+
+        for name, mutate, expected_fragment in cases:
+            with self.subTest(case=name):
+                payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+                mutate(payload)
+
+                with self.assertRaises(vr.SchemaValidationError):
+                    vr.validate_against_schema(schema, payload)
+
+                token = self._token(["decisions:write"])
+                req = Request(
+                    self.base_url + "/v1/decisions",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": f"Bearer {token}",
+                        "X-Tenant-Id": self.tenant,
+                    },
+                    method="POST",
+                )
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(req)
+                self.assertEqual(ctx.exception.code, 400)
+                body = json.loads(ctx.exception.read().decode("utf-8"))
+                self.assertEqual(body["error"]["code"], "validation_error")
+                self.assertIn(expected_fragment, body["error"]["message"])
+
     def test_payload_too_large(self):
         self._restart_server(db_path=str(Path(self.tempdir.name) / "decisions-small-limit.db"), max_request_bytes=128)
 

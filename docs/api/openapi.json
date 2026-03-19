@@ -150,7 +150,8 @@
                       ],
                       "properties": {
                         "name": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1
                         },
                         "score": {
                           "type": "number",
@@ -159,7 +160,8 @@
                         }
                       },
                       "additionalProperties": false
-                    }
+                    },
+                    "minItems": 1
                   },
                   "ruleSignals": {
                     "type": "array",
@@ -171,17 +173,21 @@
                       ],
                       "properties": {
                         "ruleId": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1
                         },
                         "triggered": {
                           "type": "boolean"
                         },
                         "weight": {
-                          "type": "number"
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
                         }
                       },
                       "additionalProperties": false
-                    }
+                    },
+                    "minItems": 1
                   },
                   "ai": {
                     "type": "object",
@@ -194,8 +200,10 @@
                       "reasons": {
                         "type": "array",
                         "items": {
-                          "type": "string"
-                        }
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "minItems": 1
                       },
                       "mode": {
                         "type": "string",
@@ -213,14 +221,17 @@
                     "type": "object",
                     "properties": {
                       "artifactHash": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 1
                       },
                       "hashAlgo": {
                         "type": "string",
-                        "default": "SHA-256"
+                        "default": "SHA-256",
+                        "minLength": 1
                       },
                       "chainRef": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 1
                       }
                     },
                     "additionalProperties": false
@@ -448,7 +459,8 @@
                             ],
                             "properties": {
                               "name": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1
                               },
                               "score": {
                                 "type": "number",
@@ -457,7 +469,8 @@
                               }
                             },
                             "additionalProperties": false
-                          }
+                          },
+                          "minItems": 1
                         },
                         "ruleSignals": {
                           "type": "array",
@@ -469,17 +482,21 @@
                             ],
                             "properties": {
                               "ruleId": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1
                               },
                               "triggered": {
                                 "type": "boolean"
                               },
                               "weight": {
-                                "type": "number"
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
                               }
                             },
                             "additionalProperties": false
-                          }
+                          },
+                          "minItems": 1
                         },
                         "ai": {
                           "type": "object",
@@ -492,8 +509,10 @@
                             "reasons": {
                               "type": "array",
                               "items": {
-                                "type": "string"
-                              }
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "minItems": 1
                             },
                             "mode": {
                               "type": "string",
@@ -511,14 +530,17 @@
                           "type": "object",
                           "properties": {
                             "artifactHash": {
-                              "type": "string"
+                              "type": "string",
+                              "minLength": 1
                             },
                             "hashAlgo": {
                               "type": "string",
-                              "default": "SHA-256"
+                              "default": "SHA-256",
+                              "minLength": 1
                             },
                             "chainRef": {
-                              "type": "string"
+                              "type": "string",
+                              "minLength": 1
                             }
                           },
                           "additionalProperties": false
