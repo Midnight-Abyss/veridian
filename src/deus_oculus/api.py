@@ -35,6 +35,11 @@ from .engine import evaluate_transaction
 OPENAPI_SPEC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.json"
 
 
+class DecisionThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128
+
+
 @dataclass(frozen=True)
 class ServiceConfig:
     host: str = "0.0.0.0"
@@ -352,8 +357,8 @@ def create_repository(config: ServiceConfig) -> Repository:
 
 @dataclass
 class _TenantRateWindow:
-    lock: threading.Lock
     events: deque[float]
+    last_seen_at: float
 
 
 class TenantRateLimiter:
@@ -362,24 +367,32 @@ class TenantRateLimiter:
         self._states_lock = threading.Lock()
         self._tenant_windows: dict[str, _TenantRateWindow] = {}
 
-    def _window_for(self, tenant_id: str) -> _TenantRateWindow:
+    def _prune_stale_windows(self, threshold: float) -> None:
+        stale_tenants = [
+            tenant_id
+            for tenant_id, window in self._tenant_windows.items()
+            if not window.events and window.last_seen_at < threshold
+        ]
+        for tenant_id in stale_tenants:
+            del self._tenant_windows[tenant_id]
+
+    def allow(self, tenant_id: str) -> bool:
+        now = time.monotonic()
+        threshold = now - 60.0
         with self._states_lock:
             window = self._tenant_windows.get(tenant_id)
             if window is None:
-                window = _TenantRateWindow(lock=threading.Lock(), events=deque())
+                window = _TenantRateWindow(events=deque(), last_seen_at=now)
                 self._tenant_windows[tenant_id] = window
-            return window
 
-    def allow(self, tenant_id: str) -> bool:
-        now = time.time()
-        threshold = now - 60.0
-        window = self._window_for(tenant_id)
-        with window.lock:
             while window.events and window.events[0] < threshold:
                 window.events.popleft()
+            window.last_seen_at = now
             if len(window.events) >= self.limit_per_minute:
+                self._prune_stale_windows(threshold)
                 return False
             window.events.append(now)
+            self._prune_stale_windows(threshold)
             return True
 
 
@@ -396,29 +409,48 @@ class InMemoryMetrics:
             self.duration_sum_seconds[(method, path)] += duration_s
             self.duration_count[(method, path)] += 1
 
-    def render_prometheus(self) -> str:
+    def snapshot(self) -> tuple[dict[tuple[str, str, int], int], dict[tuple[str, str], float], dict[tuple[str, str], int]]:
         with self._lock:
-            lines = [
-                "# HELP deus_oculus_http_requests_total Total HTTP requests",
-                "# TYPE deus_oculus_http_requests_total counter",
-            ]
-            for (method, path, status), value in sorted(self.requests_total.items()):
-                lines.append(f'deus_oculus_http_requests_total{{method="{method}",path="{path}",status="{status}"}} {value}')
+            return (
+                dict(self.requests_total),
+                dict(self.duration_sum_seconds),
+                dict(self.duration_count),
+            )
 
-            lines += [
-                "# HELP deus_oculus_http_request_duration_seconds_sum Sum of request durations in seconds",
-                "# TYPE deus_oculus_http_request_duration_seconds_sum counter",
-            ]
-            for (method, path), value in sorted(self.duration_sum_seconds.items()):
-                lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {value:.6f}')
+    def render_prometheus(self) -> str:
+        requests_total, duration_sum_seconds, duration_count = self.snapshot()
+        lines = [
+            "# HELP deus_oculus_http_requests_total Total HTTP requests",
+            "# TYPE deus_oculus_http_requests_total counter",
+        ]
+        for (method, path, status), value in sorted(requests_total.items()):
+            lines.append(f'deus_oculus_http_requests_total{{method="{method}",path="{path}",status="{status}"}} {value}')
 
-            lines += [
-                "# HELP deus_oculus_http_request_duration_seconds_count Count of request durations",
-                "# TYPE deus_oculus_http_request_duration_seconds_count counter",
-            ]
-            for (method, path), value in sorted(self.duration_count.items()):
-                lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {value}')
-            return "\n".join(lines) + "\n"
+        lines += [
+            "# HELP deus_oculus_http_request_duration_seconds_sum Sum of request durations in seconds",
+            "# TYPE deus_oculus_http_request_duration_seconds_sum counter",
+        ]
+        for (method, path), value in sorted(duration_sum_seconds.items()):
+            lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {value:.6f}')
+
+        lines += [
+            "# HELP deus_oculus_http_request_duration_seconds_count Count of request durations",
+            "# TYPE deus_oculus_http_request_duration_seconds_count counter",
+        ]
+        for (method, path), value in sorted(duration_count.items()):
+            lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {value}')
+        return "\n".join(lines) + "\n"
+
+
+@dataclass(frozen=True)
+class HandlerSharedState:
+    """Shared mutable server state for threaded handlers.
+
+    Add new caches or counters here so their synchronization strategy is explicit.
+    """
+
+    rate_limiter: TenantRateLimiter
+    metrics: InMemoryMetrics
 
 
 def _b64url_decode(data: str) -> bytes:
@@ -529,15 +561,17 @@ def _json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict[s
 
 
 def make_handler(repo: Repository, config: ServiceConfig):
-    rate_limiter = TenantRateLimiter(config.rate_limit_per_minute)
-    metrics = InMemoryMetrics()
+    shared_state = HandlerSharedState(
+        rate_limiter=TenantRateLimiter(config.rate_limit_per_minute),
+        metrics=InMemoryMetrics(),
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def _request_id(self) -> str:
             return self.headers.get("X-Request-Id") or str(uuid.uuid4())
 
         def _record(self, method: str, path: str, status: int, start_time: float) -> None:
-            metrics.observe(method, path, status, time.time() - start_time)
+            shared_state.metrics.observe(method, path, status, time.time() - start_time)
 
         def _respond_json(self, method: str, path: str, status: int, payload: dict[str, Any], request_id: str, start_time: float) -> None:
             payload.setdefault("requestId", request_id)
@@ -587,7 +621,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
             return tenant_id
 
         def _rate_limit(self, tenant_id: str, request_id: str, method: str, path: str, start_time: float) -> bool:
-            if not rate_limiter.allow(tenant_id):
+            if not shared_state.rate_limiter.allow(tenant_id):
                 self._respond_error(method, path, HTTPStatus.TOO_MANY_REQUESTS, "rate_limited", "tenant rate limit exceeded", request_id, start_time)
                 return False
             return True
@@ -636,7 +670,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 self._respond_json("GET", "/ready", HTTPStatus.OK, {"status": "ready"}, request_id, start)
                 return
             if parsed.path == "/metrics":
-                body = metrics.render_prometheus().encode("utf-8")
+                body = shared_state.metrics.render_prometheus().encode("utf-8")
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/plain; version=0.0.4")
                 self.send_header("Content-Length", str(len(body)))
@@ -824,7 +858,7 @@ def create_server(config: ServiceConfig) -> ThreadingHTTPServer:
     _validate_service_config(config)
     repo = create_repository(config)
     handler_cls = make_handler(repo, config)
-    return ThreadingHTTPServer((config.host, config.port), handler_cls)
+    return DecisionThreadingHTTPServer((config.host, config.port), handler_cls)
 
 
 def parse_args() -> ServiceConfig:
