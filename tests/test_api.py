@@ -738,6 +738,32 @@ class ApiRateLimitTests(unittest.TestCase):
             self.assertEqual(len(results), concurrent_requests)
             self.assertLessEqual(sum(results), limit_per_minute)
 
+    def test_tenant_rate_limiter_accepts_exactly_limit_under_contention(self):
+        tenant_id = "bank-a"
+        limit_per_minute = 5
+        concurrent_requests = 20
+
+        for _ in range(25):
+            limiter = TenantRateLimiter(limit_per_minute=limit_per_minute)
+            ready = threading.Barrier(concurrent_requests)
+            results: list[bool] = []
+            results_lock = threading.Lock()
+
+            def worker() -> None:
+                ready.wait()
+                allowed = limiter.allow(tenant_id)
+                with results_lock:
+                    results.append(allowed)
+
+            threads = [threading.Thread(target=worker) for _ in range(concurrent_requests)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=2)
+
+            self.assertEqual(len(results), concurrent_requests)
+            self.assertEqual(sum(results), limit_per_minute)
+
     def test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests(self):
         with tempfile.TemporaryDirectory() as td:
             secret = "s"
@@ -791,6 +817,63 @@ class ApiRateLimitTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
+
+    def test_rate_limit_shared_handler_accepts_exactly_limit_near_simultaneously(self):
+        with tempfile.TemporaryDirectory() as td:
+            secret = "s"
+            limit_per_minute = 4
+            concurrent_requests = 12
+
+            for round_index in range(8):
+                server = create_server(
+                    ServiceConfig(
+                        host="127.0.0.1",
+                        port=0,
+                        db_path=str(Path(td) / f"d-{round_index}.db"),
+                        jwt_secret=secret,
+                        rate_limit_per_minute=limit_per_minute,
+                    )
+                )
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                host, port = server.server_address
+                base = f"http://{host}:{port}"
+
+                token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+                headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+                start = threading.Barrier(concurrent_requests)
+                statuses: list[int] = []
+                statuses_lock = threading.Lock()
+
+                def worker(index: int) -> None:
+                    payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+                    payload["transactionId"] = f"tx-same-tenant-{round_index:02d}-{index:03d}"
+                    req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+                    start.wait()
+                    status = 200
+                    try:
+                        with urlopen(req):
+                            pass
+                    except HTTPError as exc:
+                        status = exc.code
+                    with statuses_lock:
+                        statuses.append(status)
+
+                threads = [threading.Thread(target=worker, args=(index,)) for index in range(concurrent_requests)]
+                for worker_thread in threads:
+                    worker_thread.start()
+                for worker_thread in threads:
+                    worker_thread.join(timeout=5)
+
+                accepted = sum(1 for status in statuses if status == 200)
+                rejected = sum(1 for status in statuses if status == 429)
+                self.assertEqual(len(statuses), concurrent_requests)
+                self.assertEqual(accepted, limit_per_minute)
+                self.assertEqual(rejected, concurrent_requests - limit_per_minute)
+
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
 
 
 if __name__ == "__main__":
