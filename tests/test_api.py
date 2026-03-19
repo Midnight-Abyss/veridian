@@ -244,6 +244,12 @@ class ApiTests(unittest.TestCase):
         body = json.loads(ctx.exception.read().decode("utf-8"))
         self.assertEqual(body["error"]["code"], "batch_too_large")
 
+    def test_openapi_contract_alignment_is_authoritative(self):
+        spec = vr.load_json(ROOT / "docs" / "api" / "openapi.json")
+        contract = vr.load_json(CONTRACT_PATH)
+        vr.validate_openapi_contract_alignment(contract, spec)
+        vr.validate_auth_configuration_safety(spec)
+
     def test_openapi(self):
         req = Request(self.base_url + "/openapi.json", method="GET")
         with urlopen(req) as resp:
@@ -642,6 +648,47 @@ class ApiTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as ctx:
             urlopen(req)
         self.assertEqual(ctx.exception.code, 403)
+
+    def test_legacy_api_key_config_rejects_authorization_header_and_wildcards(self):
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                    legacy_api_key_header="Authorization",
+                    legacy_api_key_tenants=(self.tenant,),
+                    legacy_api_key_scopes=("decisions:write",),
+                )
+            )
+
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                    legacy_api_key_tenants=("*",),
+                    legacy_api_key_scopes=("decisions:write",),
+                )
+            )
+
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                    legacy_api_key_tenants=(self.tenant,),
+                    legacy_api_key_scopes=("*",),
+                )
+            )
 
     def test_legacy_api_key_audit_endpoint_requires_explicit_scope(self):
         self._restart_server(
