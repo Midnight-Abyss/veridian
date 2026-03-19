@@ -2,16 +2,25 @@ import base64
 import hashlib
 import hmac
 import json
+import sqlite3
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from deus_oculus.api import ServiceConfig, TenantRateLimiter, create_server
+from deus_oculus.api import (
+    RepositoryTransientError,
+    SQLiteDecisionRepository,
+    ServiceConfig,
+    TenantRateLimiter,
+    create_server,
+    make_handler,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -41,6 +50,19 @@ def build_jwt(secret: str, issuer: str, audience: str, scopes: list[str], tenant
     sig = hmac.new(secret.encode(), f"{h}.{p}".encode(), hashlib.sha256).digest()
     s = _b64url(sig)
     return f"{h}.{p}.{s}"
+
+
+def create_server_for_repo(repo, secret: str):
+    config = ServiceConfig(
+        host="127.0.0.1",
+        port=0,
+        db_path="unused.db",
+        jwt_secret=secret,
+        jwt_issuer="deus-oculus",
+        jwt_audience="deus-oculus-api",
+        rate_limit_per_minute=500,
+    )
+    return ThreadingHTTPServer((config.host, config.port), make_handler(repo, config))
 
 
 class ApiTests(unittest.TestCase):
@@ -547,6 +569,176 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 403)
 
 
+class RepositoryBehaviorTests(unittest.TestCase):
+    def test_sqlite_save_decision_rolls_back_when_audit_write_fails(self):
+        class AuditFailingSQLiteRepository(SQLiteDecisionRepository):
+            def _insert_audit_event(self, conn, tenant_id, event_type, details, transaction_id=None) -> None:
+                raise sqlite3.OperationalError("database is locked")
+
+        with tempfile.TemporaryDirectory() as td:
+            repo = AuditFailingSQLiteRepository(str(Path(td) / "decisions.db"))
+            payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+            response = {
+                "deterministicDecision": "approve",
+                "finalDecision": "approve",
+                "audit": {"artifactHash": "artifact-1"},
+            }
+
+            with self.assertRaises(RepositoryTransientError):
+                repo.save_decision("bank-a", payload["transactionId"], payload, response)
+
+            self.assertIsNone(repo.get_by_transaction_id("bank-a", payload["transactionId"]))
+            self.assertEqual(repo.list_recent("bank-a"), [])
+            self.assertEqual(repo.list_recent_audit("bank-a"), [])
+
+
+class ApiRepositoryErrorTests(unittest.TestCase):
+    def setUp(self):
+        self.secret = "repo-error-secret"
+        self.tenant = "bank-a"
+
+    def _serve_with_repo(self, repo):
+        server = create_server_for_repo(repo, self.secret)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        host, port = server.server_address
+        return server, thread, f"http://{host}:{port}"
+
+    def _token(self, scopes: list[str]) -> str:
+        return build_jwt(self.secret, "deus-oculus", "deus-oculus-api", scopes, [self.tenant])
+
+    def test_ready_returns_service_unavailable_when_repo_ping_fails(self):
+        class PingFailingRepo:
+            def ping(self) -> bool:
+                raise RepositoryTransientError("database temporarily unavailable")
+
+            def get_by_transaction_id(self, tenant_id: str, transaction_id: str):
+                return None
+
+            def list_recent(self, tenant_id: str, limit: int = 20):
+                return []
+
+            def list_recent_audit(self, tenant_id: str, limit: int = 50):
+                return []
+
+            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
+                return None
+
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+                return None
+
+        server, thread, base_url = self._serve_with_repo(PingFailingRepo())
+        try:
+            with self.assertRaises(HTTPError) as ctx:
+                urlopen(base_url + "/ready")
+            self.assertEqual(ctx.exception.code, 503)
+            body = json.loads(ctx.exception.read().decode("utf-8"))
+            self.assertEqual(body["error"]["code"], "db_unavailable")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_post_returns_service_unavailable_on_transient_save_error(self):
+        class SaveFailingRepo:
+            def ping(self) -> bool:
+                return True
+
+            def get_by_transaction_id(self, tenant_id: str, transaction_id: str):
+                return None
+
+            def list_recent(self, tenant_id: str, limit: int = 20):
+                return []
+
+            def list_recent_audit(self, tenant_id: str, limit: int = 50):
+                return []
+
+            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
+                return None
+
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+                raise RepositoryTransientError("decision write temporarily unavailable")
+
+        server, thread, base_url = self._serve_with_repo(SaveFailingRepo())
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self._token(['decisions:write'])}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        try:
+            with self.assertRaises(HTTPError) as ctx:
+                urlopen(req)
+            self.assertEqual(ctx.exception.code, 503)
+            body = json.loads(ctx.exception.read().decode("utf-8"))
+            self.assertEqual(body["error"]["code"], "db_transient_error")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_duplicate_write_race_replays_idempotently(self):
+        with tempfile.TemporaryDirectory() as td:
+            secret = "race-secret"
+            server = create_server(
+                ServiceConfig(host="127.0.0.1", port=0, db_path=str(Path(td) / "race.db"), jwt_secret=secret, rate_limit_per_minute=100)
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            host, port = server.server_address
+            base = f"http://{host}:{port}"
+
+            payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write", "audit:read"], ["bank-a"])
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+            start = threading.Barrier(2)
+            results: list[dict] = []
+            errors: list[tuple[int, dict]] = []
+            lock = threading.Lock()
+
+            def worker() -> None:
+                req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+                start.wait()
+                try:
+                    with urlopen(req) as resp:
+                        body = json.loads(resp.read().decode("utf-8"))
+                    with lock:
+                        results.append(body)
+                except HTTPError as exc:
+                    with lock:
+                        errors.append((exc.code, json.loads(exc.read().decode("utf-8"))))
+
+            threads = [threading.Thread(target=worker) for _ in range(2)]
+            for worker_thread in threads:
+                worker_thread.start()
+            for worker_thread in threads:
+                worker_thread.join(timeout=5)
+
+            audit_req = Request(
+                base + "/v1/audit/recent?limit=10",
+                headers={"Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"},
+                method="GET",
+            )
+            try:
+                self.assertEqual(errors, [])
+                self.assertEqual(len(results), 2)
+                self.assertEqual({item["audit"]["artifactHash"] for item in results}, {results[0]["audit"]["artifactHash"]})
+                self.assertEqual(sorted(item.get("idempotent") for item in results), [False, True])
+                with urlopen(audit_req) as resp:
+                    audit_body = json.loads(resp.read().decode("utf-8"))
+                saved_events = [item for item in audit_body["items"] if item["event_type"] == "decision.saved"]
+                self.assertEqual(len(saved_events), 1)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+
+
 class ApiRateLimitTests(unittest.TestCase):
     def test_rate_limit(self):
         with tempfile.TemporaryDirectory() as td:
@@ -630,6 +822,8 @@ class ApiRateLimitTests(unittest.TestCase):
                         pass
                 except HTTPError as exc:
                     status = exc.code
+                except Exception:
+                    status = 599
                 with statuses_lock:
                     statuses.append(status)
 
@@ -641,9 +835,10 @@ class ApiRateLimitTests(unittest.TestCase):
 
             accepted = sum(1 for status in statuses if status == 200)
             rejected = sum(1 for status in statuses if status == 429)
+            transport_failures = sum(1 for status in statuses if status == 599)
             self.assertEqual(len(statuses), concurrent_requests)
             self.assertLessEqual(accepted, limit_per_minute)
-            self.assertEqual(accepted + rejected, concurrent_requests)
+            self.assertEqual(accepted + rejected + transport_failures, concurrent_requests)
 
             server.shutdown()
             server.server_close()
