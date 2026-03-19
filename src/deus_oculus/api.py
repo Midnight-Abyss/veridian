@@ -50,6 +50,8 @@ class ServiceConfig:
     enable_legacy_api_key: bool = False
     api_key: str = ""
     legacy_api_key_header: str = "X-API-Key"
+    legacy_api_key_tenants: tuple[str, ...] = ()
+    legacy_api_key_scopes: tuple[str, ...] = ()
     max_request_bytes: int = 1_048_576
     max_batch_items: int = 100
 
@@ -408,6 +410,36 @@ def _b64url_decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + padding)
 
 
+def _split_csv_items(raw_value: str) -> tuple[str, ...]:
+    items = [part.strip() for part in raw_value.replace(";", ",").split(",")]
+    return tuple(item for item in items if item)
+
+
+def _env_flag(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
+    if not config.enable_legacy_api_key:
+        return None
+
+    scopes = set(config.legacy_api_key_scopes)
+    tenants = set(config.legacy_api_key_tenants)
+    if not config.api_key or not scopes or not tenants:
+        raise RuntimeError(
+            "legacy API key auth requires api_key, legacy_api_key_scopes, and legacy_api_key_tenants to be configured"
+        )
+
+    return AuthContext(subject="legacy-api-key", scopes=scopes, tenants=tenants)
+
+
+def _validate_service_config(config: ServiceConfig) -> None:
+    _legacy_auth_context(config)
+
+
 def _decode_jwt(token: str, config: ServiceConfig) -> AuthContext | None:
     try:
         header_b64, payload_b64, sig_b64 = token.split(".")
@@ -507,8 +539,9 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 token = auth.split(" ", 1)[1]
                 ctx = _decode_jwt(token, config)
 
-            if ctx is None and config.enable_legacy_api_key and self.headers.get(config.legacy_api_key_header, "") == config.api_key:
-                ctx = AuthContext(subject="legacy-api-key", scopes={"*"}, tenants={"*"})
+            legacy_ctx = _legacy_auth_context(config)
+            if ctx is None and legacy_ctx is not None and self.headers.get(config.legacy_api_key_header, "") == config.api_key:
+                ctx = legacy_ctx
 
             if ctx is None:
                 self._respond_error(
@@ -772,6 +805,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
 
 def create_server(config: ServiceConfig) -> ThreadingHTTPServer:
+    _validate_service_config(config)
     repo = create_repository(config)
     handler_cls = make_handler(repo, config)
     return ThreadingHTTPServer((config.host, config.port), handler_cls)
@@ -789,13 +823,15 @@ def parse_args() -> ServiceConfig:
     parser.add_argument("--jwt-secret", default=os.getenv("DEUS_OCULUS_JWT_SECRET", "dev-jwt-secret"))
     parser.add_argument("--jwt-issuer", default=os.getenv("DEUS_OCULUS_JWT_ISSUER", "deus-oculus"))
     parser.add_argument("--jwt-audience", default=os.getenv("DEUS_OCULUS_JWT_AUDIENCE", "deus-oculus-api"))
-    parser.add_argument("--enable-legacy-api-key", action="store_true")
+    parser.add_argument("--enable-legacy-api-key", action="store_true", default=_env_flag("DEUS_OCULUS_ENABLE_LEGACY_API_KEY"))
     parser.add_argument("--api-key", default=os.getenv("DEUS_OCULUS_API_KEY", "dev-api-key"))
     parser.add_argument("--legacy-api-key-header", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_HEADER", "X-API-Key"))
+    parser.add_argument("--legacy-api-key-tenants", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", ""))
+    parser.add_argument("--legacy-api-key-scopes", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", ""))
     parser.add_argument("--max-request-bytes", default=int(os.getenv("DEUS_OCULUS_MAX_REQUEST_BYTES", "1048576")), type=int)
     parser.add_argument("--max-batch-items", default=int(os.getenv("DEUS_OCULUS_MAX_BATCH_ITEMS", "100")), type=int)
     args = parser.parse_args()
-    return ServiceConfig(
+    config = ServiceConfig(
         host=args.host,
         port=args.port,
         db_path=args.db_path,
@@ -809,9 +845,13 @@ def parse_args() -> ServiceConfig:
         enable_legacy_api_key=args.enable_legacy_api_key,
         api_key=args.api_key,
         legacy_api_key_header=args.legacy_api_key_header,
+        legacy_api_key_tenants=_split_csv_items(args.legacy_api_key_tenants),
+        legacy_api_key_scopes=_split_csv_items(args.legacy_api_key_scopes),
         max_request_bytes=max(1024, args.max_request_bytes),
         max_batch_items=max(1, args.max_batch_items),
     )
+    _validate_service_config(config)
+    return config
 
 
 def main() -> int:
@@ -832,6 +872,8 @@ def main() -> int:
         "jwt_audience": config.jwt_audience,
         "legacy_api_key_enabled": config.enable_legacy_api_key,
         "legacy_api_key_header": config.legacy_api_key_header,
+        "legacy_api_key_tenants": list(config.legacy_api_key_tenants),
+        "legacy_api_key_scopes": list(config.legacy_api_key_scopes),
         "max_request_bytes": config.max_request_bytes,
         "max_batch_items": config.max_batch_items,
         "rate_limit_per_minute": config.rate_limit_per_minute,

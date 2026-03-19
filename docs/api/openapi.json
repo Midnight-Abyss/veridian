@@ -3,7 +3,7 @@
   "info": {
     "title": "Deus Oculus Decision API",
     "version": "0.1.0",
-    "description": "Deterministic-first fraud decision API with tenant isolation and observability endpoints."
+    "description": "Deterministic-first fraud decision API with tenant isolation and observability endpoints. JWT bearer tokens are the primary auth mechanism. Legacy API-key auth is an optional constrained compatibility mode that is limited to explicitly configured tenants and scopes."
   },
   "components": {
     "securitySchemes": {
@@ -16,7 +16,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-API-Key",
-        "description": "Optional legacy compatibility mode when server enables legacy API-key auth."
+        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted to explicitly configured tenants and scopes; it does not bypass tenant or scope enforcement."
       }
     }
   },
@@ -244,6 +244,7 @@
     "/v1/audit/recent": {
       "get": {
         "summary": "List recent audit events",
+        "description": "Requires audit:read. Legacy API-key callers can access this endpoint only if audit:read is explicitly configured for the compatibility key.",
         "parameters": [
           {
             "name": "X-Tenant-Id",

@@ -67,6 +67,31 @@ class ApiTests(unittest.TestCase):
         self.thread.join(timeout=2)
         self.tempdir.cleanup()
 
+    def _restart_server(self, **config_overrides: object) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+        config_kwargs: dict[str, object] = {
+            "host": "127.0.0.1",
+            "port": 0,
+            "db_path": str(Path(self.tempdir.name) / "decisions-restarted.db"),
+            "jwt_secret": self.jwt_secret,
+            "jwt_issuer": self.jwt_issuer,
+            "jwt_audience": self.jwt_audience,
+            "rate_limit_per_minute": 500,
+        }
+        config_kwargs.update(config_overrides)
+        self.server = create_server(
+            ServiceConfig(
+                **config_kwargs,
+            )
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        host, port = self.server.server_address
+        self.base_url = f"http://{host}:{port}"
+
     def _token(self, scopes: list[str], tenants: list[str] | None = None):
         return build_jwt(
             secret=self.jwt_secret,
@@ -175,26 +200,7 @@ class ApiTests(unittest.TestCase):
 
 
     def test_batch_limit_configurable(self):
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(timeout=2)
-
-        self.server = create_server(
-            ServiceConfig(
-                host="127.0.0.1",
-                port=0,
-                db_path=str(Path(self.tempdir.name) / "decisions-batch-limit.db"),
-                jwt_secret=self.jwt_secret,
-                jwt_issuer=self.jwt_issuer,
-                jwt_audience=self.jwt_audience,
-                rate_limit_per_minute=500,
-                max_batch_items=1,
-            )
-        )
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        host, port = self.server.server_address
-        self.base_url = f"http://{host}:{port}"
+        self._restart_server(db_path=str(Path(self.tempdir.name) / "decisions-batch-limit.db"), max_batch_items=1)
 
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
         payload2 = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
@@ -230,26 +236,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(batch_items_schema["maxItems"], 100)
 
     def test_payload_too_large(self):
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(timeout=2)
-
-        self.server = create_server(
-            ServiceConfig(
-                host="127.0.0.1",
-                port=0,
-                db_path=str(Path(self.tempdir.name) / "decisions-small-limit.db"),
-                jwt_secret=self.jwt_secret,
-                jwt_issuer=self.jwt_issuer,
-                jwt_audience=self.jwt_audience,
-                rate_limit_per_minute=500,
-                max_request_bytes=128,
-            )
-        )
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        host, port = self.server.server_address
-        self.base_url = f"http://{host}:{port}"
+        self._restart_server(db_path=str(Path(self.tempdir.name) / "decisions-small-limit.db"), max_request_bytes=128)
 
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
         token = self._token(["decisions:write"])
@@ -390,27 +377,13 @@ class ApiTests(unittest.TestCase):
 
 
     def test_legacy_api_key_header_authorized_when_enabled(self):
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(timeout=2)
-
-        self.server = create_server(
-            ServiceConfig(
-                host="127.0.0.1",
-                port=0,
-                db_path=str(Path(self.tempdir.name) / "decisions-legacy.db"),
-                jwt_secret=self.jwt_secret,
-                jwt_issuer=self.jwt_issuer,
-                jwt_audience=self.jwt_audience,
-                rate_limit_per_minute=500,
-                enable_legacy_api_key=True,
-                api_key="legacy-secret",
-            )
+        self._restart_server(
+            db_path=str(Path(self.tempdir.name) / "decisions-legacy.db"),
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+            legacy_api_key_tenants=(self.tenant,),
+            legacy_api_key_scopes=("decisions:write",),
         )
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        host, port = self.server.server_address
-        self.base_url = f"http://{host}:{port}"
 
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
         req = Request(
@@ -424,27 +397,13 @@ class ApiTests(unittest.TestCase):
         self.assertIn("finalDecision", out)
 
     def test_legacy_api_key_in_bearer_token_not_accepted(self):
-        self.server.shutdown()
-        self.server.server_close()
-        self.thread.join(timeout=2)
-
-        self.server = create_server(
-            ServiceConfig(
-                host="127.0.0.1",
-                port=0,
-                db_path=str(Path(self.tempdir.name) / "decisions-legacy-bearer.db"),
-                jwt_secret=self.jwt_secret,
-                jwt_issuer=self.jwt_issuer,
-                jwt_audience=self.jwt_audience,
-                rate_limit_per_minute=500,
-                enable_legacy_api_key=True,
-                api_key="legacy-secret",
-            )
+        self._restart_server(
+            db_path=str(Path(self.tempdir.name) / "decisions-legacy-bearer.db"),
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+            legacy_api_key_tenants=(self.tenant,),
+            legacy_api_key_scopes=("decisions:write",),
         )
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        host, port = self.server.server_address
-        self.base_url = f"http://{host}:{port}"
 
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
         req = Request(
@@ -460,6 +419,80 @@ class ApiTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as ctx:
             urlopen(req)
         self.assertEqual(ctx.exception.code, 401)
+
+    def test_legacy_api_key_limited_to_one_tenant(self):
+        self._restart_server(
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+            legacy_api_key_tenants=(self.tenant,),
+            legacy_api_key_scopes=("decisions:write",),
+        )
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            method="POST",
+        )
+        with urlopen(req) as resp:
+            out = json.loads(resp.read().decode("utf-8"))
+        self.assertIn("finalDecision", out)
+
+    def test_legacy_api_key_denied_for_different_tenant(self):
+        self._restart_server(
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+            legacy_api_key_tenants=(self.tenant,),
+            legacy_api_key_scopes=("decisions:write",),
+        )
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Tenant-Id": "bank-z", "X-API-Key": "legacy-secret"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
+
+    def test_legacy_api_key_denied_for_ungranted_scope(self):
+        self._restart_server(
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+            legacy_api_key_tenants=(self.tenant,),
+            legacy_api_key_scopes=("decisions:read",),
+        )
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
+
+    def test_legacy_api_key_audit_endpoint_requires_explicit_scope(self):
+        self._restart_server(
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+            legacy_api_key_tenants=(self.tenant,),
+            legacy_api_key_scopes=("decisions:read",),
+        )
+
+        req = Request(
+            self.base_url + "/v1/audit/recent?limit=10",
+            headers={"X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            method="GET",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
 
     def test_tenant_forbidden(self):
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
@@ -513,3 +546,15 @@ class RepositoryConfigTests(unittest.TestCase):
 
         with self.assertRaises(RuntimeError):
             create_repository(ServiceConfig(db_backend="postgres", db_url=""))
+
+    def test_legacy_api_key_requires_explicit_tenants_and_scopes(self):
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                )
+            )
