@@ -3,7 +3,7 @@
   "info": {
     "title": "Deus Oculus Decision API",
     "version": "0.1.0",
-    "description": "Deterministic-first fraud decision API with tenant isolation and observability endpoints. JWT bearer tokens are the primary auth mechanism. Legacy API-key auth is an optional constrained compatibility mode that is limited to explicitly configured tenants and scopes."
+    "description": "Deterministic-first fraud decision API with tenant isolation and observability endpoints. JWT bearer tokens are the primary auth mechanism. Server auth constraints can explicitly limit tenants, scopes, and audit-read access for both JWT and legacy API-key callers."
   },
   "components": {
     "securitySchemes": {
@@ -16,7 +16,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-API-Key",
-        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted to explicitly configured tenants and scopes; it does not bypass tenant or scope enforcement."
+        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted by the service's explicit tenant allowlist, scope allowlist, and audit-read setting; it does not bypass tenant or scope enforcement."
       }
     }
   },
@@ -150,7 +150,8 @@
                       ],
                       "properties": {
                         "name": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1
                         },
                         "score": {
                           "type": "number",
@@ -159,7 +160,8 @@
                         }
                       },
                       "additionalProperties": false
-                    }
+                    },
+                    "minItems": 1
                   },
                   "ruleSignals": {
                     "type": "array",
@@ -171,17 +173,21 @@
                       ],
                       "properties": {
                         "ruleId": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1
                         },
                         "triggered": {
                           "type": "boolean"
                         },
                         "weight": {
-                          "type": "number"
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
                         }
                       },
                       "additionalProperties": false
-                    }
+                    },
+                    "minItems": 1
                   },
                   "ai": {
                     "type": "object",
@@ -194,8 +200,10 @@
                       "reasons": {
                         "type": "array",
                         "items": {
-                          "type": "string"
-                        }
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "minItems": 1
                       },
                       "mode": {
                         "type": "string",
@@ -213,14 +221,17 @@
                     "type": "object",
                     "properties": {
                       "artifactHash": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 1
                       },
                       "hashAlgo": {
                         "type": "string",
-                        "default": "SHA-256"
+                        "default": "SHA-256",
+                        "minLength": 1
                       },
                       "chainRef": {
-                        "type": "string"
+                        "type": "string",
+                        "minLength": 1
                       }
                     },
                     "additionalProperties": false
@@ -318,7 +329,7 @@
     "/v1/audit/recent": {
       "get": {
         "summary": "List recent audit events",
-        "description": "Requires audit:read. Legacy API-key callers can access this endpoint only if audit:read is explicitly configured for the compatibility key.",
+        "description": "Requires audit:read. Access is allowed only when the caller has the scope, the configured allowlists permit it, and audit-read access is explicitly enabled on the service.",
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -448,7 +459,8 @@
                             ],
                             "properties": {
                               "name": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1
                               },
                               "score": {
                                 "type": "number",
@@ -457,7 +469,8 @@
                               }
                             },
                             "additionalProperties": false
-                          }
+                          },
+                          "minItems": 1
                         },
                         "ruleSignals": {
                           "type": "array",
@@ -469,17 +482,21 @@
                             ],
                             "properties": {
                               "ruleId": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1
                               },
                               "triggered": {
                                 "type": "boolean"
                               },
                               "weight": {
-                                "type": "number"
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
                               }
                             },
                             "additionalProperties": false
-                          }
+                          },
+                          "minItems": 1
                         },
                         "ai": {
                           "type": "object",
@@ -492,8 +509,10 @@
                             "reasons": {
                               "type": "array",
                               "items": {
-                                "type": "string"
-                              }
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "minItems": 1
                             },
                             "mode": {
                               "type": "string",
@@ -511,14 +530,17 @@
                           "type": "object",
                           "properties": {
                             "artifactHash": {
-                              "type": "string"
+                              "type": "string",
+                              "minLength": 1
                             },
                             "hashAlgo": {
                               "type": "string",
-                              "default": "SHA-256"
+                              "default": "SHA-256",
+                              "minLength": 1
                             },
                             "chainRef": {
-                              "type": "string"
+                              "type": "string",
+                              "minLength": 1
                             }
                           },
                           "additionalProperties": false
