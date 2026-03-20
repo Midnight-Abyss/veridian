@@ -29,6 +29,9 @@ class ValidateRepoSchemaTests(unittest.TestCase):
     def test_openapi_request_schema_matches_contract(self):
         vr.validate_openapi_contract_alignment(self.schema, self.openapi)
 
+    def test_openapi_runtime_contract_matches_documented_behavior(self):
+        vr.validate_openapi_runtime_contract_alignment(self.openapi)
+
     def test_engine_contract_matches_schema(self):
         vr.validate_engine_contract_alignment(self.schema)
 
@@ -53,6 +56,22 @@ class ValidateRepoSchemaTests(unittest.TestCase):
         self.assertIs(batch_schema["additionalProperties"], False)
         self.assertEqual(batch_schema["properties"]["items"]["minItems"], 1)
         self.assertEqual(batch_schema["properties"]["items"]["maxItems"], api_module.ServiceConfig.max_batch_items)
+
+    def test_openapi_runtime_alignment_rejects_missing_rate_limit_response(self):
+        broken = json.loads(json.dumps(self.openapi))
+        del broken["paths"]["/v1/decisions/recent"]["get"]["responses"]["429"]
+        with self.assertRaisesRegex(vr.SchemaValidationError, "missing runtime response code\\(s\\): 429"):
+            vr.validate_openapi_runtime_contract_alignment(broken)
+
+    def test_openapi_runtime_alignment_rejects_missing_required_query_parameter(self):
+        broken = json.loads(json.dumps(self.openapi))
+        broken["paths"]["/v1/decisions"]["get"]["parameters"] = [
+            parameter
+            for parameter in broken["paths"]["/v1/decisions"]["get"]["parameters"]
+            if parameter["name"] != "transactionId"
+        ]
+        with self.assertRaisesRegex(vr.SchemaValidationError, "missing query parameter 'transactionId'"):
+            vr.validate_openapi_runtime_contract_alignment(broken)
 
 
 class ValidateRepoConflictMarkerTests(unittest.TestCase):

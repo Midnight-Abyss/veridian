@@ -143,6 +143,20 @@ def _openapi_request_schema(openapi: dict[str, Any], path: str) -> dict[str, Any
     return _resolve_openapi_schema(openapi, schema)
 
 
+def _operation(openapi: dict[str, Any], path: str, method: str) -> dict[str, Any]:
+    operation = openapi.get("paths", {}).get(path, {}).get(method)
+    if not isinstance(operation, dict):
+        raise SchemaValidationError(f"OpenAPI missing operation for {method.upper()} {path}")
+    return operation
+
+
+def _parameter(operation: dict[str, Any], name: str, location: str) -> dict[str, Any]:
+    for parameter in operation.get("parameters", []):
+        if parameter.get("name") == name and parameter.get("in") == location:
+            return parameter
+    raise SchemaValidationError(f"OpenAPI operation missing {location} parameter {name!r}")
+
+
 def validate_openapi_contract_alignment(contract: dict[str, Any], openapi: dict[str, Any]) -> None:
     canonical_contract = contract_request_schema(contract)
     decision_schema = _openapi_request_schema(openapi, "/v1/decisions")
@@ -164,6 +178,83 @@ def validate_openapi_contract_alignment(contract: dict[str, Any], openapi: dict[
         raise SchemaValidationError("OpenAPI /v1/decisions/batch maxItems drifted from ServiceConfig default")
     if _resolve_openapi_schema(openapi, items_schema.get("items", {})) != canonical_contract:
         raise SchemaValidationError("OpenAPI /v1/decisions/batch item schema drifted from canonical decision contract")
+
+
+def validate_openapi_runtime_contract_alignment(openapi: dict[str, Any]) -> None:
+    expectations = {
+        ("/v1/decisions", "post"): {
+            "required_responses": {"200", "400", "401", "403", "413", "415", "429"},
+            "required_headers": {"X-Tenant-Id"},
+            "query_params": {},
+            "ai_enforcement": True,
+        },
+        ("/v1/decisions", "get"): {
+            "required_responses": {"200", "400", "401", "403", "404", "429"},
+            "required_headers": {"X-Tenant-Id"},
+            "query_params": {"transactionId": {"required": True, "type": "string"}},
+            "ai_enforcement": False,
+        },
+        ("/v1/decisions/batch", "post"): {
+            "required_responses": {"200", "400", "401", "403", "413", "415", "429"},
+            "required_headers": {"X-Tenant-Id"},
+            "query_params": {},
+            "ai_enforcement": True,
+        },
+        ("/v1/decisions/recent", "get"): {
+            "required_responses": {"200", "400", "401", "403", "429"},
+            "required_headers": {"X-Tenant-Id"},
+            "query_params": {"limit": {"required": False, "type": "integer", "minimum": 1, "maximum": 100}},
+            "ai_enforcement": False,
+        },
+        ("/v1/audit/recent", "get"): {
+            "required_responses": {"200", "400", "401", "403", "429"},
+            "required_headers": {"X-Tenant-Id"},
+            "query_params": {"limit": {"required": False, "type": "integer", "minimum": 1, "maximum": 200}},
+            "ai_enforcement": False,
+        },
+    }
+
+    for (path, method), expected in expectations.items():
+        operation = _operation(openapi, path, method)
+        response_codes = set(operation.get("responses", {}))
+        missing_response_codes = sorted(expected["required_responses"] - response_codes)
+        if missing_response_codes:
+            raise SchemaValidationError(
+                f"OpenAPI {method.upper()} {path} missing runtime response code(s): {', '.join(missing_response_codes)}"
+            )
+
+        for header_name in expected["required_headers"]:
+            parameter = _parameter(operation, header_name, "header")
+            if parameter.get("required") is not True:
+                raise SchemaValidationError(f"OpenAPI {method.upper()} {path} must require header {header_name}")
+            if parameter.get("schema", {}).get("type") != "string":
+                raise SchemaValidationError(f"OpenAPI {method.upper()} {path} header {header_name} must be typed as string")
+
+        for parameter_name, query_expectations in expected["query_params"].items():
+            parameter = _parameter(operation, parameter_name, "query")
+            if parameter.get("required") is not query_expectations["required"]:
+                raise SchemaValidationError(
+                    f"OpenAPI {method.upper()} {path} query parameter {parameter_name} required flag drifted from runtime behavior"
+                )
+            schema = parameter.get("schema", {})
+            if schema.get("type") != query_expectations["type"]:
+                raise SchemaValidationError(
+                    f"OpenAPI {method.upper()} {path} query parameter {parameter_name} type drifted from runtime behavior"
+                )
+            for bound in ("minimum", "maximum"):
+                if bound in query_expectations and schema.get(bound) != query_expectations[bound]:
+                    raise SchemaValidationError(
+                        f"OpenAPI {method.upper()} {path} query parameter {parameter_name} {bound} drifted from runtime behavior"
+                    )
+
+        if expected["ai_enforcement"]:
+            parameter = _parameter(operation, "X-AI-Enforcement", "header")
+            if parameter.get("required") is not False:
+                raise SchemaValidationError(f"OpenAPI {method.upper()} {path} must keep X-AI-Enforcement optional")
+            if parameter.get("schema", {}).get("enum") != ["true", "false"]:
+                raise SchemaValidationError(
+                    f"OpenAPI {method.upper()} {path} X-AI-Enforcement enum drifted from runtime behavior"
+                )
 
 
 def validate_engine_contract_alignment(contract: dict[str, Any]) -> None:
@@ -371,6 +462,7 @@ def main() -> int:
         validate_example_shape(schema, example)
         validate_example_payload_consistency(schema, openapi, example)
         validate_openapi_contract_alignment(schema, openapi)
+        validate_openapi_runtime_contract_alignment(openapi)
         validate_engine_contract_alignment(schema)
         validate_request_runtime_acceptance_alignment(schema, openapi, example)
         validate_auth_configuration_safety(openapi)

@@ -218,14 +218,20 @@
               }
             }
           },
-          "404": {
-            "description": "Not found"
+          "400": {
+            "description": "Bad request"
           },
           "401": {
             "description": "Unauthorized"
           },
           "403": {
             "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }
@@ -257,11 +263,17 @@
           "200": {
             "description": "Recent decisions"
           },
+          "400": {
+            "description": "Bad request"
+          },
           "401": {
             "description": "Unauthorized"
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         },
         "description": "Requires decisions:read. Legacy API-key callers are subject to the same tenant and scope checks as JWT callers and may be further reduced to explicitly configured endpoints."
@@ -306,11 +318,17 @@
           "200": {
             "description": "Recent audit events"
           },
+          "400": {
+            "description": "Bad request"
+          },
           "401": {
             "description": "Unauthorized"
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }
