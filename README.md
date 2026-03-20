@@ -182,7 +182,7 @@ make run
 
 Protected endpoints validate HS256 JWT bearer tokens with issuer/audience/expiry checks and scope + tenant authorization.
 
-Server-side auth constraints can further narrow both JWT and legacy API-key access. The service can be configured with explicit allowed tenants, allowed scopes, and a separate audit-read toggle. Those constraints are intersected with JWT claims, and they define the complete access envelope for the legacy compatibility key. Wildcard access is not supported.
+Server-side auth constraints can further narrow both JWT and legacy API-key access. JWT callers are intersected with the service-wide tenant and scope allowlists. Legacy API-key callers must opt into a second, explicit compatibility envelope with concrete tenant and scope allowlists, plus optional endpoint restrictions. Wildcard access is not supported for tenants, scopes, or endpoints.
 
 Environment variables:
 
@@ -194,10 +194,13 @@ Environment variables:
 - `DEUS_OCULUS_ALLOW_AUDIT_READ` / `--allow-audit-read` (or `--no-allow-audit-read`) to explicitly permit or block the `audit:read` scope regardless of token contents
 - `DEUS_OCULUS_ENABLE_LEGACY_API_KEY` or `--enable-legacy-api-key` to opt into compatibility mode
 - `DEUS_OCULUS_API_KEY` and `DEUS_OCULUS_LEGACY_API_KEY_HEADER` (default header `X-API-Key`)
+- `DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_TENANTS` / `--legacy-api-key-allowed-tenants` as the legacy key's required tenant allowlist
+- `DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_SCOPES` / `--legacy-api-key-allowed-scopes` as the legacy key's required scope allowlist
+- `DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_ENDPOINTS` / `--legacy-api-key-allowed-endpoints` as an optional comma-separated list of exact protected endpoints, for example `GET /v1/decisions/recent,POST /v1/decisions`
 - `DEUS_OCULUS_MAX_REQUEST_BYTES` / `--max-request-bytes` to cap POST payload sizes (default `1048576`)
 - `DEUS_OCULUS_MAX_BATCH_ITEMS` / `--max-batch-items` to cap `/v1/decisions/batch` item counts (default `100`)
 
-For compatibility with older deployments, `DEUS_OCULUS_LEGACY_API_KEY_TENANTS` and `DEUS_OCULUS_LEGACY_API_KEY_SCOPES` are still accepted as environment-variable fallbacks for the new allowlists.
+For compatibility with older deployments, `DEUS_OCULUS_LEGACY_API_KEY_TENANTS` and `DEUS_OCULUS_LEGACY_API_KEY_SCOPES` are still accepted as environment-variable and CLI aliases for the new legacy allowlists.
 
 Example constrained legacy configuration:
 
@@ -208,11 +211,17 @@ python -m deus_oculus.api \
   --no-allow-audit-read \
   --enable-legacy-api-key \
   --api-key legacy-secret \
-  --legacy-api-key-header X-API-Key
+  --legacy-api-key-header X-API-Key \
+  --legacy-api-key-allowed-tenants bank-a \
+  --legacy-api-key-allowed-scopes decisions:read,decisions:write \
+  --legacy-api-key-allowed-endpoints GET\ /v1/decisions,GET\ /v1/decisions/recent,POST\ /v1/decisions
 ```
 
 In that mode:
 
+- JWTs are still limited to tenant `bank-a` and scopes `decisions:read` / `decisions:write`
+- the legacy API key is also limited to tenant `bank-a` and scopes `decisions:read` / `decisions:write`
+- the legacy API key can only call the three explicitly listed endpoints
 - requests for any tenant other than `bank-a` are rejected
 - endpoints requiring scopes outside `decisions:read` or `decisions:write` are rejected
 - audit endpoints remain unavailable unless `audit:read` is in `--allowed-scopes` and audit reads are enabled with `--allow-audit-read`

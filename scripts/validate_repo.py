@@ -189,8 +189,8 @@ def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
         api_module.ServiceConfig(
             enable_legacy_api_key=True,
             api_key="legacy-secret",
-            legacy_api_key_tenants=("bank-a",),
-            legacy_api_key_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=("bank-a",),
+            legacy_api_key_allowed_scopes=("decisions:write",),
         )
     )
 
@@ -211,7 +211,7 @@ def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
         raise SchemaValidationError("legacyApiKey OpenAPI header drifted from ServiceConfig default header")
 
     description = str(legacy_scheme.get("description", "")).lower()
-    required_terms = ("tenant", "scope", "constrained")
+    required_terms = ("tenant", "scope", "constrained", "endpoint")
     if not all(term in description for term in required_terms):
         raise SchemaValidationError("legacyApiKey description must document tenant/scope-constrained behavior")
 

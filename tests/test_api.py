@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -14,7 +15,15 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from deus_oculus.api import ServiceConfig, TenantRateLimiter, create_server, parse_args
+from deus_oculus.api import (
+    RepositoryTransientError,
+    SQLiteDecisionRepository,
+    ServiceConfig,
+    TenantRateLimiter,
+    create_server,
+    make_handler,
+    parse_args,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -546,8 +555,8 @@ class ApiTests(unittest.TestCase):
     def test_legacy_api_key_header_authorized_when_enabled(self):
         self._restart_server(
             db_path=str(Path(self.tempdir.name) / "decisions-legacy.db"),
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -567,8 +576,8 @@ class ApiTests(unittest.TestCase):
     def test_legacy_api_key_in_bearer_token_not_accepted(self):
         self._restart_server(
             db_path=str(Path(self.tempdir.name) / "decisions-legacy-bearer.db"),
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -591,8 +600,8 @@ class ApiTests(unittest.TestCase):
 
     def test_legacy_api_key_limited_to_one_tenant(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -611,8 +620,8 @@ class ApiTests(unittest.TestCase):
 
     def test_legacy_api_key_denied_for_different_tenant(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -631,8 +640,29 @@ class ApiTests(unittest.TestCase):
 
     def test_legacy_api_key_denied_for_ungranted_scope(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:read",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:read",),
+            allow_audit_read=False,
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+        )
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
+
+    def test_legacy_api_key_denied_for_endpoint_not_in_allowlist(self):
+        self._restart_server(
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:read",),
+            legacy_api_key_allowed_endpoints=("GET /v1/decisions/recent",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -659,8 +689,8 @@ class ApiTests(unittest.TestCase):
                     enable_legacy_api_key=True,
                     api_key="legacy-secret",
                     legacy_api_key_header="Authorization",
-                    legacy_api_key_tenants=(self.tenant,),
-                    legacy_api_key_scopes=("decisions:write",),
+                    legacy_api_key_allowed_tenants=(self.tenant,),
+                    legacy_api_key_allowed_scopes=("decisions:write",),
                 )
             )
 
@@ -672,8 +702,8 @@ class ApiTests(unittest.TestCase):
                     db_path="ignored.db",
                     enable_legacy_api_key=True,
                     api_key="legacy-secret",
-                    legacy_api_key_tenants=("*",),
-                    legacy_api_key_scopes=("decisions:write",),
+                    legacy_api_key_allowed_tenants=("*",),
+                    legacy_api_key_allowed_scopes=("decisions:write",),
                 )
             )
 
@@ -685,15 +715,15 @@ class ApiTests(unittest.TestCase):
                     db_path="ignored.db",
                     enable_legacy_api_key=True,
                     api_key="legacy-secret",
-                    legacy_api_key_tenants=(self.tenant,),
-                    legacy_api_key_scopes=("*",),
+                    legacy_api_key_allowed_tenants=(self.tenant,),
+                    legacy_api_key_allowed_scopes=("*",),
                 )
             )
 
     def test_legacy_api_key_audit_endpoint_requires_explicit_scope(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:read",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:read",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -710,8 +740,8 @@ class ApiTests(unittest.TestCase):
 
     def test_legacy_api_key_audit_endpoint_allowed_when_scope_and_flag_granted(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write", "decisions:read", "audit:read"),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write", "decisions:read", "audit:read"),
             allow_audit_read=True,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -1130,6 +1160,21 @@ class RepositoryConfigTests(unittest.TestCase):
                 )
             )
 
+    def test_legacy_api_key_rejects_unknown_endpoint_restriction(self):
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                    legacy_api_key_allowed_tenants=("bank-a",),
+                    legacy_api_key_allowed_scopes=("decisions:write",),
+                    legacy_api_key_allowed_endpoints=("POST /v1/not-real",),
+                )
+            )
+
     def test_wildcard_constraints_rejected(self):
         with self.assertRaises(RuntimeError):
             create_server(
@@ -1160,6 +1205,12 @@ class ApiConfigParsingTests(unittest.TestCase):
             "bank-a,bank-b",
             "--allowed-scopes",
             "decisions:read,decisions:write,audit:read",
+            "--legacy-api-key-allowed-tenants",
+            "bank-a",
+            "--legacy-api-key-allowed-scopes",
+            "decisions:read",
+            "--legacy-api-key-allowed-endpoints",
+            "GET /v1/decisions/recent",
             "--no-allow-audit-read",
         ]
         with patch.object(sys, "argv", argv):
@@ -1167,6 +1218,9 @@ class ApiConfigParsingTests(unittest.TestCase):
 
         self.assertEqual(config.allowed_tenants, ("bank-a", "bank-b"))
         self.assertEqual(config.allowed_scopes, ("decisions:read", "decisions:write", "audit:read"))
+        self.assertEqual(config.legacy_api_key_allowed_tenants, ("bank-a",))
+        self.assertEqual(config.legacy_api_key_allowed_scopes, ("decisions:read",))
+        self.assertEqual(config.legacy_api_key_allowed_endpoints, ("GET /v1/decisions/recent",))
         self.assertFalse(config.allow_audit_read)
 
     def test_parse_args_reads_auth_constraints_from_environment(self):
@@ -1174,6 +1228,9 @@ class ApiConfigParsingTests(unittest.TestCase):
             "DEUS_OCULUS_ALLOWED_TENANTS": "bank-a,bank-b",
             "DEUS_OCULUS_ALLOWED_SCOPES": "decisions:read,decisions:write",
             "DEUS_OCULUS_ALLOW_AUDIT_READ": "false",
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_TENANTS": "bank-a",
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_SCOPES": "decisions:read",
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_ENDPOINTS": "GET /v1/decisions/recent",
         }
         with patch.dict(os.environ, env, clear=False):
             with patch.object(sys, "argv", ["deus-oculus-api"]):
@@ -1181,4 +1238,7 @@ class ApiConfigParsingTests(unittest.TestCase):
 
         self.assertEqual(config.allowed_tenants, ("bank-a", "bank-b"))
         self.assertEqual(config.allowed_scopes, ("decisions:read", "decisions:write"))
+        self.assertEqual(config.legacy_api_key_allowed_tenants, ("bank-a",))
+        self.assertEqual(config.legacy_api_key_allowed_scopes, ("decisions:read",))
+        self.assertEqual(config.legacy_api_key_allowed_endpoints, ("GET /v1/decisions/recent",))
         self.assertFalse(config.allow_audit_read)
