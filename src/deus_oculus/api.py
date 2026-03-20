@@ -192,16 +192,6 @@ class SQLiteDecisionRepository:
         ).fetchone()
         return None if not row else json.loads(row["response_json"])
 
-    def _existing_response_with_retry(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
-        for attempt in range(_IDEMPOTENT_REPLAY_ATTEMPTS):
-            with self._connect() as conn:
-                existing = self._existing_response(conn, tenant_id, transaction_id)
-            if existing is not None:
-                return existing
-            if attempt < _IDEMPOTENT_REPLAY_ATTEMPTS - 1:
-                time.sleep(_IDEMPOTENT_REPLAY_DELAY_S)
-        return None
-
     def _classify_sqlite_error(self, exc: sqlite3.Error, *, operation: str) -> RepositoryError:
         message = str(exc).lower()
         if isinstance(exc, sqlite3.IntegrityError):
@@ -274,9 +264,9 @@ class SQLiteDecisionRepository:
                     # Persist the decision row and its saved-audit event in the same
                     # transaction so callers never observe a committed decision with
                     # an unknown audit outcome.
-                    conn.execute(
+                    inserted = conn.execute(
                         """
-                        INSERT INTO decisions (
+                        INSERT OR IGNORE INTO decisions (
                             tenant_id, transaction_id, request_json, response_json,
                             deterministic_decision, final_decision, artifact_hash
                         ) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -291,6 +281,13 @@ class SQLiteDecisionRepository:
                             response_payload["audit"]["artifactHash"],
                         ),
                     )
+                    if inserted.rowcount == 0:
+                        existing = self._existing_response(conn, tenant_id, transaction_id)
+                        conn.rollback()
+                        raise RepositoryConflictError(
+                            "decision already exists",
+                            existing_response=existing,
+                        )
                     self._insert_audit_event(
                         conn,
                         tenant_id=tenant_id,
@@ -299,12 +296,6 @@ class SQLiteDecisionRepository:
                         details=audit_details,
                     )
                     conn.commit()
-                except sqlite3.IntegrityError as exc:
-                    conn.rollback()
-                    raise RepositoryConflictError(
-                        "decision already exists",
-                        existing_response=self._existing_response_with_retry(tenant_id, transaction_id),
-                    ) from exc
                 except sqlite3.Error as exc:
                     conn.rollback()
                     raise self._classify_sqlite_error(exc, operation="decision write") from exc
@@ -391,16 +382,6 @@ class PostgresDecisionRepository:
             row = cur.fetchone()
         return None if not row else row[0]
 
-    def _existing_response_with_retry(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
-        for attempt in range(_IDEMPOTENT_REPLAY_ATTEMPTS):
-            with self._connect() as conn:
-                existing = self._existing_response(conn, tenant_id, transaction_id)
-            if existing is not None:
-                return existing
-            if attempt < _IDEMPOTENT_REPLAY_ATTEMPTS - 1:
-                time.sleep(_IDEMPOTENT_REPLAY_DELAY_S)
-        return None
-
     def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
         try:
             with self._connect() as conn:
@@ -474,6 +455,8 @@ class PostgresDecisionRepository:
                                 tenant_id, transaction_id, request_json, response_json,
                                 deterministic_decision, final_decision, artifact_hash
                             ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (tenant_id, transaction_id) DO NOTHING
+                            RETURNING id
                             """,
                             (
                                 tenant_id,
@@ -485,6 +468,14 @@ class PostgresDecisionRepository:
                                 response_payload["audit"]["artifactHash"],
                             ),
                         )
+                        inserted = cur.fetchone()
+                    if inserted is None:
+                        existing = self._existing_response(conn, tenant_id, transaction_id)
+                        conn.rollback()
+                        raise RepositoryConflictError(
+                            "decision already exists",
+                            existing_response=existing,
+                        )
                     self._insert_audit_event(
                         conn,
                         tenant_id=tenant_id,
@@ -493,13 +484,10 @@ class PostgresDecisionRepository:
                         details=audit_details,
                     )
                     conn.commit()
+                except RepositoryConflictError:
+                    raise
                 except Exception as exc:
                     conn.rollback()
-                    if getattr(exc, "sqlstate", None) == "23505":
-                        raise RepositoryConflictError(
-                            "decision already exists",
-                            existing_response=self._existing_response_with_retry(tenant_id, transaction_id),
-                        ) from exc
                     raise self._classify_postgres_error(exc, operation="decision write") from exc
         except RepositoryError:
             raise
@@ -675,10 +663,10 @@ def _legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
     if not config.enable_legacy_api_key:
         return None
 
-    scopes = set(config.legacy_api_key_allowed_scopes)
+    scopes = set(config.legacy_api_key_allowed_scopes or config.allowed_scopes)
     if not config.allow_audit_read:
         scopes.discard("audit:read")
-    tenants = set(config.legacy_api_key_allowed_tenants)
+    tenants = set(config.legacy_api_key_allowed_tenants or config.allowed_tenants)
     allowed_endpoints = _normalized_legacy_endpoint_restrictions(config)
     if not config.api_key or not scopes or not tenants:
         raise RuntimeError(
@@ -863,6 +851,44 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 if attempt < _IDEMPOTENT_REPLAY_ATTEMPTS - 1:
                     time.sleep(_IDEMPOTENT_REPLAY_DELAY_S)
             return None, True
+
+        def _replay_conflict_or_respond_unavailable(
+            self,
+            tenant_id: str,
+            transaction_id: str,
+            method: str,
+            path: str,
+            request_id: str,
+            start_time: float,
+            exc: RepositoryConflictError,
+            *,
+            respond_on_unresolved: bool = True,
+        ) -> dict[str, Any] | None:
+            existing_response = _clone_payload(exc.existing_response) if exc.existing_response is not None else None
+            existing, lookup_ok = self._replay_idempotent_response(
+                tenant_id,
+                transaction_id,
+                method,
+                path,
+                request_id,
+                start_time,
+                existing_response=existing_response,
+            )
+            if not lookup_ok:
+                return None
+            if existing is not None:
+                return existing
+            if respond_on_unresolved:
+                self._respond_error(
+                    method,
+                    path,
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    "idempotency_conflict_unresolved",
+                    "concurrent decision write could not be replayed",
+                    request_id,
+                    start_time,
+                )
+            return None
 
         def _request_id(self) -> str:
             return self.headers.get("X-Request-Id") or str(uuid.uuid4())
@@ -1137,18 +1163,18 @@ def make_handler(repo: Repository, config: ServiceConfig):
                         _clone_payload(result),
                     )
                 except RepositoryConflictError as exc:
-                    existing = _clone_payload(exc.existing_response) if exc.existing_response is not None else None
-                    if existing is not None:
-                        existing["idempotent"] = True
-                    lookup_ok = True
+                    existing = self._replay_conflict_or_respond_unavailable(
+                        tenant_id,
+                        tx_id,
+                        "POST",
+                        "/v1/decisions",
+                        request_id,
+                        start,
+                        exc,
+                    )
                     if existing is None:
-                        existing, lookup_ok = self._existing_idempotent_response(tenant_id, tx_id, "POST", "/v1/decisions", request_id, start)
-                    if not lookup_ok:
                         return
-                    if existing is not None:
-                        self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, existing, request_id, start)
-                        return
-                    self._respond_error("POST", "/v1/decisions", HTTPStatus.SERVICE_UNAVAILABLE, "idempotency_conflict_unresolved", "concurrent decision write could not be replayed", request_id, start)
+                    self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, existing, request_id, start)
                     return
                 except RepositoryError as exc:
                     self._repo_error_response("POST", "/v1/decisions", request_id, start, exc)
@@ -1209,14 +1235,16 @@ def make_handler(repo: Repository, config: ServiceConfig):
                         _clone_payload(decision),
                     )
                 except RepositoryConflictError as exc:
-                    existing = _clone_payload(exc.existing_response) if exc.existing_response is not None else None
-                    if existing is not None:
-                        existing["idempotent"] = True
-                    lookup_ok = True
-                    if existing is None:
-                        existing, lookup_ok = self._existing_idempotent_response(tenant_id, tx_id, "POST", "/v1/decisions/batch", request_id, start)
-                    if not lookup_ok:
-                        return
+                    existing = self._replay_conflict_or_respond_unavailable(
+                        tenant_id,
+                        tx_id,
+                        "POST",
+                        "/v1/decisions/batch",
+                        request_id,
+                        start,
+                        exc,
+                        respond_on_unresolved=False,
+                    )
                     if existing is None:
                         out_items.append(
                             {
