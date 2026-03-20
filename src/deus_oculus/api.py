@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import copy
 import hashlib
 import hmac
 import json
@@ -501,20 +502,22 @@ class TenantRateLimiter:
         now = time.monotonic()
         threshold = now - 60.0
         with self._states_lock:
-            window = self._tenant_windows.get(tenant_id)
-            if window is None:
-                window = _TenantRateWindow(events=deque(), last_seen_at=now)
-                self._tenant_windows[tenant_id] = window
-
-            while window.events and window.events[0] < threshold:
-                window.events.popleft()
-            window.last_seen_at = now
+            window = self._tenant_windows.setdefault(
+                tenant_id,
+                _TenantRateWindow(events=deque(), last_seen_at=now),
+            )
+            self._refresh_window(window, now=now, threshold=threshold)
             if len(window.events) >= self.limit_per_minute:
                 self._prune_stale_windows(threshold)
                 return False
             window.events.append(now)
             self._prune_stale_windows(threshold)
             return True
+
+    def _refresh_window(self, window: _TenantRateWindow, *, now: float, threshold: float) -> None:
+        while window.events and window.events[0] < threshold:
+            window.events.popleft()
+        window.last_seen_at = now
 
 
 class InMemoryMetrics:
@@ -572,6 +575,12 @@ class HandlerSharedState:
 
     rate_limiter: TenantRateLimiter
     metrics: InMemoryMetrics
+
+
+def _clone_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return a detached payload so per-request mutation never leaks across threads."""
+
+    return copy.deepcopy(payload)
 
 
 def _b64url_decode(data: str) -> bytes:
@@ -784,6 +793,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 return None, False
             if existing is None:
                 return None, True
+            existing = _clone_payload(existing)
             existing["idempotent"] = True
             return existing, True
 
@@ -1053,9 +1063,14 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "validation_error", str(exc), request_id, start)
                     return
                 try:
-                    repo.save_decision(tenant_id, tx_id, payload, result)
+                    repo.save_decision(
+                        tenant_id,
+                        tx_id,
+                        _clone_payload(payload),
+                        _clone_payload(result),
+                    )
                 except RepositoryConflictError as exc:
-                    existing = exc.existing_response
+                    existing = _clone_payload(exc.existing_response) if exc.existing_response is not None else None
                     if existing is not None:
                         existing["idempotent"] = True
                     lookup_ok = True
@@ -1071,8 +1086,9 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 except RepositoryError as exc:
                     self._repo_error_response("POST", "/v1/decisions", request_id, start, exc)
                     return
-                result["idempotent"] = False
-                self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, result, request_id, start)
+                response = _clone_payload(result)
+                response["idempotent"] = False
+                self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, response, request_id, start)
                 return
 
             if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
@@ -1119,9 +1135,14 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     failed += 1
                     continue
                 try:
-                    repo.save_decision(tenant_id, tx_id, item, decision)
+                    repo.save_decision(
+                        tenant_id,
+                        tx_id,
+                        _clone_payload(item),
+                        _clone_payload(decision),
+                    )
                 except RepositoryConflictError as exc:
-                    existing = exc.existing_response
+                    existing = _clone_payload(exc.existing_response) if exc.existing_response is not None else None
                     if existing is not None:
                         existing["idempotent"] = True
                     lookup_ok = True
@@ -1135,8 +1156,9 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     out_items.append({"index": idx, "transactionId": tx_id, "error": {"code": "persistence_failed", "message": str(exc)}})
                     failed += 1
                     continue
-                decision["idempotent"] = False
-                out_items.append({"index": idx, "transactionId": tx_id, "result": decision})
+                response = _clone_payload(decision)
+                response["idempotent"] = False
+                out_items.append({"index": idx, "transactionId": tx_id, "result": response})
                 saved += 1
 
             self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), "items": out_items}, request_id, start)

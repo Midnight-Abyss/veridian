@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from http import HTTPStatus
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -949,6 +950,64 @@ class ApiRepositoryErrorTests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=2)
 
+    def test_handler_does_not_mutate_repository_shared_payloads(self):
+        class SharedPayloadRepository:
+            def __init__(self) -> None:
+                self._lock = threading.Lock()
+                self.saved_response: dict | None = None
+                self.saved_request: dict | None = None
+
+            def ping(self) -> bool:
+                return True
+
+            def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict | None:
+                with self._lock:
+                    return self.saved_response
+
+            def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict]:
+                return []
+
+            def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict]:
+                return []
+
+            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
+                return None
+
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+                with self._lock:
+                    self.saved_request = request_payload
+                    self.saved_response = response_payload
+
+        repo = SharedPayloadRepository()
+        secret = "repo-shared-secret"
+        server = create_server_for_repo(repo, secret)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        host, port = server.server_address
+        base = f"http://{host}:{port}"
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+        first_req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+        second_req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+
+        try:
+            with urlopen(first_req) as resp:
+                first_body = json.loads(resp.read().decode("utf-8"))
+            with urlopen(second_req) as resp:
+                second_body = json.loads(resp.read().decode("utf-8"))
+
+            self.assertFalse(first_body["idempotent"])
+            self.assertTrue(second_body["idempotent"])
+            self.assertNotIn("idempotent", repo.saved_response)
+            self.assertNotIn("requestId", repo.saved_response)
+            self.assertEqual(repo.saved_request, payload)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
 
 class ApiRateLimitTests(unittest.TestCase):
     def test_rate_limit(self):
@@ -1135,6 +1194,63 @@ class ApiRateLimitTests(unittest.TestCase):
                 self.assertEqual(len(statuses), concurrent_requests)
                 self.assertEqual(accepted, limit_per_minute)
                 self.assertEqual(rejected, concurrent_requests - limit_per_minute)
+
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+
+    def test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts(self):
+        with tempfile.TemporaryDirectory() as td:
+            secret = "burst-secret"
+            limit_per_minute = 3
+            concurrent_requests = 15
+
+            for round_index in range(10):
+                server = create_server(
+                    ServiceConfig(
+                        host="127.0.0.1",
+                        port=0,
+                        db_path=str(Path(td) / f"burst-{round_index}.db"),
+                        jwt_secret=secret,
+                        rate_limit_per_minute=limit_per_minute,
+                    )
+                )
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                host, port = server.server_address
+                base = f"http://{host}:{port}"
+
+                token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+                headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+                start = threading.Barrier(concurrent_requests)
+                statuses: list[int] = []
+                status_lock = threading.Lock()
+
+                def worker(index: int) -> None:
+                    payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+                    payload["transactionId"] = f"tx-burst-{round_index:02d}-{index:03d}"
+                    req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+                    start.wait()
+                    status = HTTPStatus.OK
+                    try:
+                        with urlopen(req):
+                            pass
+                    except HTTPError as exc:
+                        status = exc.code
+                    with status_lock:
+                        statuses.append(int(status))
+
+                threads = [threading.Thread(target=worker, args=(index,)) for index in range(concurrent_requests)]
+                for worker_thread in threads:
+                    worker_thread.start()
+                for worker_thread in threads:
+                    worker_thread.join(timeout=5)
+
+                accepted = sum(1 for status in statuses if status == HTTPStatus.OK)
+                rejected = sum(1 for status in statuses if status == HTTPStatus.TOO_MANY_REQUESTS)
+                self.assertEqual(len(statuses), concurrent_requests)
+                self.assertLessEqual(accepted, limit_per_minute)
+                self.assertEqual(accepted + rejected, concurrent_requests)
 
                 server.shutdown()
                 server.server_close()
