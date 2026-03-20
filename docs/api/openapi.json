@@ -3,7 +3,7 @@
   "info": {
     "title": "Deus Oculus Decision API",
     "version": "0.1.0",
-    "description": "Deterministic-first fraud decision API with tenant isolation and observability endpoints. JWT bearer tokens are the primary auth mechanism. Server auth constraints can explicitly limit tenants, scopes, and audit-read access for both JWT and legacy API-key callers."
+    "description": "Deterministic-first fraud decision API with tenant isolation and observability endpoints. JWT bearer tokens are the primary auth mechanism. Server auth constraints can explicitly limit tenants, scopes, audit-read access, and legacy API-key endpoint exposure."
   },
   "components": {
     "securitySchemes": {
@@ -16,7 +16,62 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-API-Key",
-        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted by the service's explicit tenant allowlist, scope allowlist, and audit-read setting; it does not bypass tenant or scope enforcement."
+        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted by explicit tenant and scope allowlists, can be limited to specific endpoints, and never bypasses tenant, scope, or audit-read enforcement."
+      }
+    },
+    "schemas": {
+      "DecisionEnvelopeRequest": {
+        "$ref": "../../contracts/decision-envelope.schema.json"
+      },
+      "DecisionResult": {
+        "type": "object",
+        "required": [
+          "deterministicDecision",
+          "finalDecision",
+          "audit"
+        ],
+        "properties": {
+          "deterministicDecision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "review",
+              "block"
+            ],
+            "description": "Server-derived deterministic decision."
+          },
+          "finalDecision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "review",
+              "block"
+            ],
+            "description": "Server decision after optional AI policy escalation."
+          },
+          "audit": {
+            "type": "object",
+            "required": [
+              "hashAlgo",
+              "artifactHash"
+            ],
+            "properties": {
+              "hashAlgo": {
+                "type": "string",
+                "minLength": 1
+              },
+              "artifactHash": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "idempotent": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       }
     }
   },
@@ -92,7 +147,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Decision"
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -118,130 +180,12 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "transactionId",
-                  "timestamp",
-                  "deterministicScore",
-                  "typologies",
-                  "ruleSignals"
-                ],
-                "properties": {
-                  "transactionId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "timestamp": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "deterministicScore": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1
-                  },
-                  "typologies": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "name",
-                        "score"
-                      ],
-                      "properties": {
-                        "name": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "score": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "minItems": 1
-                  },
-                  "ruleSignals": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "ruleId",
-                        "triggered"
-                      ],
-                      "properties": {
-                        "ruleId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "triggered": {
-                          "type": "boolean"
-                        },
-                        "weight": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "minItems": 1
-                  },
-                  "ai": {
-                    "type": "object",
-                    "properties": {
-                      "riskScore": {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 1
-                      },
-                      "reasons": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "minItems": 1
-                      },
-                      "mode": {
-                        "type": "string",
-                        "enum": [
-                          "offline",
-                          "shadow",
-                          "advisory",
-                          "gated"
-                        ]
-                      }
-                    },
-                    "additionalProperties": false
-                  },
-                  "audit": {
-                    "type": "object",
-                    "properties": {
-                      "artifactHash": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "hashAlgo": {
-                        "type": "string",
-                        "default": "SHA-256",
-                        "minLength": 1
-                      },
-                      "chainRef": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                },
-                "additionalProperties": false
+                "$ref": "#/components/schemas/DecisionEnvelopeRequest"
               }
             }
           }
-        }
+        },
+        "description": "Requires decisions:write. Legacy API-key callers are subject to the same tenant and scope checks as JWT callers and may be further reduced to explicitly configured endpoints."
       },
       "get": {
         "summary": "Fetch decision by transactionId",
@@ -265,7 +209,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Decision"
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad request"
@@ -324,7 +275,8 @@
           "429": {
             "description": "Rate limited"
           }
-        }
+        },
+        "description": "Requires decisions:read. Legacy API-key callers are subject to the same tenant and scope checks as JWT callers and may be further reduced to explicitly configured endpoints."
       }
     },
     "/openapi.json": {
@@ -341,7 +293,7 @@
     "/v1/audit/recent": {
       "get": {
         "summary": "List recent audit events",
-        "description": "Requires audit:read. Access is allowed only when the caller has the scope, the configured allowlists permit it, and audit-read access is explicitly enabled on the service.",
+        "description": "Requires audit:read. Access is allowed only when the caller has the scope, the configured allowlists permit it, audit-read access is explicitly enabled on the service, and any legacy endpoint restrictions include this operation.",
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -445,126 +397,7 @@
                     "maxItems": 100,
                     "description": "Server default; effective runtime limit is configurable via DEUS_OCULUS_MAX_BATCH_ITEMS/--max-batch-items.",
                     "items": {
-                      "type": "object",
-                      "required": [
-                        "transactionId",
-                        "timestamp",
-                        "deterministicScore",
-                        "typologies",
-                        "ruleSignals"
-                      ],
-                      "properties": {
-                        "transactionId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "timestamp": {
-                          "type": "string",
-                          "format": "date-time"
-                        },
-                        "deterministicScore": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        },
-                        "typologies": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "required": [
-                              "name",
-                              "score"
-                            ],
-                            "properties": {
-                              "name": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "score": {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 1
-                              }
-                            },
-                            "additionalProperties": false
-                          },
-                          "minItems": 1
-                        },
-                        "ruleSignals": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "required": [
-                              "ruleId",
-                              "triggered"
-                            ],
-                            "properties": {
-                              "ruleId": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "triggered": {
-                                "type": "boolean"
-                              },
-                              "weight": {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 1
-                              }
-                            },
-                            "additionalProperties": false
-                          },
-                          "minItems": 1
-                        },
-                        "ai": {
-                          "type": "object",
-                          "properties": {
-                            "riskScore": {
-                              "type": "number",
-                              "minimum": 0,
-                              "maximum": 1
-                            },
-                            "reasons": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "minItems": 1
-                            },
-                            "mode": {
-                              "type": "string",
-                              "enum": [
-                                "offline",
-                                "shadow",
-                                "advisory",
-                                "gated"
-                              ]
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "audit": {
-                          "type": "object",
-                          "properties": {
-                            "artifactHash": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "hashAlgo": {
-                              "type": "string",
-                              "default": "SHA-256",
-                              "minLength": 1
-                            },
-                            "chainRef": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          },
-                          "additionalProperties": false
-                        }
-                      },
-                      "additionalProperties": false
+                      "$ref": "#/components/schemas/DecisionEnvelopeRequest"
                     }
                   }
                 },

@@ -37,7 +37,6 @@ def build_payload(index: int) -> dict:
         "transactionId": f"tx-load-{index:08d}",
         "timestamp": "2026-01-01T00:00:00Z",
         "deterministicScore": 0.75,
-        "deterministicDecision": "review",
         "typologies": [{"name": "velocity", "score": 0.75}],
         "ruleSignals": [{"ruleId": "velocity-24h", "triggered": True, "weight": 1.0}],
     }

@@ -38,6 +38,9 @@ class ValidateRepoSchemaTests(unittest.TestCase):
     def test_example_payload_matches_canonical_request_contract_everywhere(self):
         vr.validate_example_payload_consistency(self.schema, self.openapi, self.example)
 
+    def test_request_runtime_acceptance_matches_schema_and_openapi(self):
+        vr.validate_request_runtime_acceptance_alignment(self.schema, self.openapi, self.example)
+
     def test_auth_configuration_safety_checks_pass_for_current_spec(self):
         vr.validate_auth_configuration_safety(self.openapi)
 

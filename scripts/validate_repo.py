@@ -119,8 +119,28 @@ def contract_request_schema(schema: dict[str, Any]) -> dict[str, Any]:
     return _strip_schema_metadata(schema)
 
 
+def _resolve_openapi_schema(openapi: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]:
+    ref = schema.get("$ref")
+    if not isinstance(ref, str):
+        return schema
+
+    if ref.startswith("#/"):
+        current: Any = openapi
+        for segment in ref[2:].split("/"):
+            current = current[segment]
+        if not isinstance(current, dict):
+            raise SchemaValidationError(f"OpenAPI internal schema ref {ref!r} did not resolve to an object schema")
+        return _resolve_openapi_schema(openapi, current)
+
+    ref_path = (OPENAPI_PATH.parent / ref).resolve()
+    if ref_path != SCHEMA_PATH.resolve():
+        raise SchemaValidationError(f"OpenAPI schema ref {ref!r} must resolve to {SCHEMA_PATH.relative_to(ROOT)}")
+    return contract_request_schema(load_json(ref_path))
+
+
 def _openapi_request_schema(openapi: dict[str, Any], path: str) -> dict[str, Any]:
-    return openapi["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"]
+    schema = openapi["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"]
+    return _resolve_openapi_schema(openapi, schema)
 
 
 def _operation(openapi: dict[str, Any], path: str, method: str) -> dict[str, Any]:
@@ -156,7 +176,7 @@ def validate_openapi_contract_alignment(contract: dict[str, Any], openapi: dict[
         raise SchemaValidationError("OpenAPI /v1/decisions/batch items must be a non-empty array")
     if items_schema.get("maxItems") != api_module.ServiceConfig.max_batch_items:
         raise SchemaValidationError("OpenAPI /v1/decisions/batch maxItems drifted from ServiceConfig default")
-    if items_schema.get("items") != canonical_contract:
+    if _resolve_openapi_schema(openapi, items_schema.get("items", {})) != canonical_contract:
         raise SchemaValidationError("OpenAPI /v1/decisions/batch item schema drifted from canonical decision contract")
 
 
@@ -262,6 +282,12 @@ def validate_engine_contract_alignment(contract: dict[str, Any]) -> None:
         raise SchemaValidationError("engine audit fields drifted from decision contract")
     if set(properties["ai"]["properties"]["mode"]["enum"]) != engine_module.AI_MODES:
         raise SchemaValidationError("engine AI modes drifted from decision contract")
+    if "deterministicDecision" in properties:
+        raise SchemaValidationError("decision request contract must not accept deterministicDecision")
+    if "deterministicDecision" in required:
+        raise SchemaValidationError("decision request contract must not require deterministicDecision")
+    if engine_module.SERVER_DERIVED_ONLY_FIELDS != {"deterministicDecision"}:
+        raise SchemaValidationError("engine server-derived field allowlist drifted from decision contract policy")
 
 
 def validate_example_shape(schema: dict[str, Any], example: dict[str, Any]) -> None:
@@ -272,6 +298,41 @@ def validate_example_shape(schema: dict[str, Any], example: dict[str, Any]) -> N
 def validate_example_payload_consistency(schema: dict[str, Any], openapi: dict[str, Any], example: dict[str, Any]) -> None:
     validate_against_schema(contract_request_schema(schema), example)
     validate_against_schema(_openapi_request_schema(openapi, "/v1/decisions"), example)
+
+
+def validate_request_runtime_acceptance_alignment(schema: dict[str, Any], openapi: dict[str, Any], example: dict[str, Any]) -> None:
+    canonical_schema = contract_request_schema(schema)
+    openapi_schema = _openapi_request_schema(openapi, "/v1/decisions")
+    scenarios = {
+        "canonical_example": json.loads(json.dumps(example)),
+        "server_derived_field": {**json.loads(json.dumps(example)), "deterministicDecision": "review"},
+        "missing_transaction_id": {
+            key: value for key, value in json.loads(json.dumps(example)).items() if key != "transactionId"
+        },
+        "invalid_rule_weight": json.loads(json.dumps(example)),
+    }
+    scenarios["invalid_rule_weight"]["ruleSignals"][0]["weight"] = 1.5
+
+    for name, payload in scenarios.items():
+        schema_accepts = openapi_accepts = runtime_accepts = True
+        try:
+            validate_against_schema(canonical_schema, payload)
+        except SchemaValidationError:
+            schema_accepts = False
+        try:
+            validate_against_schema(openapi_schema, payload)
+        except SchemaValidationError:
+            openapi_accepts = False
+        try:
+            engine_module.evaluate_transaction(payload)
+        except ValueError:
+            runtime_accepts = False
+
+        expected = schema_accepts
+        if openapi_accepts != expected or runtime_accepts != expected:
+            raise SchemaValidationError(
+                f"request acceptance drift for {name}: schema={schema_accepts} openapi={openapi_accepts} runtime={runtime_accepts}"
+            )
 
 
 def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
@@ -302,7 +363,7 @@ def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
         raise SchemaValidationError("legacyApiKey OpenAPI header drifted from ServiceConfig default header")
 
     description = str(legacy_scheme.get("description", "")).lower()
-    required_terms = ("tenant", "scope", "constrained")
+    required_terms = ("tenant", "scope", "constrained", "endpoint")
     if not all(term in description for term in required_terms):
         raise SchemaValidationError("legacyApiKey description must document tenant/scope-constrained behavior")
 
@@ -403,6 +464,7 @@ def main() -> int:
         validate_openapi_contract_alignment(schema, openapi)
         validate_openapi_runtime_contract_alignment(openapi)
         validate_engine_contract_alignment(schema)
+        validate_request_runtime_acceptance_alignment(schema, openapi, example)
         validate_auth_configuration_safety(openapi)
     except SchemaValidationError as exc:
         fail(str(exc))
