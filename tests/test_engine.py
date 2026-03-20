@@ -8,7 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from deus_oculus.engine import AI_FIELDS, AI_MODES, ALLOWED_FIELDS, AUDIT_FIELDS, REQUIRED_FIELDS, RULE_SIGNAL_FIELDS, TYPOLOGY_FIELDS, canonical_json_hash, evaluate_transaction
+from deus_oculus.engine import AI_FIELDS, AI_MODES, ALLOWED_FIELDS, AUDIT_FIELDS, REQUIRED_FIELDS, RULE_SIGNAL_FIELDS, SERVER_DERIVED_ONLY_FIELDS, TYPOLOGY_FIELDS, canonical_json_hash, evaluate_transaction
 import validate_repo as vr
 
 EXAMPLE = ROOT / "examples" / "decision-envelope.example.json"
@@ -75,7 +75,7 @@ class EngineTests(unittest.TestCase):
     def test_validation_rejects_client_supplied_deterministic_decision(self):
         env = self.load_example()
         env["deterministicDecision"] = "review"
-        with self.assertRaisesRegex(ValueError, "unexpected field"):
+        with self.assertRaisesRegex(ValueError, "server-derived output"):
             evaluate_transaction(env)
 
     def test_engine_contract_constants_match_schema(self):
@@ -87,6 +87,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(set(contract["properties"]["ai"]["properties"]), AI_FIELDS)
         self.assertEqual(set(contract["properties"]["audit"]["properties"]), AUDIT_FIELDS)
         self.assertEqual(set(contract["properties"]["ai"]["properties"]["mode"]["enum"]), AI_MODES)
+        self.assertEqual(SERVER_DERIVED_ONLY_FIELDS, {"deterministicDecision"})
 
     def test_cli_executes(self):
         cmd = [
