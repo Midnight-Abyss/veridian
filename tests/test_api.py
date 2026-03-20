@@ -1583,6 +1583,31 @@ class ApiRateLimitTests(unittest.TestCase):
             self.assertEqual(len(results), concurrent_requests)
             self.assertEqual(sum(results), limit_per_minute)
 
+    def test_tenant_rate_limiter_does_not_allow_a_same_tenant_race_to_bypass_limit(self):
+        tenant_id = "bank-a"
+        limit_per_minute = 1
+
+        for _ in range(100):
+            limiter = TenantRateLimiter(limit_per_minute=limit_per_minute)
+            ready = threading.Barrier(2)
+            results: list[bool] = []
+            results_lock = threading.Lock()
+
+            def worker() -> None:
+                ready.wait()
+                allowed = limiter.allow(tenant_id)
+                with results_lock:
+                    results.append(allowed)
+
+            threads = [threading.Thread(target=worker) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=2)
+
+            self.assertEqual(len(results), 2)
+            self.assertEqual(sum(results), limit_per_minute)
+
     def test_tenant_rate_limiter_isolates_tenants_under_contention(self):
         limit_per_minute = 3
         concurrent_requests_per_tenant = 8

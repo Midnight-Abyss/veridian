@@ -513,51 +513,48 @@ class TenantRateLimiter:
     """Thread-safe per-tenant sliding-window limiter.
 
     ``_tenant_windows`` is shared across handler threads, so the prune/check/
-    append flow must execute under one lock. Helper methods also take the same
-    re-entrant lock so future callers cannot accidentally bypass the
-    synchronization contract.
+    append flow must execute while holding one shared mutex. The ``*_locked``
+    helpers are intentionally not safe to call without that mutex; this keeps
+    the critical section explicit and prevents concurrent requests from racing
+    past the configured limit.
     """
 
     def __init__(self, limit_per_minute: int) -> None:
         self.limit_per_minute = max(1, limit_per_minute)
-        self._states_lock = threading.RLock()
+        self._state_lock = threading.Lock()
         self._tenant_windows: dict[str, _TenantRateWindow] = {}
 
-    def _prune_stale_windows(self, threshold: float) -> None:
-        with self._states_lock:
-            stale_tenants = [
-                tenant_id
-                for tenant_id, window in self._tenant_windows.items()
-                if not window.events and window.last_seen_at < threshold
-            ]
-            for tenant_id in stale_tenants:
-                del self._tenant_windows[tenant_id]
+    def _prune_stale_windows_locked(self, threshold: float) -> None:
+        stale_tenants = [
+            tenant_id
+            for tenant_id, window in self._tenant_windows.items()
+            if not window.events and window.last_seen_at < threshold
+        ]
+        for tenant_id in stale_tenants:
+            del self._tenant_windows[tenant_id]
 
     def allow(self, tenant_id: str) -> bool:
         now = time.monotonic()
         threshold = now - 60.0
-        with self._states_lock:
+        with self._state_lock:
             return self._allow_locked(tenant_id, now=now, threshold=threshold)
 
     def _allow_locked(self, tenant_id: str, *, now: float, threshold: float) -> bool:
-        with self._states_lock:
-            window = self._tenant_windows.setdefault(
-                tenant_id,
-                _TenantRateWindow(events=deque(), last_seen_at=now),
-            )
-            self._refresh_window(window, now=now, threshold=threshold)
-            if len(window.events) >= self.limit_per_minute:
-                self._prune_stale_windows(threshold)
-                return False
+        window = self._tenant_windows.setdefault(
+            tenant_id,
+            _TenantRateWindow(events=deque(), last_seen_at=now),
+        )
+        self._refresh_window_locked(window, now=now, threshold=threshold)
+        allowed = len(window.events) < self.limit_per_minute
+        if allowed:
             window.events.append(now)
-            self._prune_stale_windows(threshold)
-            return True
+        self._prune_stale_windows_locked(threshold)
+        return allowed
 
-    def _refresh_window(self, window: _TenantRateWindow, *, now: float, threshold: float) -> None:
-        with self._states_lock:
-            while window.events and window.events[0] < threshold:
-                window.events.popleft()
-            window.last_seen_at = now
+    def _refresh_window_locked(self, window: _TenantRateWindow, *, now: float, threshold: float) -> None:
+        while window.events and window.events[0] < threshold:
+            window.events.popleft()
+        window.last_seen_at = now
 
 
 class InMemoryMetrics:
