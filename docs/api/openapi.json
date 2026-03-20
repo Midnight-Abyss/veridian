@@ -181,11 +181,96 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DecisionEnvelopeRequest"
+              },
+              "example": {
+                "transactionId": "tx-2026-000001",
+                "timestamp": "2026-02-27T12:00:00Z",
+                "deterministicScore": 0.78,
+                "typologies": [
+                  {
+                    "name": "rapid-transfers",
+                    "score": 0.81
+                  },
+                  {
+                    "name": "new-beneficiary",
+                    "score": 0.64
+                  }
+                ],
+                "ruleSignals": [
+                  {
+                    "ruleId": "velocity-24h",
+                    "triggered": true,
+                    "weight": 0.6
+                  },
+                  {
+                    "ruleId": "geo-distance",
+                    "triggered": false,
+                    "weight": 0.2
+                  }
+                ],
+                "ai": {
+                  "riskScore": 0.72,
+                  "reasons": [
+                    "beneficiary_not_seen_recently",
+                    "unusual_transaction_cluster"
+                  ],
+                  "mode": "shadow"
+                },
+                "audit": {
+                  "artifactHash": "4f8bb8d326f73fca3efddce4abf6e0f5ef20d8f6d579b5b4f2f5bc5b8f2a6113",
+                  "hashAlgo": "SHA-256",
+                  "chainRef": "fabric:channel-ops:block-1024:tx-abc123"
+                }
+              },
+              "examples": {
+                "canonicalRequest": {
+                  "summary": "Canonical request payload without deterministicDecision",
+                  "value": {
+                    "transactionId": "tx-2026-000001",
+                    "timestamp": "2026-02-27T12:00:00Z",
+                    "deterministicScore": 0.78,
+                    "typologies": [
+                      {
+                        "name": "rapid-transfers",
+                        "score": 0.81
+                      },
+                      {
+                        "name": "new-beneficiary",
+                        "score": 0.64
+                      }
+                    ],
+                    "ruleSignals": [
+                      {
+                        "ruleId": "velocity-24h",
+                        "triggered": true,
+                        "weight": 0.6
+                      },
+                      {
+                        "ruleId": "geo-distance",
+                        "triggered": false,
+                        "weight": 0.2
+                      }
+                    ],
+                    "ai": {
+                      "riskScore": 0.72,
+                      "reasons": [
+                        "beneficiary_not_seen_recently",
+                        "unusual_transaction_cluster"
+                      ],
+                      "mode": "shadow"
+                    },
+                    "audit": {
+                      "artifactHash": "4f8bb8d326f73fca3efddce4abf6e0f5ef20d8f6d579b5b4f2f5bc5b8f2a6113",
+                      "hashAlgo": "SHA-256",
+                      "chainRef": "fabric:channel-ops:block-1024:tx-abc123"
+                    }
+                  }
+                }
               }
             }
           }
         },
-        "description": "Requires decisions:write. Legacy API-key callers are subject to the same tenant and scope checks as JWT callers and may be further reduced to explicitly configured endpoints."
+        "description": "Requires decisions:write. Request bodies must match the canonical decision envelope contract and must not include deterministicDecision; that field is computed by the service. Legacy API-key callers are subject to the same tenant and scope checks as JWT callers and may be further reduced to explicitly configured endpoints."
       },
       "get": {
         "summary": "Fetch decision by transactionId",
@@ -405,7 +490,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires decisions:write. Each item in items must match the canonical decision envelope request contract and must omit deterministicDecision because the service computes that field for every result."
       }
     }
   }
