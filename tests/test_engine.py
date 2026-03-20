@@ -42,6 +42,28 @@ class EngineTests(unittest.TestCase):
         payload_b = {"a": 2, "b": 1}
         self.assertEqual(canonical_json_hash(payload_a), canonical_json_hash(payload_b))
 
+    def test_repeated_evaluation_is_deterministic_for_same_payload(self):
+        env = self.load_example()
+        first = evaluate_transaction(env, ai_enforcement=False)
+        second = evaluate_transaction(json.loads(json.dumps(env)), ai_enforcement=False)
+
+        self.assertEqual(first, second)
+
+    def test_artifact_hash_matches_canonical_runtime_projection(self):
+        env = self.load_example()
+        out = evaluate_transaction(env, ai_enforcement=True)
+        expected_artifact = {
+            "transactionId": env["transactionId"],
+            "timestamp": env["timestamp"],
+            "deterministicDecision": out["deterministicDecision"],
+            "finalDecision": out["finalDecision"],
+            "deterministicScore": float(env["deterministicScore"]),
+            "aiRiskScore": env["ai"]["riskScore"],
+        }
+
+        self.assertEqual(out["audit"]["hashAlgo"], "SHA-256")
+        self.assertEqual(out["audit"]["artifactHash"], canonical_json_hash(expected_artifact))
+
     def test_validation_rejects_missing_field(self):
         env = self.load_example()
         env.pop("transactionId")

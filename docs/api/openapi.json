@@ -267,14 +267,20 @@
           "200": {
             "description": "Decision"
           },
-          "404": {
-            "description": "Not found"
+          "400": {
+            "description": "Bad request"
           },
           "401": {
             "description": "Unauthorized"
           },
           "403": {
             "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }
@@ -306,11 +312,17 @@
           "200": {
             "description": "Recent decisions"
           },
+          "400": {
+            "description": "Bad request"
+          },
           "401": {
             "description": "Unauthorized"
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }
@@ -354,11 +366,17 @@
           "200": {
             "description": "Recent audit events"
           },
+          "400": {
+            "description": "Bad request"
+          },
           "401": {
             "description": "Unauthorized"
           },
           "403": {
             "description": "Forbidden"
+          },
+          "429": {
+            "description": "Rate limited"
           }
         }
       }

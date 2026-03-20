@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -14,7 +15,15 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from deus_oculus.api import ServiceConfig, TenantRateLimiter, create_server, parse_args
+from deus_oculus.api import (
+    RepositoryTransientError,
+    ServiceConfig,
+    SQLiteDecisionRepository,
+    TenantRateLimiter,
+    create_server,
+    make_handler,
+    parse_args,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -153,6 +162,11 @@ class ApiTests(unittest.TestCase):
         with urlopen(req) as resp:
             return json.loads(resp.read().decode("utf-8")), dict(resp.headers)
 
+    def _live_openapi(self) -> dict:
+        req = Request(self.base_url + "/openapi.json", method="GET")
+        with urlopen(req) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
     def test_health(self):
         with urlopen(self.base_url + "/health") as resp:
             body = json.loads(resp.read().decode("utf-8"))
@@ -173,8 +187,25 @@ class ApiTests(unittest.TestCase):
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
         first = self._post(payload)
         second = self._post(payload)
-        self.assertEqual(first["audit"]["artifactHash"], second["audit"]["artifactHash"])
+        self.assertEqual(first["deterministicDecision"], second["deterministicDecision"])
+        self.assertEqual(first["finalDecision"], second["finalDecision"])
+        self.assertEqual(first["audit"], second["audit"])
+        self.assertNotEqual(first["requestId"], second["requestId"])
         self.assertTrue(second["idempotent"])
+
+    def test_idempotent_replay_does_not_recompute_under_different_ai_header(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        payload["deterministicScore"] = 0.45
+        payload["ai"]["riskScore"] = 0.95
+
+        first = self._post(payload)
+        replayed = self._post(payload, headers={"X-AI-Enforcement": "true"})
+
+        self.assertEqual(first["finalDecision"], "allow")
+        self.assertEqual(replayed["finalDecision"], first["finalDecision"])
+        self.assertEqual(replayed["deterministicDecision"], first["deterministicDecision"])
+        self.assertEqual(replayed["audit"], first["audit"])
+        self.assertTrue(replayed["idempotent"])
 
     def test_get_by_transaction(self):
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
@@ -251,9 +282,7 @@ class ApiTests(unittest.TestCase):
         vr.validate_auth_configuration_safety(spec)
 
     def test_openapi(self):
-        req = Request(self.base_url + "/openapi.json", method="GET")
-        with urlopen(req) as resp:
-            spec = json.loads(resp.read().decode("utf-8"))
+        spec = self._live_openapi()
         self.assertEqual(spec["openapi"], "3.0.3")
         self.assertIn("/v1/decisions", spec["paths"])
         self.assertIn("legacyApiKey", spec["components"]["securitySchemes"])
@@ -265,6 +294,43 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("deterministicDecision", decision_schema["required"])
         batch_items_schema = spec["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["items"]
         self.assertEqual(batch_items_schema["maxItems"], 100)
+
+    def test_live_openapi_documents_runtime_error_contracts_for_read_endpoints(self):
+        spec = self._live_openapi()
+
+        cases = [
+            ("/v1/decisions", "get", "/v1/decisions", 400),
+            ("/v1/decisions/recent", "get", "/v1/decisions/recent?limit=oops", 400),
+            ("/v1/audit/recent", "get", "/v1/audit/recent?limit=oops", 400),
+        ]
+
+        for path_key, method, request_path, expected_status in cases:
+            with self.subTest(path=path_key, status=expected_status):
+                req = Request(
+                    self.base_url + request_path,
+                    headers={
+                        "Authorization": f"Bearer {self._token(['decisions:read', 'audit:read'])}",
+                        "X-Tenant-Id": self.tenant,
+                    },
+                    method="GET",
+                )
+                with self.assertRaises(HTTPError) as ctx:
+                    urlopen(req)
+                self.assertEqual(ctx.exception.code, expected_status)
+                self.assertIn(str(expected_status), spec["paths"][path_key][method]["responses"])
+
+    def test_live_openapi_documents_get_rate_limit_responses(self):
+        self._restart_server(
+            db_path=str(Path(self.tempdir.name) / "decisions-read-rate-limit.db"),
+            rate_limit_per_minute=1,
+        )
+        spec = self._live_openapi()
+
+        self._get("/v1/decisions/recent?limit=1")
+        with self.assertRaises(HTTPError) as ctx:
+            self._get("/v1/decisions/recent?limit=1")
+        self.assertEqual(ctx.exception.code, 429)
+        self.assertIn("429", spec["paths"]["/v1/decisions/recent"]["get"]["responses"])
 
     def test_api_accepts_payload_that_matches_contract(self):
         schema = vr.load_json(CONTRACT_PATH)
@@ -994,6 +1060,35 @@ class ApiRateLimitTests(unittest.TestCase):
 
             self.assertEqual(len(results), concurrent_requests)
             self.assertEqual(sum(results), limit_per_minute)
+
+    def test_tenant_rate_limiter_isolates_tenants_under_contention(self):
+        limit_per_minute = 3
+        concurrent_requests_per_tenant = 8
+        limiter = TenantRateLimiter(limit_per_minute=limit_per_minute)
+        tenant_ids = ("bank-a", "bank-b")
+        ready = threading.Barrier(concurrent_requests_per_tenant * len(tenant_ids))
+        results: dict[str, list[bool]] = {tenant_id: [] for tenant_id in tenant_ids}
+        results_lock = threading.Lock()
+
+        def worker(tenant_id: str) -> None:
+            ready.wait()
+            allowed = limiter.allow(tenant_id)
+            with results_lock:
+                results[tenant_id].append(allowed)
+
+        threads = [
+            threading.Thread(target=worker, args=(tenant_id,))
+            for tenant_id in tenant_ids
+            for _ in range(concurrent_requests_per_tenant)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=2)
+
+        for tenant_id in tenant_ids:
+            self.assertEqual(len(results[tenant_id]), concurrent_requests_per_tenant)
+            self.assertEqual(sum(results[tenant_id]), limit_per_minute)
 
     def test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests(self):
         with tempfile.TemporaryDirectory() as td:
