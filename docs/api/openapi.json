@@ -16,7 +16,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-API-Key",
-        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted by explicit tenant and scope allowlists, can be limited to specific endpoints, and never bypasses tenant, scope, or audit-read enforcement."
+        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted by explicit tenant and scope allowlists, can be limited to specific endpoints, and still flows through the same tenant, scope, and audit-read enforcement used for JWT callers."
       }
     },
     "schemas": {

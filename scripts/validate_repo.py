@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 import sys
 import tempfile
@@ -60,6 +61,13 @@ def _is_type(value: Any, expected: str) -> bool:
     return True
 
 
+def _validate_date_time(value: str, path: str) -> None:
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SchemaValidationError(f"{path}: invalid date-time format") from exc
+
+
 def validate_against_schema(schema: dict[str, Any], value: Any, path: str = "$") -> None:
     schema_type = schema.get("type")
     if isinstance(schema_type, str) and not _is_type(value, schema_type):
@@ -72,6 +80,8 @@ def validate_against_schema(schema: dict[str, Any], value: Any, path: str = "$")
         min_length = schema.get("minLength")
         if isinstance(min_length, int) and len(value) < min_length:
             raise SchemaValidationError(f"{path}: string length < {min_length}")
+        if schema.get("format") == "date-time":
+            _validate_date_time(value, path)
 
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         minimum = schema.get("minimum")
@@ -307,20 +317,14 @@ def invalid_request_scenarios(example: dict[str, Any]) -> dict[str, dict[str, An
         },
         "additional_top_level_field": {**json.loads(json.dumps(example)), "unexpected": "drift"},
         "invalid_rule_weight": json.loads(json.dumps(example)),
-        "empty_ai_reason": json.loads(json.dumps(example)),
+        "invalid_timestamp": json.loads(json.dumps(example)),
+        "unexpected_typology_field": json.loads(json.dumps(example)),
+        "empty_ai_reasons": json.loads(json.dumps(example)),
     }
     scenarios["invalid_rule_weight"]["ruleSignals"][0]["weight"] = 1.5
-    scenarios["empty_ai_reason"]["ai"]["reasons"] = [""]
-    return scenarios
-
-def validate_example_payload_consistency(schema: dict[str, Any], openapi: dict[str, Any], example: dict[str, Any]) -> None:
-    validate_against_schema(contract_request_schema(schema), example)
-    validate_against_schema(_openapi_request_schema(openapi, "/v1/decisions"), example)
-
-
-def validate_request_runtime_acceptance_alignment(schema: dict[str, Any], openapi: dict[str, Any], example: dict[str, Any]) -> None:
-    canonical_schema = contract_request_schema(schema)
-    openapi_schema = _openapi_request_schema(openapi, "/v1/decisions")
+    scenarios["invalid_timestamp"]["timestamp"] = "not-a-timestamp"
+    scenarios["unexpected_typology_field"]["typologies"][0]["extra"] = True
+    scenarios["empty_ai_reasons"]["ai"]["reasons"] = []
 
     for name, payload in invalid_request_scenarios(example).items():
         schema_accepts = openapi_accepts = runtime_accepts = True

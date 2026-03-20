@@ -19,6 +19,7 @@ from urllib.request import Request, urlopen
 from deus_oculus.api import (
     RepositoryConflictError,
     RepositoryTransientError,
+    PostgresDecisionRepository,
     SQLiteDecisionRepository,
     ServiceConfig,
     TenantRateLimiter,
@@ -392,6 +393,9 @@ class ApiTests(unittest.TestCase):
             ("empty_typologies", lambda payload: payload.__setitem__("typologies", []), "typologies"),
             ("invalid_rule_weight", lambda payload: payload["ruleSignals"][0].__setitem__("weight", 1.5), "ruleSignals[0].weight"),
             ("empty_ai_reason", lambda payload: payload["ai"].__setitem__("reasons", [""]), "ai.reasons[0]"),
+            ("invalid_timestamp", lambda payload: payload.__setitem__("timestamp", "not-a-timestamp"), "timestamp"),
+            ("unexpected_typology_field", lambda payload: payload["typologies"][0].__setitem__("extra", True), "typologies[0]"),
+            ("empty_optional_ai_reasons", lambda payload: payload["ai"].__setitem__("reasons", []), "ai.reasons"),
         ]
 
         for name, mutate, expected_fragment in cases:
@@ -936,6 +940,270 @@ class RepositoryBehaviorTests(unittest.TestCase):
             saved_events = [item for item in repo.list_recent_audit("bank-a") if item["event_type"] == "decision.saved"]
             self.assertEqual(len(saved_events), 1)
 
+    def test_sqlite_duplicate_write_race_returns_existing_response_once(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = SQLiteDecisionRepository(str(Path(td) / "decisions.db"))
+            payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+            response = {
+                "deterministicDecision": "approve",
+                "finalDecision": "approve",
+                "audit": {"artifactHash": "artifact-1"},
+            }
+            ready = threading.Barrier(2)
+            outcomes: list[tuple[str, dict | None]] = []
+            outcome_lock = threading.Lock()
+
+            def worker() -> None:
+                ready.wait()
+                try:
+                    repo.save_decision("bank-a", payload["transactionId"], payload, response)
+                    result: tuple[str, dict | None] = ("saved", None)
+                except RepositoryConflictError as exc:
+                    result = ("conflict", exc.existing_response)
+                with outcome_lock:
+                    outcomes.append(result)
+
+            threads = [threading.Thread(target=worker) for _ in range(2)]
+            for worker in threads:
+                worker.start()
+            for worker in threads:
+                worker.join(timeout=5)
+
+            self.assertEqual(len(outcomes), 2)
+            self.assertEqual(sorted(item[0] for item in outcomes), ["conflict", "saved"])
+            conflict_response = next(payload for status, payload in outcomes if status == "conflict")
+            self.assertEqual(conflict_response, repo.get_by_transaction_id("bank-a", payload["transactionId"]))
+            self.assertEqual(len(repo.list_recent("bank-a")), 1)
+            saved_events = [item for item in repo.list_recent_audit("bank-a") if item["event_type"] == "decision.saved"]
+            self.assertEqual(len(saved_events), 1)
+
+    def test_postgres_duplicate_conflict_returns_existing_response_without_duplicate_audit(self):
+        class FakeRows:
+            dict_row = object()
+
+        class FakePostgresState:
+            def __init__(self) -> None:
+                self.decisions: dict[tuple[str, str], dict] = {}
+                self.audit_events: list[dict] = []
+
+        class FakeCursor:
+            def __init__(self, conn, row_factory=None) -> None:
+                self.conn = conn
+                self.row_factory = row_factory
+                self._rows: list = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb) -> None:
+                return None
+
+            def execute(self, query: str, params=None) -> None:
+                normalized = " ".join(query.split())
+                state = self.conn.state
+                self._rows = []
+
+                if normalized.startswith("CREATE TABLE"):
+                    return
+                if normalized == "SELECT 1":
+                    self._rows = [(1,)]
+                    return
+                if normalized.startswith("INSERT INTO decisions") and "ON CONFLICT (tenant_id, transaction_id) DO NOTHING RETURNING id" in normalized:
+                    tenant_id, transaction_id, request_json, response_json, deterministic, final, artifact_hash = params
+                    key = (tenant_id, transaction_id)
+                    existing = self.conn._pending_decisions.get(key) or state.decisions.get(key)
+                    if existing is not None:
+                        self._rows = []
+                        return
+                    self.conn._pending_decisions[key] = {
+                        "request_json": json.loads(request_json),
+                        "response_json": json.loads(response_json),
+                        "deterministic_decision": deterministic,
+                        "final_decision": final,
+                        "artifact_hash": artifact_hash,
+                    }
+                    self._rows = [(1,)]
+                    return
+                if normalized.startswith("SELECT response_json FROM decisions WHERE tenant_id = %s AND transaction_id = %s"):
+                    key = (params[0], params[1])
+                    existing = self.conn._pending_decisions.get(key) or state.decisions.get(key)
+                    self._rows = [] if existing is None else [(existing["response_json"],)]
+                    return
+                if normalized.startswith("INSERT INTO audit_events"):
+                    tenant_id, transaction_id, event_type, details_json = params
+                    self.conn._pending_audit_events.append(
+                        {
+                            "tenant_id": tenant_id,
+                            "transaction_id": transaction_id,
+                            "event_type": event_type,
+                            "details_json": json.loads(details_json),
+                        }
+                    )
+                    return
+                raise AssertionError(f"unexpected query: {normalized}")
+
+            def fetchone(self):
+                return None if not self._rows else self._rows.pop(0)
+
+            def fetchall(self):
+                rows, self._rows = self._rows, []
+                return rows
+
+        class FakeConnection:
+            def __init__(self, state: FakePostgresState) -> None:
+                self.state = state
+                self._pending_decisions: dict[tuple[str, str], dict] = {}
+                self._pending_audit_events: list[dict] = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb) -> None:
+                return None
+
+            def cursor(self, row_factory=None):
+                return FakeCursor(self, row_factory=row_factory)
+
+            def commit(self) -> None:
+                self.state.decisions.update(self._pending_decisions)
+                self.state.audit_events.extend(self._pending_audit_events)
+                self._pending_decisions = {}
+                self._pending_audit_events = []
+
+            def rollback(self) -> None:
+                self._pending_decisions = {}
+                self._pending_audit_events = []
+
+        class FakePsycopg:
+            def __init__(self, state: FakePostgresState) -> None:
+                self.state = state
+                self.rows = FakeRows()
+
+            def connect(self, db_url: str):
+                return FakeConnection(self.state)
+
+        state = FakePostgresState()
+        fake_psycopg = FakePsycopg(state)
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        response = {
+            "deterministicDecision": "approve",
+            "finalDecision": "approve",
+            "audit": {"artifactHash": "artifact-1"},
+        }
+
+        with patch.dict(sys.modules, {"psycopg": fake_psycopg}):
+            repo = PostgresDecisionRepository("postgresql://fake")
+            repo.save_decision("bank-a", payload["transactionId"], payload, response)
+
+            with self.assertRaises(RepositoryConflictError) as ctx:
+                repo.save_decision("bank-a", payload["transactionId"], payload, response)
+
+        self.assertEqual(ctx.exception.existing_response, response)
+        self.assertEqual(len(state.decisions), 1)
+        self.assertEqual(len(state.audit_events), 1)
+
+    def test_postgres_save_decision_rolls_back_when_audit_write_fails(self):
+        class FakeLockNotAvailable(Exception):
+            sqlstate = "55P03"
+
+        class FakeRows:
+            dict_row = object()
+
+        class FakePostgresState:
+            def __init__(self) -> None:
+                self.decisions: dict[tuple[str, str], dict] = {}
+                self.audit_events: list[dict] = []
+
+        class FakeCursor:
+            def __init__(self, conn, row_factory=None) -> None:
+                self.conn = conn
+                self.row_factory = row_factory
+                self._rows: list = []
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb) -> None:
+                return None
+
+            def execute(self, query: str, params=None) -> None:
+                normalized = " ".join(query.split())
+                state = self.conn.state
+                self._rows = []
+
+                if normalized.startswith("CREATE TABLE"):
+                    return
+                if normalized.startswith("INSERT INTO decisions") and "ON CONFLICT (tenant_id, transaction_id) DO NOTHING RETURNING id" in normalized:
+                    tenant_id, transaction_id, request_json, response_json, deterministic, final, artifact_hash = params
+                    self.conn._pending_decisions[(tenant_id, transaction_id)] = {
+                        "request_json": json.loads(request_json),
+                        "response_json": json.loads(response_json),
+                        "deterministic_decision": deterministic,
+                        "final_decision": final,
+                        "artifact_hash": artifact_hash,
+                    }
+                    self._rows = [(1,)]
+                    return
+                if normalized.startswith("INSERT INTO audit_events"):
+                    raise FakeLockNotAvailable("audit insert failed")
+                if normalized.startswith("SELECT response_json FROM decisions WHERE tenant_id = %s AND transaction_id = %s"):
+                    key = (params[0], params[1])
+                    existing = self.conn._pending_decisions.get(key) or state.decisions.get(key)
+                    self._rows = [] if existing is None else [(existing["response_json"],)]
+                    return
+                raise AssertionError(f"unexpected query: {normalized}")
+
+            def fetchone(self):
+                return None if not self._rows else self._rows.pop(0)
+
+        class FakeConnection:
+            def __init__(self, state: FakePostgresState) -> None:
+                self.state = state
+                self._pending_decisions: dict[tuple[str, str], dict] = {}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb) -> None:
+                return None
+
+            def cursor(self, row_factory=None):
+                return FakeCursor(self, row_factory=row_factory)
+
+            def commit(self) -> None:
+                self.state.decisions.update(self._pending_decisions)
+                self._pending_decisions = {}
+
+            def rollback(self) -> None:
+                self._pending_decisions = {}
+
+        class FakePsycopg:
+            def __init__(self, state: FakePostgresState) -> None:
+                self.state = state
+                self.rows = FakeRows()
+
+            def connect(self, db_url: str):
+                return FakeConnection(self.state)
+
+        state = FakePostgresState()
+        fake_psycopg = FakePsycopg(state)
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        response = {
+            "deterministicDecision": "approve",
+            "finalDecision": "approve",
+            "audit": {"artifactHash": "artifact-1"},
+        }
+
+        with patch.dict(sys.modules, {"psycopg": fake_psycopg}):
+            repo = PostgresDecisionRepository("postgresql://fake")
+            with self.assertRaises(RepositoryTransientError):
+                repo.save_decision("bank-a", payload["transactionId"], payload, response)
+
+        self.assertEqual(state.decisions, {})
+        self.assertEqual(state.audit_events, [])
+
 
 class ApiRepositoryErrorTests(unittest.TestCase):
     def setUp(self):
@@ -1084,6 +1352,56 @@ class ApiRepositoryErrorTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=2)
+
+    def test_repository_conflict_is_translated_to_normal_replay_shape(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        stored_response = {
+            "deterministicDecision": "approve",
+            "finalDecision": "approve",
+            "audit": {"artifactHash": "artifact-1"},
+        }
+
+        class ConflictReplayRepo:
+            def ping(self) -> bool:
+                return True
+
+            def get_by_transaction_id(self, tenant_id: str, transaction_id: str):
+                return None
+
+            def list_recent(self, tenant_id: str, limit: int = 20):
+                return []
+
+            def list_recent_audit(self, tenant_id: str, limit: int = 50):
+                return []
+
+            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
+                return None
+
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+                raise RepositoryConflictError("decision already exists", existing_response=stored_response)
+
+        server, thread, base_url = self._serve_with_repo(ConflictReplayRepo())
+        req = Request(
+            base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self._token(['decisions:write'])}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+
+        try:
+            with urlopen(req) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            comparable = {k: v for k, v in body.items() if k not in {"idempotent", "requestId"}}
+            self.assertEqual(comparable, stored_response)
+            self.assertTrue(body["idempotent"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
     def test_handler_does_not_mutate_repository_shared_payloads(self):
         class SharedPayloadRepository:
@@ -1419,6 +1737,77 @@ class ApiRateLimitTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=2)
+
+    def test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests(self):
+        with tempfile.TemporaryDirectory() as td:
+            secret = "metrics-secret"
+            limit_per_minute = 4
+            concurrent_requests = 12
+            server = create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path=str(Path(td) / "metrics.db"),
+                    jwt_secret=secret,
+                    rate_limit_per_minute=limit_per_minute,
+                )
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            host, port = server.server_address
+            base = f"http://{host}:{port}"
+
+            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+            start = threading.Barrier(concurrent_requests)
+            statuses: list[int] = []
+            statuses_lock = threading.Lock()
+
+            def worker(index: int) -> None:
+                payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+                payload["transactionId"] = f"tx-metrics-{index:03d}"
+                req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+                start.wait()
+                status = HTTPStatus.OK
+                try:
+                    with urlopen(req):
+                        pass
+                except HTTPError as exc:
+                    status = exc.code
+                with statuses_lock:
+                    statuses.append(int(status))
+
+            threads = [threading.Thread(target=worker, args=(index,)) for index in range(concurrent_requests)]
+            for worker_thread in threads:
+                worker_thread.start()
+            for worker_thread in threads:
+                worker_thread.join(timeout=5)
+
+            accepted = sum(1 for status in statuses if status == HTTPStatus.OK)
+            rejected = sum(1 for status in statuses if status == HTTPStatus.TOO_MANY_REQUESTS)
+            self.assertEqual(len(statuses), concurrent_requests)
+            self.assertEqual(accepted, limit_per_minute)
+            self.assertEqual(rejected, concurrent_requests - limit_per_minute)
+
+            with urlopen(base + "/metrics") as resp:
+                metrics_body = resp.read().decode("utf-8")
+
+            self.assertIn(
+                f'deus_oculus_http_requests_total{{method="POST",path="/v1/decisions",status="200"}} {accepted}',
+                metrics_body,
+            )
+            self.assertIn(
+                f'deus_oculus_http_requests_total{{method="POST",path="/v1/decisions",status="429"}} {rejected}',
+                metrics_body,
+            )
+            self.assertIn(
+                f'deus_oculus_http_request_duration_seconds_count{{method="POST",path="/v1/decisions"}} {concurrent_requests}',
+                metrics_body,
+            )
+
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
 
 if __name__ == "__main__":

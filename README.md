@@ -182,7 +182,7 @@ make run
 
 Protected endpoints validate HS256 JWT bearer tokens with issuer/audience/expiry checks and scope + tenant authorization.
 
-Server-side auth constraints can further narrow both JWT and legacy API-key access. JWT callers are intersected with the service-wide tenant and scope allowlists. Legacy API-key callers must opt into a second, explicit compatibility envelope with concrete tenant and scope allowlists, plus optional endpoint restrictions. Wildcard access is not supported for tenants, scopes, or endpoints.
+Server-side auth constraints can further narrow both JWT and legacy API-key access. JWT callers are intersected with the service-wide tenant and scope allowlists. Legacy API-key callers now use the same request-time authorization and tenant checks as JWT callers, but with a second, explicit compatibility envelope of concrete tenant and scope allowlists plus optional endpoint restrictions. Wildcard access is not supported for tenants, scopes, or endpoints.
 
 Environment variables:
 
