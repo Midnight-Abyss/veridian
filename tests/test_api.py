@@ -17,6 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from deus_oculus.api import (
+    RepositoryConflictError,
     RepositoryTransientError,
     SQLiteDecisionRepository,
     ServiceConfig,
@@ -193,6 +194,24 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(first["audit"], second["audit"])
         self.assertNotEqual(first["requestId"], second["requestId"])
         self.assertTrue(second["idempotent"])
+
+    def test_duplicate_submission_replays_original_response_even_when_payload_changes(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        original = self._post(payload)
+
+        mutated = json.loads(json.dumps(payload))
+        mutated["deterministicScore"] = 0.99
+        mutated["ai"]["riskScore"] = 0.01
+        replayed = self._post(mutated)
+
+        self.assertTrue(replayed["idempotent"])
+        self.assertEqual(replayed["finalDecision"], original["finalDecision"])
+        self.assertEqual(replayed["deterministicDecision"], original["deterministicDecision"])
+        self.assertEqual(replayed["audit"], original["audit"])
+
+        audit, _ = self._get("/v1/audit/recent?limit=10")
+        saved_events = [item for item in audit["items"] if item["event_type"] == "decision.saved"]
+        self.assertEqual(len(saved_events), 1)
 
     def test_idempotent_replay_does_not_recompute_under_different_ai_header(self):
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
@@ -573,6 +592,43 @@ class ApiTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as ctx:
             urlopen(req)
         self.assertEqual(ctx.exception.code, 403)
+
+    def test_jwt_allows_only_intersection_of_token_and_server_tenants(self):
+        self._restart_server(
+            allowed_tenants=(self.tenant,),
+            allowed_scopes=("decisions:write",),
+        )
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        allowed_req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self._token(['decisions:write'], tenants=[self.tenant, 'bank-z'])}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        with urlopen(allowed_req) as resp:
+            allowed_body = json.loads(resp.read().decode("utf-8"))
+        self.assertIn("finalDecision", allowed_body)
+
+        forbidden_req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self._token(['decisions:write'], tenants=[self.tenant, 'bank-z'])}",
+                "X-Tenant-Id": "bank-z",
+            },
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(forbidden_req)
+        self.assertEqual(ctx.exception.code, 403)
+        body = json.loads(ctx.exception.read().decode("utf-8"))
+        self.assertEqual(body["error"]["code"], "tenant_forbidden")
 
     def test_jwt_denied_for_server_disallowed_tenant(self):
         self._restart_server(

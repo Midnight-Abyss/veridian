@@ -94,6 +94,17 @@ class EngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"ai\.reasons\[0\] must be a non-empty string"):
             evaluate_transaction(env)
 
+    def test_engine_rejects_repository_validation_invalid_payload_scenarios(self):
+        schema = vr.load_json(CONTRACT)
+        for name, payload in vr.invalid_request_scenarios(self.load_example()).items():
+            if name == "canonical_example":
+                continue
+            with self.subTest(case=name):
+                with self.assertRaises(vr.SchemaValidationError):
+                    vr.validate_against_schema(schema, payload)
+                with self.assertRaises(ValueError):
+                    evaluate_transaction(payload)
+
     def test_validation_rejects_client_supplied_deterministic_decision(self):
         env = self.load_example()
         env["deterministicDecision"] = "review"

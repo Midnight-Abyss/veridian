@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import sys
+import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -295,6 +296,23 @@ def validate_example_shape(schema: dict[str, Any], example: dict[str, Any]) -> N
     engine_module.evaluate_transaction(example)
 
 
+
+
+def invalid_request_scenarios(example: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    scenarios = {
+        "canonical_example": json.loads(json.dumps(example)),
+        "server_derived_field": {**json.loads(json.dumps(example)), "deterministicDecision": "review"},
+        "missing_transaction_id": {
+            key: value for key, value in json.loads(json.dumps(example)).items() if key != "transactionId"
+        },
+        "additional_top_level_field": {**json.loads(json.dumps(example)), "unexpected": "drift"},
+        "invalid_rule_weight": json.loads(json.dumps(example)),
+        "empty_ai_reason": json.loads(json.dumps(example)),
+    }
+    scenarios["invalid_rule_weight"]["ruleSignals"][0]["weight"] = 1.5
+    scenarios["empty_ai_reason"]["ai"]["reasons"] = [""]
+    return scenarios
+
 def validate_example_payload_consistency(schema: dict[str, Any], openapi: dict[str, Any], example: dict[str, Any]) -> None:
     validate_against_schema(contract_request_schema(schema), example)
     validate_against_schema(_openapi_request_schema(openapi, "/v1/decisions"), example)
@@ -303,17 +321,8 @@ def validate_example_payload_consistency(schema: dict[str, Any], openapi: dict[s
 def validate_request_runtime_acceptance_alignment(schema: dict[str, Any], openapi: dict[str, Any], example: dict[str, Any]) -> None:
     canonical_schema = contract_request_schema(schema)
     openapi_schema = _openapi_request_schema(openapi, "/v1/decisions")
-    scenarios = {
-        "canonical_example": json.loads(json.dumps(example)),
-        "server_derived_field": {**json.loads(json.dumps(example)), "deterministicDecision": "review"},
-        "missing_transaction_id": {
-            key: value for key, value in json.loads(json.dumps(example)).items() if key != "transactionId"
-        },
-        "invalid_rule_weight": json.loads(json.dumps(example)),
-    }
-    scenarios["invalid_rule_weight"]["ruleSignals"][0]["weight"] = 1.5
 
-    for name, payload in scenarios.items():
+    for name, payload in invalid_request_scenarios(example).items():
         schema_accepts = openapi_accepts = runtime_accepts = True
         try:
             validate_against_schema(canonical_schema, payload)
@@ -335,14 +344,83 @@ def validate_request_runtime_acceptance_alignment(schema: dict[str, Any], openap
             )
 
 
+
+
+def validate_auth_runtime_policy_alignment() -> None:
+    constrained = api_module._apply_auth_constraints(
+        api_module.AuthContext(
+            subject="jwt-user",
+            scopes={"decisions:write", "decisions:read", "audit:read"},
+            tenants={"bank-a", "bank-z"},
+            allowed_endpoints=None,
+        ),
+        api_module.ServiceConfig(
+            allowed_tenants=("bank-a",),
+            allowed_scopes=("decisions:write", "decisions:read", "audit:read"),
+            allow_audit_read=False,
+        ),
+    )
+    if constrained.scopes != {"decisions:write", "decisions:read"}:
+        raise SchemaValidationError("JWT auth constraints drifted from expected scope intersection behavior")
+    if constrained.tenants != {"bank-a"}:
+        raise SchemaValidationError("JWT auth constraints drifted from expected tenant intersection behavior")
+
+    legacy = api_module._legacy_auth_context(
+        api_module.ServiceConfig(
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+            legacy_api_key_allowed_tenants=("bank-a",),
+            legacy_api_key_allowed_scopes=("decisions:read", "audit:read"),
+            legacy_api_key_allowed_endpoints=("GET /v1/decisions/recent",),
+            allow_audit_read=False,
+        )
+    )
+    if legacy is None:
+        raise SchemaValidationError("legacy API key auth baseline unexpectedly disabled")
+    if legacy.tenants != {"bank-a"}:
+        raise SchemaValidationError("legacy API key tenant constraints drifted from expected behavior")
+    if legacy.scopes != {"decisions:read"}:
+        raise SchemaValidationError("legacy API key scope constraints drifted from expected behavior")
+    if legacy.allowed_endpoints != {"GET /v1/decisions/recent"}:
+        raise SchemaValidationError("legacy API key endpoint constraints drifted from expected behavior")
+
+
+def validate_duplicate_submission_baseline(example: dict[str, Any]) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        repo = api_module.SQLiteDecisionRepository(str(Path(td) / "decisions.db"))
+        bank_a_payload = json.loads(json.dumps(example))
+        bank_b_payload = json.loads(json.dumps(example))
+        result = engine_module.evaluate_transaction(bank_a_payload)
+
+        repo.save_decision("bank-a", bank_a_payload["transactionId"], bank_a_payload, result)
+        try:
+            repo.save_decision("bank-a", bank_a_payload["transactionId"], bank_a_payload, result)
+        except api_module.RepositoryConflictError as exc:
+            existing = exc.existing_response
+        else:
+            raise SchemaValidationError("duplicate same-tenant submission no longer raises RepositoryConflictError")
+
+        stored = repo.get_by_transaction_id("bank-a", bank_a_payload["transactionId"])
+        if existing != stored:
+            raise SchemaValidationError("duplicate same-tenant submission no longer replays the stored response")
+
+        repo.save_decision("bank-b", bank_b_payload["transactionId"], bank_b_payload, result)
+        if repo.get_by_transaction_id("bank-b", bank_b_payload["transactionId"]) != result:
+            raise SchemaValidationError("duplicate baseline drifted: cross-tenant transaction IDs must remain isolated")
+
+        bank_a_saved = [item for item in repo.list_recent_audit("bank-a") if item["event_type"] == "decision.saved"]
+        bank_b_saved = [item for item in repo.list_recent_audit("bank-b") if item["event_type"] == "decision.saved"]
+        if len(bank_a_saved) != 1 or len(bank_b_saved) != 1:
+            raise SchemaValidationError("duplicate baseline drifted: audit trail should record exactly one save per tenant")
+
 def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
     api_module._validate_service_config(api_module.ServiceConfig())
     api_module._validate_service_config(
         api_module.ServiceConfig(
             enable_legacy_api_key=True,
             api_key="legacy-secret",
-            allowed_tenants=("bank-a",),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=("bank-a",),
+            legacy_api_key_allowed_scopes=("decisions:write",),
         )
     )
 
@@ -465,7 +543,9 @@ def main() -> int:
         validate_openapi_runtime_contract_alignment(openapi)
         validate_engine_contract_alignment(schema)
         validate_request_runtime_acceptance_alignment(schema, openapi, example)
+        validate_auth_runtime_policy_alignment()
         validate_auth_configuration_safety(openapi)
+        validate_duplicate_submission_baseline(example)
     except SchemaValidationError as exc:
         fail(str(exc))
 
