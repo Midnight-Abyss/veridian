@@ -306,25 +306,46 @@ def validate_example_shape(schema: dict[str, Any], example: dict[str, Any]) -> N
     engine_module.evaluate_transaction(example)
 
 
+def _deep_clone(value: Any) -> Any:
+    return json.loads(json.dumps(value))
+
+
+def validate_example_payload_consistency(schema: dict[str, Any], openapi: dict[str, Any], example: dict[str, Any]) -> None:
+    validate_against_schema(schema, example)
+    validate_against_schema(_openapi_request_schema(openapi, "/v1/decisions"), example)
+    engine_module.evaluate_transaction(_deep_clone(example))
+
 
 
 def invalid_request_scenarios(example: dict[str, Any]) -> dict[str, dict[str, Any]]:
     scenarios = {
-        "canonical_example": json.loads(json.dumps(example)),
-        "server_derived_field": {**json.loads(json.dumps(example)), "deterministicDecision": "review"},
+        "canonical_example": _deep_clone(example),
+        "server_derived_field": {**_deep_clone(example), "deterministicDecision": "review"},
         "missing_transaction_id": {
-            key: value for key, value in json.loads(json.dumps(example)).items() if key != "transactionId"
+            key: value for key, value in _deep_clone(example).items() if key != "transactionId"
         },
-        "additional_top_level_field": {**json.loads(json.dumps(example)), "unexpected": "drift"},
-        "invalid_rule_weight": json.loads(json.dumps(example)),
-        "invalid_timestamp": json.loads(json.dumps(example)),
-        "unexpected_typology_field": json.loads(json.dumps(example)),
-        "empty_ai_reasons": json.loads(json.dumps(example)),
+        "additional_top_level_field": {**_deep_clone(example), "unexpected": "drift"},
+        "invalid_rule_weight": _deep_clone(example),
+        "invalid_timestamp": _deep_clone(example),
+        "unexpected_typology_field": _deep_clone(example),
+        "empty_ai_reasons": _deep_clone(example),
+        "empty_ai_reason": _deep_clone(example),
     }
     scenarios["invalid_rule_weight"]["ruleSignals"][0]["weight"] = 1.5
     scenarios["invalid_timestamp"]["timestamp"] = "not-a-timestamp"
     scenarios["unexpected_typology_field"]["typologies"][0]["extra"] = True
     scenarios["empty_ai_reasons"]["ai"]["reasons"] = []
+    scenarios["empty_ai_reason"]["ai"]["reasons"] = [""]
+    return scenarios
+
+
+
+def validate_request_runtime_acceptance_alignment(
+    canonical_schema: dict[str, Any],
+    openapi: dict[str, Any],
+    example: dict[str, Any],
+) -> None:
+    openapi_schema = _openapi_request_schema(openapi, "/v1/decisions")
 
     for name, payload in invalid_request_scenarios(example).items():
         schema_accepts = openapi_accepts = runtime_accepts = True
@@ -337,7 +358,7 @@ def invalid_request_scenarios(example: dict[str, Any]) -> dict[str, dict[str, An
         except SchemaValidationError:
             openapi_accepts = False
         try:
-            engine_module.evaluate_transaction(payload)
+            engine_module.evaluate_transaction(_deep_clone(payload))
         except ValueError:
             runtime_accepts = False
 
@@ -346,9 +367,6 @@ def invalid_request_scenarios(example: dict[str, Any]) -> dict[str, dict[str, An
             raise SchemaValidationError(
                 f"request acceptance drift for {name}: schema={schema_accepts} openapi={openapi_accepts} runtime={runtime_accepts}"
             )
-
-
-
 
 def validate_auth_runtime_policy_alignment() -> None:
     constrained = api_module._apply_auth_constraints(
