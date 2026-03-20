@@ -645,6 +645,10 @@ def _configured_allowed_scopes(config: ServiceConfig) -> set[str]:
     return allowed
 
 
+def _configured_allowed_tenants(config: ServiceConfig) -> set[str]:
+    return set(config.allowed_tenants)
+
+
 def _normalized_legacy_endpoint_restrictions(config: ServiceConfig) -> set[str]:
     return {item.strip() for item in config.legacy_api_key_allowed_endpoints if item.strip()}
 
@@ -656,10 +660,8 @@ def _apply_auth_constraints(ctx: AuthContext, config: ServiceConfig) -> AuthCont
     configured_scopes = _configured_allowed_scopes(config)
     if configured_scopes:
         scopes &= configured_scopes
-    if not config.allow_audit_read:
-        scopes.discard("audit:read")
 
-    configured_tenants = set(config.allowed_tenants)
+    configured_tenants = _configured_allowed_tenants(config)
     if configured_tenants:
         tenants &= configured_tenants
 
