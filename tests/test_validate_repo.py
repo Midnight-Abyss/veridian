@@ -42,6 +42,7 @@ class ValidateRepoSchemaTests(unittest.TestCase):
         vr.validate_request_runtime_acceptance_alignment(self.schema, self.openapi, self.example)
 
     def test_auth_configuration_safety_checks_pass_for_current_spec(self):
+        vr.validate_auth_runtime_policy_alignment()
         vr.validate_auth_configuration_safety(self.openapi)
 
     def test_auth_configuration_rejects_authorization_header_reuse(self):
@@ -49,6 +50,41 @@ class ValidateRepoSchemaTests(unittest.TestCase):
         broken["components"]["securitySchemes"]["legacyApiKey"]["name"] = "Authorization"
         with self.assertRaisesRegex(vr.SchemaValidationError, "must not reuse Authorization"):
             vr.validate_auth_configuration_safety(broken)
+
+
+    def test_request_runtime_acceptance_matrix_includes_new_invalid_baselines(self):
+        scenarios = vr.invalid_request_scenarios(self.example)
+
+        self.assertIn("additional_top_level_field", scenarios)
+        self.assertIn("empty_ai_reason", scenarios)
+        self.assertEqual(scenarios["additional_top_level_field"]["unexpected"], "drift")
+        self.assertEqual(scenarios["empty_ai_reason"]["ai"]["reasons"], [""])
+
+    def test_duplicate_submission_baseline_passes_for_current_repository(self):
+        vr.validate_duplicate_submission_baseline(self.example)
+
+    def test_duplicate_submission_baseline_detects_missing_conflict(self):
+        original_repo = vr.api_module.SQLiteDecisionRepository
+
+        class NoConflictRepository:
+            def __init__(self, db_path: str) -> None:
+                self.saved = None
+
+            def save_decision(self, tenant_id, transaction_id, request_payload, response_payload):
+                self.saved = response_payload
+
+            def get_by_transaction_id(self, tenant_id, transaction_id):
+                return self.saved
+
+            def list_recent_audit(self, tenant_id, limit=50):
+                return [{"event_type": "decision.saved"}]
+
+        try:
+            vr.api_module.SQLiteDecisionRepository = NoConflictRepository
+            with self.assertRaisesRegex(vr.SchemaValidationError, "no longer raises RepositoryConflictError"):
+                vr.validate_duplicate_submission_baseline(self.example)
+        finally:
+            vr.api_module.SQLiteDecisionRepository = original_repo
 
     def test_batch_schema_requires_non_empty_items_and_no_extra_properties(self):
         batch_schema = self.openapi["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]
