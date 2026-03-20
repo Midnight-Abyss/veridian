@@ -803,6 +803,26 @@ class RepositoryBehaviorTests(unittest.TestCase):
             self.assertEqual(repo.list_recent("bank-a"), [])
             self.assertEqual(repo.list_recent_audit("bank-a"), [])
 
+    def test_sqlite_duplicate_conflict_returns_existing_response(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = SQLiteDecisionRepository(str(Path(td) / "decisions.db"))
+            payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+            response = {
+                "deterministicDecision": "approve",
+                "finalDecision": "approve",
+                "audit": {"artifactHash": "artifact-1"},
+            }
+
+            repo.save_decision("bank-a", payload["transactionId"], payload, response)
+
+            with self.assertRaises(RepositoryConflictError) as ctx:
+                repo.save_decision("bank-a", payload["transactionId"], payload, response)
+
+            self.assertEqual(ctx.exception.existing_response, repo.get_by_transaction_id("bank-a", payload["transactionId"]))
+            self.assertEqual(len(repo.list_recent("bank-a")), 1)
+            saved_events = [item for item in repo.list_recent_audit("bank-a") if item["event_type"] == "decision.saved"]
+            self.assertEqual(len(saved_events), 1)
+
 
 class ApiRepositoryErrorTests(unittest.TestCase):
     def setUp(self):
@@ -940,6 +960,8 @@ class ApiRepositoryErrorTests(unittest.TestCase):
                 self.assertEqual(errors, [])
                 self.assertEqual(len(results), 2)
                 self.assertEqual({item["audit"]["artifactHash"] for item in results}, {results[0]["audit"]["artifactHash"]})
+                comparable = [{k: v for k, v in item.items() if k not in {"idempotent", "requestId"}} for item in results]
+                self.assertEqual(comparable[0], comparable[1])
                 self.assertEqual(sorted(item.get("idempotent") for item in results), [False, True])
                 with urlopen(audit_req) as resp:
                     audit_body = json.loads(resp.read().decode("utf-8"))
