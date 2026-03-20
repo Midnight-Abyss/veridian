@@ -1368,6 +1368,77 @@ class ApiRateLimitTests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=2)
 
+    def test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests(self):
+        with tempfile.TemporaryDirectory() as td:
+            secret = "metrics-secret"
+            limit_per_minute = 4
+            concurrent_requests = 12
+            server = create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path=str(Path(td) / "metrics.db"),
+                    jwt_secret=secret,
+                    rate_limit_per_minute=limit_per_minute,
+                )
+            )
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            host, port = server.server_address
+            base = f"http://{host}:{port}"
+
+            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+            headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+            start = threading.Barrier(concurrent_requests)
+            statuses: list[int] = []
+            statuses_lock = threading.Lock()
+
+            def worker(index: int) -> None:
+                payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+                payload["transactionId"] = f"tx-metrics-{index:03d}"
+                req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+                start.wait()
+                status = HTTPStatus.OK
+                try:
+                    with urlopen(req):
+                        pass
+                except HTTPError as exc:
+                    status = exc.code
+                with statuses_lock:
+                    statuses.append(int(status))
+
+            threads = [threading.Thread(target=worker, args=(index,)) for index in range(concurrent_requests)]
+            for worker_thread in threads:
+                worker_thread.start()
+            for worker_thread in threads:
+                worker_thread.join(timeout=5)
+
+            accepted = sum(1 for status in statuses if status == HTTPStatus.OK)
+            rejected = sum(1 for status in statuses if status == HTTPStatus.TOO_MANY_REQUESTS)
+            self.assertEqual(len(statuses), concurrent_requests)
+            self.assertEqual(accepted, limit_per_minute)
+            self.assertEqual(rejected, concurrent_requests - limit_per_minute)
+
+            with urlopen(base + "/metrics") as resp:
+                metrics_body = resp.read().decode("utf-8")
+
+            self.assertIn(
+                f'deus_oculus_http_requests_total{{method="POST",path="/v1/decisions",status="200"}} {accepted}',
+                metrics_body,
+            )
+            self.assertIn(
+                f'deus_oculus_http_requests_total{{method="POST",path="/v1/decisions",status="429"}} {rejected}',
+                metrics_body,
+            )
+            self.assertIn(
+                f'deus_oculus_http_request_duration_seconds_count{{method="POST",path="/v1/decisions"}} {concurrent_requests}',
+                metrics_body,
+            )
+
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main()

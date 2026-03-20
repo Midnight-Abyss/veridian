@@ -522,23 +522,36 @@ class _TenantRateWindow:
 
 
 class TenantRateLimiter:
+    """Thread-safe per-tenant sliding-window limiter.
+
+    ``_tenant_windows`` is shared across handler threads, so the prune/check/
+    append flow must execute under one lock. Helper methods also take the same
+    re-entrant lock so future callers cannot accidentally bypass the
+    synchronization contract.
+    """
+
     def __init__(self, limit_per_minute: int) -> None:
         self.limit_per_minute = max(1, limit_per_minute)
-        self._states_lock = threading.Lock()
+        self._states_lock = threading.RLock()
         self._tenant_windows: dict[str, _TenantRateWindow] = {}
 
     def _prune_stale_windows(self, threshold: float) -> None:
-        stale_tenants = [
-            tenant_id
-            for tenant_id, window in self._tenant_windows.items()
-            if not window.events and window.last_seen_at < threshold
-        ]
-        for tenant_id in stale_tenants:
-            del self._tenant_windows[tenant_id]
+        with self._states_lock:
+            stale_tenants = [
+                tenant_id
+                for tenant_id, window in self._tenant_windows.items()
+                if not window.events and window.last_seen_at < threshold
+            ]
+            for tenant_id in stale_tenants:
+                del self._tenant_windows[tenant_id]
 
     def allow(self, tenant_id: str) -> bool:
         now = time.monotonic()
         threshold = now - 60.0
+        with self._states_lock:
+            return self._allow_locked(tenant_id, now=now, threshold=threshold)
+
+    def _allow_locked(self, tenant_id: str, *, now: float, threshold: float) -> bool:
         with self._states_lock:
             window = self._tenant_windows.setdefault(
                 tenant_id,
@@ -553,12 +566,15 @@ class TenantRateLimiter:
             return True
 
     def _refresh_window(self, window: _TenantRateWindow, *, now: float, threshold: float) -> None:
-        while window.events and window.events[0] < threshold:
-            window.events.popleft()
-        window.last_seen_at = now
+        with self._states_lock:
+            while window.events and window.events[0] < threshold:
+                window.events.popleft()
+            window.last_seen_at = now
 
 
 class InMemoryMetrics:
+    """Thread-safe request metrics collected by all handler threads."""
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.requests_total: dict[tuple[str, str, int], int] = defaultdict(int)
@@ -608,7 +624,8 @@ class InMemoryMetrics:
 class HandlerSharedState:
     """Shared mutable server state for threaded handlers.
 
-    Add new caches or counters here so their synchronization strategy is explicit.
+    Add new caches or counters here so their synchronization strategy is
+    explicit and reviewable in one place.
     """
 
     rate_limiter: TenantRateLimiter
