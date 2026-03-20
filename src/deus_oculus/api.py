@@ -33,6 +33,13 @@ from urllib.parse import parse_qs, urlparse
 from .engine import evaluate_transaction
 
 OPENAPI_SPEC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.json"
+DECISION_REQUEST_CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "decision-envelope.schema.json"
+
+
+def _read_openapi_spec_bytes() -> bytes:
+    if not DECISION_REQUEST_CONTRACT_PATH.exists():
+        raise FileNotFoundError(f"missing decision request contract: {DECISION_REQUEST_CONTRACT_PATH}")
+    return OPENAPI_SPEC_PATH.read_bytes()
 
 
 class DecisionThreadingHTTPServer(ThreadingHTTPServer):
@@ -862,7 +869,11 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 self._record("GET", "/metrics", HTTPStatus.OK, start)
                 return
             if parsed.path == "/openapi.json":
-                body = OPENAPI_SPEC_PATH.read_bytes()
+                try:
+                    body = _read_openapi_spec_bytes()
+                except OSError as exc:
+                    self._respond_error("GET", "/openapi.json", HTTPStatus.INTERNAL_SERVER_ERROR, "openapi_unavailable", str(exc), request_id, start)
+                    return
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
