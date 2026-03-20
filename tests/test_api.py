@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -14,7 +15,16 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from deus_oculus.api import ServiceConfig, TenantRateLimiter, create_server, parse_args
+from deus_oculus.api import (
+    RepositoryConflictError,
+    RepositoryTransientError,
+    SQLiteDecisionRepository,
+    ServiceConfig,
+    TenantRateLimiter,
+    create_server,
+    make_handler,
+    parse_args,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -768,6 +778,26 @@ class RepositoryBehaviorTests(unittest.TestCase):
             self.assertEqual(repo.list_recent("bank-a"), [])
             self.assertEqual(repo.list_recent_audit("bank-a"), [])
 
+    def test_sqlite_duplicate_conflict_returns_existing_response(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = SQLiteDecisionRepository(str(Path(td) / "decisions.db"))
+            payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+            response = {
+                "deterministicDecision": "approve",
+                "finalDecision": "approve",
+                "audit": {"artifactHash": "artifact-1"},
+            }
+
+            repo.save_decision("bank-a", payload["transactionId"], payload, response)
+
+            with self.assertRaises(RepositoryConflictError) as ctx:
+                repo.save_decision("bank-a", payload["transactionId"], payload, response)
+
+            self.assertEqual(ctx.exception.existing_response, repo.get_by_transaction_id("bank-a", payload["transactionId"]))
+            self.assertEqual(len(repo.list_recent("bank-a")), 1)
+            saved_events = [item for item in repo.list_recent_audit("bank-a") if item["event_type"] == "decision.saved"]
+            self.assertEqual(len(saved_events), 1)
+
 
 class ApiRepositoryErrorTests(unittest.TestCase):
     def setUp(self):
@@ -905,6 +935,8 @@ class ApiRepositoryErrorTests(unittest.TestCase):
                 self.assertEqual(errors, [])
                 self.assertEqual(len(results), 2)
                 self.assertEqual({item["audit"]["artifactHash"] for item in results}, {results[0]["audit"]["artifactHash"]})
+                comparable = [{k: v for k, v in item.items() if k not in {"idempotent", "requestId"}} for item in results]
+                self.assertEqual(comparable[0], comparable[1])
                 self.assertEqual(sorted(item.get("idempotent") for item in results), [False, True])
                 with urlopen(audit_req) as resp:
                     audit_body = json.loads(resp.read().decode("utf-8"))
@@ -914,6 +946,122 @@ class ApiRepositoryErrorTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=2)
+
+    def test_post_conflict_retries_until_existing_decision_is_visible(self):
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        persisted = {
+            "deterministicDecision": "approve",
+            "finalDecision": "approve",
+            "audit": {"artifactHash": "artifact-race"},
+        }
+        state = {"get_calls": 0, "save_calls": 0}
+        lock = threading.Lock()
+
+        class EventuallyVisibleConflictRepo:
+            def ping(self) -> bool:
+                return True
+
+            def get_by_transaction_id(self, tenant_id: str, transaction_id: str):
+                with lock:
+                    state["get_calls"] += 1
+                    if state["get_calls"] < 3:
+                        return None
+                return dict(persisted)
+
+            def list_recent(self, tenant_id: str, limit: int = 20):
+                return []
+
+            def list_recent_audit(self, tenant_id: str, limit: int = 50):
+                return []
+
+            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
+                return None
+
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+                with lock:
+                    state["save_calls"] += 1
+                raise RepositoryConflictError("decision already exists")
+
+        server, thread, base_url = self._serve_with_repo(EventuallyVisibleConflictRepo())
+        req = Request(
+            base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self._token(['decisions:write'])}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(req) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(body["idempotent"])
+            self.assertEqual(body["audit"]["artifactHash"], persisted["audit"]["artifactHash"])
+            self.assertEqual(state["save_calls"], 1)
+            self.assertGreaterEqual(state["get_calls"], 3)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
+
+    def test_batch_conflict_retries_until_existing_decision_is_visible(self):
+        payload = {"items": [json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))]}
+        persisted = {
+            "deterministicDecision": "approve",
+            "finalDecision": "approve",
+            "audit": {"artifactHash": "artifact-batch-race"},
+        }
+        state = {"get_calls": 0}
+        lock = threading.Lock()
+
+        class EventuallyVisibleBatchConflictRepo:
+            def ping(self) -> bool:
+                return True
+
+            def get_by_transaction_id(self, tenant_id: str, transaction_id: str):
+                with lock:
+                    state["get_calls"] += 1
+                    if state["get_calls"] < 3:
+                        return None
+                return dict(persisted)
+
+            def list_recent(self, tenant_id: str, limit: int = 20):
+                return []
+
+            def list_recent_audit(self, tenant_id: str, limit: int = 50):
+                return []
+
+            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
+                return None
+
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+                raise RepositoryConflictError("decision already exists")
+
+        server, thread, base_url = self._serve_with_repo(EventuallyVisibleBatchConflictRepo())
+        req = Request(
+            base_url + "/v1/decisions/batch",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self._token(['decisions:write'])}",
+                "X-Tenant-Id": self.tenant,
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(req) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+            item = body["items"][0]["result"]
+            self.assertTrue(item["idempotent"])
+            self.assertEqual(item["audit"]["artifactHash"], persisted["audit"]["artifactHash"])
+            self.assertEqual(body["saved"], 0)
+            self.assertEqual(body["failed"], 0)
+            self.assertGreaterEqual(state["get_calls"], 3)
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2)
 
 
 class ApiRateLimitTests(unittest.TestCase):
