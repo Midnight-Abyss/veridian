@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from http import HTTPStatus
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
@@ -16,7 +17,6 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from deus_oculus.api import (
-    RepositoryConflictError,
     RepositoryTransientError,
     SQLiteDecisionRepository,
     ServiceConfig,
@@ -271,10 +271,14 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(decision_body["required"])
         self.assertIn("application/json", decision_body["content"])
         decision_schema = decision_body["content"]["application/json"]["schema"]
-        self.assertNotIn("deterministicDecision", decision_schema["properties"])
-        self.assertNotIn("deterministicDecision", decision_schema["required"])
+        self.assertEqual(decision_schema["$ref"], "#/components/schemas/DecisionEnvelopeRequest")
+        self.assertEqual(
+            spec["components"]["schemas"]["DecisionEnvelopeRequest"]["$ref"],
+            "../../contracts/decision-envelope.schema.json",
+        )
         batch_items_schema = spec["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["items"]
         self.assertEqual(batch_items_schema["maxItems"], 100)
+        self.assertEqual(batch_items_schema["items"]["$ref"], "#/components/schemas/DecisionEnvelopeRequest")
 
     def test_api_accepts_payload_that_matches_contract(self):
         schema = vr.load_json(CONTRACT_PATH)
@@ -556,8 +560,8 @@ class ApiTests(unittest.TestCase):
     def test_legacy_api_key_header_authorized_when_enabled(self):
         self._restart_server(
             db_path=str(Path(self.tempdir.name) / "decisions-legacy.db"),
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -577,8 +581,8 @@ class ApiTests(unittest.TestCase):
     def test_legacy_api_key_in_bearer_token_not_accepted(self):
         self._restart_server(
             db_path=str(Path(self.tempdir.name) / "decisions-legacy-bearer.db"),
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -601,8 +605,8 @@ class ApiTests(unittest.TestCase):
 
     def test_legacy_api_key_limited_to_one_tenant(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -621,8 +625,8 @@ class ApiTests(unittest.TestCase):
 
     def test_legacy_api_key_denied_for_different_tenant(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -641,8 +645,29 @@ class ApiTests(unittest.TestCase):
 
     def test_legacy_api_key_denied_for_ungranted_scope(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:read",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:read",),
+            allow_audit_read=False,
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+        )
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
+
+    def test_legacy_api_key_denied_for_endpoint_not_in_allowlist(self):
+        self._restart_server(
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:read",),
+            legacy_api_key_allowed_endpoints=("GET /v1/decisions/recent",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -669,8 +694,8 @@ class ApiTests(unittest.TestCase):
                     enable_legacy_api_key=True,
                     api_key="legacy-secret",
                     legacy_api_key_header="Authorization",
-                    legacy_api_key_tenants=(self.tenant,),
-                    legacy_api_key_scopes=("decisions:write",),
+                    legacy_api_key_allowed_tenants=(self.tenant,),
+                    legacy_api_key_allowed_scopes=("decisions:write",),
                 )
             )
 
@@ -682,8 +707,8 @@ class ApiTests(unittest.TestCase):
                     db_path="ignored.db",
                     enable_legacy_api_key=True,
                     api_key="legacy-secret",
-                    legacy_api_key_tenants=("*",),
-                    legacy_api_key_scopes=("decisions:write",),
+                    legacy_api_key_allowed_tenants=("*",),
+                    legacy_api_key_allowed_scopes=("decisions:write",),
                 )
             )
 
@@ -695,15 +720,15 @@ class ApiTests(unittest.TestCase):
                     db_path="ignored.db",
                     enable_legacy_api_key=True,
                     api_key="legacy-secret",
-                    legacy_api_key_tenants=(self.tenant,),
-                    legacy_api_key_scopes=("*",),
+                    legacy_api_key_allowed_tenants=(self.tenant,),
+                    legacy_api_key_allowed_scopes=("*",),
                 )
             )
 
     def test_legacy_api_key_audit_endpoint_requires_explicit_scope(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:read",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:read",),
             allow_audit_read=False,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -720,8 +745,8 @@ class ApiTests(unittest.TestCase):
 
     def test_legacy_api_key_audit_endpoint_allowed_when_scope_and_flag_granted(self):
         self._restart_server(
-            allowed_tenants=(self.tenant,),
-            allowed_scopes=("decisions:write", "decisions:read", "audit:read"),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write", "decisions:read", "audit:read"),
             allow_audit_read=True,
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -947,117 +972,59 @@ class ApiRepositoryErrorTests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=2)
 
-    def test_post_conflict_retries_until_existing_decision_is_visible(self):
+    def test_handler_does_not_mutate_repository_shared_payloads(self):
+        class SharedPayloadRepository:
+            def __init__(self) -> None:
+                self._lock = threading.Lock()
+                self.saved_response: dict | None = None
+                self.saved_request: dict | None = None
+
+            def ping(self) -> bool:
+                return True
+
+            def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict | None:
+                with self._lock:
+                    return self.saved_response
+
+            def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict]:
+                return []
+
+            def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict]:
+                return []
+
+            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
+                return None
+
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+                with self._lock:
+                    self.saved_request = request_payload
+                    self.saved_response = response_payload
+
+        repo = SharedPayloadRepository()
+        secret = "repo-shared-secret"
+        server = create_server_for_repo(repo, secret)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        host, port = server.server_address
+        base = f"http://{host}:{port}"
+
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
-        persisted = {
-            "deterministicDecision": "approve",
-            "finalDecision": "approve",
-            "audit": {"artifactHash": "artifact-race"},
-        }
-        state = {"get_calls": 0, "save_calls": 0}
-        lock = threading.Lock()
+        token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+        first_req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+        second_req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
 
-        class EventuallyVisibleConflictRepo:
-            def ping(self) -> bool:
-                return True
-
-            def get_by_transaction_id(self, tenant_id: str, transaction_id: str):
-                with lock:
-                    state["get_calls"] += 1
-                    if state["get_calls"] < 3:
-                        return None
-                return dict(persisted)
-
-            def list_recent(self, tenant_id: str, limit: int = 20):
-                return []
-
-            def list_recent_audit(self, tenant_id: str, limit: int = 50):
-                return []
-
-            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
-                return None
-
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
-                with lock:
-                    state["save_calls"] += 1
-                raise RepositoryConflictError("decision already exists")
-
-        server, thread, base_url = self._serve_with_repo(EventuallyVisibleConflictRepo())
-        req = Request(
-            base_url + "/v1/decisions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._token(['decisions:write'])}",
-                "X-Tenant-Id": self.tenant,
-            },
-            method="POST",
-        )
         try:
-            with urlopen(req) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-            self.assertTrue(body["idempotent"])
-            self.assertEqual(body["audit"]["artifactHash"], persisted["audit"]["artifactHash"])
-            self.assertEqual(state["save_calls"], 1)
-            self.assertGreaterEqual(state["get_calls"], 3)
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=2)
+            with urlopen(first_req) as resp:
+                first_body = json.loads(resp.read().decode("utf-8"))
+            with urlopen(second_req) as resp:
+                second_body = json.loads(resp.read().decode("utf-8"))
 
-    def test_batch_conflict_retries_until_existing_decision_is_visible(self):
-        payload = {"items": [json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))]}
-        persisted = {
-            "deterministicDecision": "approve",
-            "finalDecision": "approve",
-            "audit": {"artifactHash": "artifact-batch-race"},
-        }
-        state = {"get_calls": 0}
-        lock = threading.Lock()
-
-        class EventuallyVisibleBatchConflictRepo:
-            def ping(self) -> bool:
-                return True
-
-            def get_by_transaction_id(self, tenant_id: str, transaction_id: str):
-                with lock:
-                    state["get_calls"] += 1
-                    if state["get_calls"] < 3:
-                        return None
-                return dict(persisted)
-
-            def list_recent(self, tenant_id: str, limit: int = 20):
-                return []
-
-            def list_recent_audit(self, tenant_id: str, limit: int = 50):
-                return []
-
-            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
-                return None
-
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
-                raise RepositoryConflictError("decision already exists")
-
-        server, thread, base_url = self._serve_with_repo(EventuallyVisibleBatchConflictRepo())
-        req = Request(
-            base_url + "/v1/decisions/batch",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._token(['decisions:write'])}",
-                "X-Tenant-Id": self.tenant,
-            },
-            method="POST",
-        )
-        try:
-            with urlopen(req) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-            item = body["items"][0]["result"]
-            self.assertTrue(item["idempotent"])
-            self.assertEqual(item["audit"]["artifactHash"], persisted["audit"]["artifactHash"])
-            self.assertEqual(body["saved"], 0)
-            self.assertEqual(body["failed"], 0)
-            self.assertGreaterEqual(state["get_calls"], 3)
+            self.assertFalse(first_body["idempotent"])
+            self.assertTrue(second_body["idempotent"])
+            self.assertNotIn("idempotent", repo.saved_response)
+            self.assertNotIn("requestId", repo.saved_response)
+            self.assertEqual(repo.saved_request, payload)
         finally:
             server.shutdown()
             server.server_close()
@@ -1254,6 +1221,63 @@ class ApiRateLimitTests(unittest.TestCase):
                 server.server_close()
                 thread.join(timeout=2)
 
+    def test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts(self):
+        with tempfile.TemporaryDirectory() as td:
+            secret = "burst-secret"
+            limit_per_minute = 3
+            concurrent_requests = 15
+
+            for round_index in range(10):
+                server = create_server(
+                    ServiceConfig(
+                        host="127.0.0.1",
+                        port=0,
+                        db_path=str(Path(td) / f"burst-{round_index}.db"),
+                        jwt_secret=secret,
+                        rate_limit_per_minute=limit_per_minute,
+                    )
+                )
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                host, port = server.server_address
+                base = f"http://{host}:{port}"
+
+                token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+                headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
+                start = threading.Barrier(concurrent_requests)
+                statuses: list[int] = []
+                status_lock = threading.Lock()
+
+                def worker(index: int) -> None:
+                    payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+                    payload["transactionId"] = f"tx-burst-{round_index:02d}-{index:03d}"
+                    req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
+                    start.wait()
+                    status = HTTPStatus.OK
+                    try:
+                        with urlopen(req):
+                            pass
+                    except HTTPError as exc:
+                        status = exc.code
+                    with status_lock:
+                        statuses.append(int(status))
+
+                threads = [threading.Thread(target=worker, args=(index,)) for index in range(concurrent_requests)]
+                for worker_thread in threads:
+                    worker_thread.start()
+                for worker_thread in threads:
+                    worker_thread.join(timeout=5)
+
+                accepted = sum(1 for status in statuses if status == HTTPStatus.OK)
+                rejected = sum(1 for status in statuses if status == HTTPStatus.TOO_MANY_REQUESTS)
+                self.assertEqual(len(statuses), concurrent_requests)
+                self.assertLessEqual(accepted, limit_per_minute)
+                self.assertEqual(accepted + rejected, concurrent_requests)
+
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -1275,6 +1299,21 @@ class RepositoryConfigTests(unittest.TestCase):
                     db_path="ignored.db",
                     enable_legacy_api_key=True,
                     api_key="legacy-secret",
+                )
+            )
+
+    def test_legacy_api_key_rejects_unknown_endpoint_restriction(self):
+        with self.assertRaises(RuntimeError):
+            create_server(
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path="ignored.db",
+                    enable_legacy_api_key=True,
+                    api_key="legacy-secret",
+                    legacy_api_key_allowed_tenants=("bank-a",),
+                    legacy_api_key_allowed_scopes=("decisions:write",),
+                    legacy_api_key_allowed_endpoints=("POST /v1/not-real",),
                 )
             )
 
@@ -1308,6 +1347,12 @@ class ApiConfigParsingTests(unittest.TestCase):
             "bank-a,bank-b",
             "--allowed-scopes",
             "decisions:read,decisions:write,audit:read",
+            "--legacy-api-key-allowed-tenants",
+            "bank-a",
+            "--legacy-api-key-allowed-scopes",
+            "decisions:read",
+            "--legacy-api-key-allowed-endpoints",
+            "GET /v1/decisions/recent",
             "--no-allow-audit-read",
         ]
         with patch.object(sys, "argv", argv):
@@ -1315,6 +1360,9 @@ class ApiConfigParsingTests(unittest.TestCase):
 
         self.assertEqual(config.allowed_tenants, ("bank-a", "bank-b"))
         self.assertEqual(config.allowed_scopes, ("decisions:read", "decisions:write", "audit:read"))
+        self.assertEqual(config.legacy_api_key_allowed_tenants, ("bank-a",))
+        self.assertEqual(config.legacy_api_key_allowed_scopes, ("decisions:read",))
+        self.assertEqual(config.legacy_api_key_allowed_endpoints, ("GET /v1/decisions/recent",))
         self.assertFalse(config.allow_audit_read)
 
     def test_parse_args_reads_auth_constraints_from_environment(self):
@@ -1322,6 +1370,9 @@ class ApiConfigParsingTests(unittest.TestCase):
             "DEUS_OCULUS_ALLOWED_TENANTS": "bank-a,bank-b",
             "DEUS_OCULUS_ALLOWED_SCOPES": "decisions:read,decisions:write",
             "DEUS_OCULUS_ALLOW_AUDIT_READ": "false",
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_TENANTS": "bank-a",
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_SCOPES": "decisions:read",
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_ENDPOINTS": "GET /v1/decisions/recent",
         }
         with patch.dict(os.environ, env, clear=False):
             with patch.object(sys, "argv", ["deus-oculus-api"]):
@@ -1329,4 +1380,7 @@ class ApiConfigParsingTests(unittest.TestCase):
 
         self.assertEqual(config.allowed_tenants, ("bank-a", "bank-b"))
         self.assertEqual(config.allowed_scopes, ("decisions:read", "decisions:write"))
+        self.assertEqual(config.legacy_api_key_allowed_tenants, ("bank-a",))
+        self.assertEqual(config.legacy_api_key_allowed_scopes, ("decisions:read",))
+        self.assertEqual(config.legacy_api_key_allowed_endpoints, ("GET /v1/decisions/recent",))
         self.assertFalse(config.allow_audit_read)

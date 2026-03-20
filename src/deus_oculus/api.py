@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import copy
 import hashlib
 import hmac
 import json
@@ -33,6 +34,13 @@ from urllib.parse import parse_qs, urlparse
 from .engine import evaluate_transaction
 
 OPENAPI_SPEC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.json"
+DECISION_REQUEST_CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "decision-envelope.schema.json"
+
+
+def _read_openapi_spec_bytes() -> bytes:
+    if not DECISION_REQUEST_CONTRACT_PATH.exists():
+        raise FileNotFoundError(f"missing decision request contract: {DECISION_REQUEST_CONTRACT_PATH}")
+    return OPENAPI_SPEC_PATH.read_bytes()
 
 
 class DecisionThreadingHTTPServer(ThreadingHTTPServer):
@@ -58,8 +66,9 @@ class ServiceConfig:
     enable_legacy_api_key: bool = False
     api_key: str = ""
     legacy_api_key_header: str = "X-API-Key"
-    legacy_api_key_tenants: tuple[str, ...] = ()
-    legacy_api_key_scopes: tuple[str, ...] = ()
+    legacy_api_key_allowed_tenants: tuple[str, ...] = ()
+    legacy_api_key_allowed_scopes: tuple[str, ...] = ()
+    legacy_api_key_allowed_endpoints: tuple[str, ...] = ()
     max_request_bytes: int = 1_048_576
     max_batch_items: int = 100
 
@@ -69,6 +78,7 @@ class AuthContext:
     subject: str
     scopes: set[str]
     tenants: set[str]
+    allowed_endpoints: set[str] | None = None
 
 
 class Repository(Protocol):
@@ -530,20 +540,22 @@ class TenantRateLimiter:
         now = time.monotonic()
         threshold = now - 60.0
         with self._states_lock:
-            window = self._tenant_windows.get(tenant_id)
-            if window is None:
-                window = _TenantRateWindow(events=deque(), last_seen_at=now)
-                self._tenant_windows[tenant_id] = window
-
-            while window.events and window.events[0] < threshold:
-                window.events.popleft()
-            window.last_seen_at = now
+            window = self._tenant_windows.setdefault(
+                tenant_id,
+                _TenantRateWindow(events=deque(), last_seen_at=now),
+            )
+            self._refresh_window(window, now=now, threshold=threshold)
             if len(window.events) >= self.limit_per_minute:
                 self._prune_stale_windows(threshold)
                 return False
             window.events.append(now)
             self._prune_stale_windows(threshold)
             return True
+
+    def _refresh_window(self, window: _TenantRateWindow, *, now: float, threshold: float) -> None:
+        while window.events and window.events[0] < threshold:
+            window.events.popleft()
+        window.last_seen_at = now
 
 
 class InMemoryMetrics:
@@ -603,6 +615,12 @@ class HandlerSharedState:
     metrics: InMemoryMetrics
 
 
+def _clone_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return a detached payload so per-request mutation never leaks across threads."""
+
+    return copy.deepcopy(payload)
+
+
 def _b64url_decode(data: str) -> bytes:
     padding = "=" * (-len(data) % 4)
     return base64.urlsafe_b64decode(data + padding)
@@ -627,6 +645,10 @@ def _configured_allowed_scopes(config: ServiceConfig) -> set[str]:
     return allowed
 
 
+def _normalized_legacy_endpoint_restrictions(config: ServiceConfig) -> set[str]:
+    return {item.strip() for item in config.legacy_api_key_allowed_endpoints if item.strip()}
+
+
 def _apply_auth_constraints(ctx: AuthContext, config: ServiceConfig) -> AuthContext:
     scopes = set(ctx.scopes)
     tenants = set(ctx.tenants)
@@ -641,23 +663,34 @@ def _apply_auth_constraints(ctx: AuthContext, config: ServiceConfig) -> AuthCont
     if configured_tenants:
         tenants &= configured_tenants
 
-    return AuthContext(subject=ctx.subject, scopes=scopes, tenants=tenants)
+    return AuthContext(
+        subject=ctx.subject,
+        scopes=scopes,
+        tenants=tenants,
+        allowed_endpoints=None if ctx.allowed_endpoints is None else set(ctx.allowed_endpoints),
+    )
 
 
 def _legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
     if not config.enable_legacy_api_key:
         return None
 
-    scopes = set(config.legacy_api_key_scopes) or _configured_allowed_scopes(config)
+    scopes = set(config.legacy_api_key_allowed_scopes)
     if not config.allow_audit_read:
         scopes.discard("audit:read")
-    tenants = set(config.legacy_api_key_tenants) or set(config.allowed_tenants)
+    tenants = set(config.legacy_api_key_allowed_tenants)
+    allowed_endpoints = _normalized_legacy_endpoint_restrictions(config)
     if not config.api_key or not scopes or not tenants:
         raise RuntimeError(
-            "legacy API key auth requires api_key, allowed_scopes, and allowed_tenants to be configured"
+            "legacy API key auth requires api_key, legacy_api_key_allowed_scopes, and legacy_api_key_allowed_tenants to be configured"
         )
 
-    return AuthContext(subject="legacy-api-key", scopes=scopes, tenants=tenants)
+    return AuthContext(
+        subject="legacy-api-key",
+        scopes=scopes,
+        tenants=tenants,
+        allowed_endpoints=allowed_endpoints or None,
+    )
 
 
 def _validate_service_config(config: ServiceConfig) -> None:
@@ -665,12 +698,25 @@ def _validate_service_config(config: ServiceConfig) -> None:
         raise RuntimeError("allowed_scopes must enumerate concrete scopes; wildcard '*' is not permitted")
     if any(item == "*" for item in config.allowed_tenants):
         raise RuntimeError("allowed_tenants must enumerate concrete tenants; wildcard '*' is not permitted")
-    if any(item == "*" for item in config.legacy_api_key_scopes):
-        raise RuntimeError("legacy_api_key_scopes must enumerate concrete scopes; wildcard '*' is not permitted")
-    if any(item == "*" for item in config.legacy_api_key_tenants):
-        raise RuntimeError("legacy_api_key_tenants must enumerate concrete tenants; wildcard '*' is not permitted")
-    if config.enable_legacy_api_key and config.legacy_api_key_header.lower() == "authorization":
-        raise RuntimeError("legacy_api_key_header must not reuse Authorization")
+    if any(item == "*" for item in config.legacy_api_key_allowed_scopes):
+        raise RuntimeError("legacy_api_key_allowed_scopes must enumerate concrete scopes; wildcard '*' is not permitted")
+    if any(item == "*" for item in config.legacy_api_key_allowed_tenants):
+        raise RuntimeError("legacy_api_key_allowed_tenants must enumerate concrete tenants; wildcard '*' is not permitted")
+    if config.legacy_api_key_header.lower() == "authorization":
+        raise RuntimeError("legacy_api_key_header must not reuse the Authorization header")
+    valid_legacy_endpoints = {
+        "GET /v1/decisions",
+        "GET /v1/decisions/recent",
+        "GET /v1/audit/recent",
+        "POST /v1/decisions",
+        "POST /v1/decisions/batch",
+    }
+    invalid_legacy_endpoints = sorted(_normalized_legacy_endpoint_restrictions(config) - valid_legacy_endpoints)
+    if invalid_legacy_endpoints:
+        raise RuntimeError(
+            "legacy_api_key_allowed_endpoints must enumerate supported protected endpoints exactly; "
+            f"invalid values: {', '.join(invalid_legacy_endpoints)}"
+        )
     _legacy_auth_context(config)
 
 
@@ -731,7 +777,7 @@ def _decode_jwt(token: str, config: ServiceConfig) -> AuthContext | None:
     if not scopes or not tenants:
         return None
 
-    return AuthContext(subject=subject, scopes=scopes, tenants=tenants)
+    return AuthContext(subject=subject, scopes=scopes, tenants=tenants, allowed_endpoints=None)
 
 
 def _json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict[str, Any], request_id: str) -> None:
@@ -785,6 +831,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 return None, False
             if existing is None:
                 return None, True
+            existing = _clone_payload(existing)
             existing["idempotent"] = True
             return existing, True
 
@@ -833,6 +880,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
         def _authorize(self, request_id: str, method: str, path: str, start_time: float, required_scope: str) -> AuthContext | None:
             ctx: AuthContext | None = None
+            endpoint = f"{method} {path}"
 
             auth = self.headers.get("Authorization", "")
             if auth.startswith("Bearer "):
@@ -861,6 +909,17 @@ def make_handler(repo: Repository, config: ServiceConfig):
             if required_scope not in ctx.scopes:
                 self._respond_error(method, path, HTTPStatus.FORBIDDEN, "forbidden", f"missing scope: {required_scope}", request_id, start_time)
                 return None
+            if ctx.allowed_endpoints is not None and endpoint not in ctx.allowed_endpoints:
+                self._respond_error(
+                    method,
+                    path,
+                    HTTPStatus.FORBIDDEN,
+                    "endpoint_forbidden",
+                    f"credential is not permitted for endpoint: {endpoint}",
+                    request_id,
+                    start_time,
+                )
+                return None
             return ctx
 
         def _tenant_id(self, ctx: AuthContext, request_id: str, method: str, path: str, start_time: float) -> str | None:
@@ -869,7 +928,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "tenant_required", "X-Tenant-Id header is required", request_id, start_time)
                 return None
             if tenant_id not in ctx.tenants:
-                self._respond_error(method, path, HTTPStatus.FORBIDDEN, "tenant_forbidden", "token does not permit this tenant", request_id, start_time)
+                self._respond_error(method, path, HTTPStatus.FORBIDDEN, "tenant_forbidden", "credential does not permit this tenant", request_id, start_time)
                 return None
             return tenant_id
 
@@ -937,7 +996,11 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 self._record("GET", "/metrics", HTTPStatus.OK, start)
                 return
             if parsed.path == "/openapi.json":
-                body = OPENAPI_SPEC_PATH.read_bytes()
+                try:
+                    body = _read_openapi_spec_bytes()
+                except OSError as exc:
+                    self._respond_error("GET", "/openapi.json", HTTPStatus.INTERNAL_SERVER_ERROR, "openapi_unavailable", str(exc), request_id, start)
+                    return
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -1067,17 +1130,19 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "validation_error", str(exc), request_id, start)
                     return
                 try:
-                    repo.save_decision(tenant_id, tx_id, payload, result)
-                except RepositoryConflictError as exc:
-                    existing, lookup_ok = self._replay_idempotent_response(
+                    repo.save_decision(
                         tenant_id,
                         tx_id,
-                        "POST",
-                        "/v1/decisions",
-                        request_id,
-                        start,
-                        exc.existing_response,
+                        _clone_payload(payload),
+                        _clone_payload(result),
                     )
+                except RepositoryConflictError as exc:
+                    existing = _clone_payload(exc.existing_response) if exc.existing_response is not None else None
+                    if existing is not None:
+                        existing["idempotent"] = True
+                    lookup_ok = True
+                    if existing is None:
+                        existing, lookup_ok = self._existing_idempotent_response(tenant_id, tx_id, "POST", "/v1/decisions", request_id, start)
                     if not lookup_ok:
                         return
                     if existing is not None:
@@ -1088,8 +1153,9 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 except RepositoryError as exc:
                     self._repo_error_response("POST", "/v1/decisions", request_id, start, exc)
                     return
-                result["idempotent"] = False
-                self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, result, request_id, start)
+                response = _clone_payload(result)
+                response["idempotent"] = False
+                self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, response, request_id, start)
                 return
 
             if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
@@ -1136,17 +1202,19 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     failed += 1
                     continue
                 try:
-                    repo.save_decision(tenant_id, tx_id, item, decision)
-                except RepositoryConflictError as exc:
-                    existing, lookup_ok = self._replay_idempotent_response(
+                    repo.save_decision(
                         tenant_id,
                         tx_id,
-                        "POST",
-                        "/v1/decisions/batch",
-                        request_id,
-                        start,
-                        exc.existing_response,
+                        _clone_payload(item),
+                        _clone_payload(decision),
                     )
+                except RepositoryConflictError as exc:
+                    existing = _clone_payload(exc.existing_response) if exc.existing_response is not None else None
+                    if existing is not None:
+                        existing["idempotent"] = True
+                    lookup_ok = True
+                    if existing is None:
+                        existing, lookup_ok = self._existing_idempotent_response(tenant_id, tx_id, "POST", "/v1/decisions/batch", request_id, start)
                     if not lookup_ok:
                         return
                     if existing is None:
@@ -1168,8 +1236,9 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     out_items.append({"index": idx, "transactionId": tx_id, "error": {"code": "persistence_failed", "message": str(exc)}})
                     failed += 1
                     continue
-                decision["idempotent"] = False
-                out_items.append({"index": idx, "transactionId": tx_id, "result": decision})
+                response = _clone_payload(decision)
+                response["idempotent"] = False
+                out_items.append({"index": idx, "transactionId": tx_id, "result": response})
                 saved += 1
 
             self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), "items": out_items}, request_id, start)
@@ -1199,8 +1268,8 @@ def parse_args() -> ServiceConfig:
     parser.add_argument("--jwt-secret", default=os.getenv("DEUS_OCULUS_JWT_SECRET", "dev-jwt-secret"))
     parser.add_argument("--jwt-issuer", default=os.getenv("DEUS_OCULUS_JWT_ISSUER", "deus-oculus"))
     parser.add_argument("--jwt-audience", default=os.getenv("DEUS_OCULUS_JWT_AUDIENCE", "deus-oculus-api"))
-    parser.add_argument("--allowed-tenants", default=os.getenv("DEUS_OCULUS_ALLOWED_TENANTS", os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", "")))
-    parser.add_argument("--allowed-scopes", default=os.getenv("DEUS_OCULUS_ALLOWED_SCOPES", os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", "")))
+    parser.add_argument("--allowed-tenants", default=os.getenv("DEUS_OCULUS_ALLOWED_TENANTS", ""))
+    parser.add_argument("--allowed-scopes", default=os.getenv("DEUS_OCULUS_ALLOWED_SCOPES", ""))
     parser.add_argument(
         "--allow-audit-read",
         action=argparse.BooleanOptionalAction,
@@ -1209,8 +1278,29 @@ def parse_args() -> ServiceConfig:
     parser.add_argument("--enable-legacy-api-key", action="store_true", default=_env_flag("DEUS_OCULUS_ENABLE_LEGACY_API_KEY"))
     parser.add_argument("--api-key", default=os.getenv("DEUS_OCULUS_API_KEY", "dev-api-key"))
     parser.add_argument("--legacy-api-key-header", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_HEADER", "X-API-Key"))
-    parser.add_argument("--legacy-api-key-tenants", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", ""))
-    parser.add_argument("--legacy-api-key-scopes", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", ""))
+    parser.add_argument(
+        "--legacy-api-key-allowed-tenants",
+        "--legacy-api-key-tenants",
+        dest="legacy_api_key_allowed_tenants",
+        default=os.getenv(
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_TENANTS",
+            os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", ""),
+        ),
+    )
+    parser.add_argument(
+        "--legacy-api-key-allowed-scopes",
+        "--legacy-api-key-scopes",
+        dest="legacy_api_key_allowed_scopes",
+        default=os.getenv(
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_SCOPES",
+            os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", ""),
+        ),
+    )
+    parser.add_argument(
+        "--legacy-api-key-allowed-endpoints",
+        dest="legacy_api_key_allowed_endpoints",
+        default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_ENDPOINTS", ""),
+    )
     parser.add_argument("--max-request-bytes", default=int(os.getenv("DEUS_OCULUS_MAX_REQUEST_BYTES", "1048576")), type=int)
     parser.add_argument("--max-batch-items", default=int(os.getenv("DEUS_OCULUS_MAX_BATCH_ITEMS", "100")), type=int)
     args = parser.parse_args()
@@ -1231,8 +1321,9 @@ def parse_args() -> ServiceConfig:
         enable_legacy_api_key=args.enable_legacy_api_key,
         api_key=args.api_key,
         legacy_api_key_header=args.legacy_api_key_header,
-        legacy_api_key_tenants=_split_csv_items(args.legacy_api_key_tenants),
-        legacy_api_key_scopes=_split_csv_items(args.legacy_api_key_scopes),
+        legacy_api_key_allowed_tenants=_split_csv_items(args.legacy_api_key_allowed_tenants),
+        legacy_api_key_allowed_scopes=_split_csv_items(args.legacy_api_key_allowed_scopes),
+        legacy_api_key_allowed_endpoints=_split_csv_items(args.legacy_api_key_allowed_endpoints),
         max_request_bytes=max(1024, args.max_request_bytes),
         max_batch_items=max(1, args.max_batch_items),
     )
@@ -1261,8 +1352,9 @@ def main() -> int:
         "allow_audit_read": config.allow_audit_read,
         "legacy_api_key_enabled": config.enable_legacy_api_key,
         "legacy_api_key_header": config.legacy_api_key_header,
-        "legacy_api_key_tenants": list(config.legacy_api_key_tenants),
-        "legacy_api_key_scopes": list(config.legacy_api_key_scopes),
+        "legacy_api_key_allowed_tenants": list(config.legacy_api_key_allowed_tenants),
+        "legacy_api_key_allowed_scopes": list(config.legacy_api_key_allowed_scopes),
+        "legacy_api_key_allowed_endpoints": list(config.legacy_api_key_allowed_endpoints),
         "max_request_bytes": config.max_request_bytes,
         "max_batch_items": config.max_batch_items,
         "rate_limit_per_minute": config.rate_limit_per_minute,

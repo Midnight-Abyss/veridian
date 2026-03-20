@@ -13,6 +13,7 @@ import json
 from typing import Any
 
 Decision = str
+SERVER_DERIVED_ONLY_FIELDS = frozenset({"deterministicDecision"})
 
 REQUIRED_FIELDS = (
     "transactionId",
@@ -125,6 +126,11 @@ def _validate_audit(audit: Any) -> None:
 
 
 def _validate_envelope(envelope: dict[str, Any]) -> None:
+    server_derived_fields = sorted(set(envelope) & SERVER_DERIVED_ONLY_FIELDS)
+    if server_derived_fields:
+        raise ValueError(
+            f"{', '.join(server_derived_fields)} is server-derived output and must not be supplied in request payloads"
+        )
     _reject_unexpected_fields(envelope, set(ALLOWED_FIELDS), context="envelope")
     for key in REQUIRED_FIELDS:
         if key not in envelope:
