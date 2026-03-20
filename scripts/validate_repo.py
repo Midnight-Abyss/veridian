@@ -341,8 +341,8 @@ def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
         api_module.ServiceConfig(
             enable_legacy_api_key=True,
             api_key="legacy-secret",
-            allowed_tenants=("bank-a",),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=("bank-a",),
+            legacy_api_key_allowed_scopes=("decisions:write",),
         )
     )
 

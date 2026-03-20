@@ -17,6 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from deus_oculus.api import (
+    RepositoryConflictError,
     RepositoryTransientError,
     SQLiteDecisionRepository,
     ServiceConfig,
