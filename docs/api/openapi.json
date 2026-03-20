@@ -3,7 +3,7 @@
   "info": {
     "title": "Deus Oculus Decision API",
     "version": "0.1.0",
-    "description": "Deterministic-first fraud decision API with tenant isolation and observability endpoints. JWT bearer tokens are the primary auth mechanism. Server auth constraints can explicitly limit tenants, scopes, and audit-read access for both JWT and legacy API-key callers."
+    "description": "Deterministic-first fraud decision API with tenant isolation and observability endpoints. JWT bearer tokens are the primary auth mechanism. Server auth constraints can explicitly limit tenants, scopes, audit-read access, and legacy API-key endpoint exposure."
   },
   "components": {
     "securitySchemes": {
@@ -16,7 +16,7 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-API-Key",
-        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted by the service's explicit tenant allowlist, scope allowlist, and audit-read setting; it does not bypass tenant or scope enforcement."
+        "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted by explicit tenant and scope allowlists, can be limited to specific endpoints, and never bypasses tenant, scope, or audit-read enforcement."
       }
     },
     "schemas": {
@@ -184,7 +184,8 @@
               }
             }
           }
-        }
+        },
+        "description": "Requires decisions:write. Legacy API-key callers are subject to the same tenant and scope checks as JWT callers and may be further reduced to explicitly configured endpoints."
       },
       "get": {
         "summary": "Fetch decision by transactionId",
@@ -262,7 +263,8 @@
           "403": {
             "description": "Forbidden"
           }
-        }
+        },
+        "description": "Requires decisions:read. Legacy API-key callers are subject to the same tenant and scope checks as JWT callers and may be further reduced to explicitly configured endpoints."
       }
     },
     "/openapi.json": {
@@ -279,7 +281,7 @@
     "/v1/audit/recent": {
       "get": {
         "summary": "List recent audit events",
-        "description": "Requires audit:read. Access is allowed only when the caller has the scope, the configured allowlists permit it, and audit-read access is explicitly enabled on the service.",
+        "description": "Requires audit:read. Access is allowed only when the caller has the scope, the configured allowlists permit it, audit-read access is explicitly enabled on the service, and any legacy endpoint restrictions include this operation.",
         "parameters": [
           {
             "name": "X-Tenant-Id",

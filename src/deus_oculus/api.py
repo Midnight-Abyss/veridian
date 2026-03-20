@@ -65,8 +65,9 @@ class ServiceConfig:
     enable_legacy_api_key: bool = False
     api_key: str = ""
     legacy_api_key_header: str = "X-API-Key"
-    legacy_api_key_tenants: tuple[str, ...] = ()
-    legacy_api_key_scopes: tuple[str, ...] = ()
+    legacy_api_key_allowed_tenants: tuple[str, ...] = ()
+    legacy_api_key_allowed_scopes: tuple[str, ...] = ()
+    legacy_api_key_allowed_endpoints: tuple[str, ...] = ()
     max_request_bytes: int = 1_048_576
     max_batch_items: int = 100
 
@@ -76,6 +77,7 @@ class AuthContext:
     subject: str
     scopes: set[str]
     tenants: set[str]
+    allowed_endpoints: set[str] | None = None
 
 
 class Repository(Protocol):
@@ -596,6 +598,10 @@ def _configured_allowed_scopes(config: ServiceConfig) -> set[str]:
     return allowed
 
 
+def _normalized_legacy_endpoint_restrictions(config: ServiceConfig) -> set[str]:
+    return {item.strip() for item in config.legacy_api_key_allowed_endpoints if item.strip()}
+
+
 def _apply_auth_constraints(ctx: AuthContext, config: ServiceConfig) -> AuthContext:
     scopes = set(ctx.scopes)
     tenants = set(ctx.tenants)
@@ -610,21 +616,34 @@ def _apply_auth_constraints(ctx: AuthContext, config: ServiceConfig) -> AuthCont
     if configured_tenants:
         tenants &= configured_tenants
 
-    return AuthContext(subject=ctx.subject, scopes=scopes, tenants=tenants)
+    return AuthContext(
+        subject=ctx.subject,
+        scopes=scopes,
+        tenants=tenants,
+        allowed_endpoints=None if ctx.allowed_endpoints is None else set(ctx.allowed_endpoints),
+    )
 
 
 def _legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
     if not config.enable_legacy_api_key:
         return None
 
-    scopes = _configured_allowed_scopes(config)
-    tenants = set(config.allowed_tenants)
+    scopes = set(config.legacy_api_key_allowed_scopes)
+    if not config.allow_audit_read:
+        scopes.discard("audit:read")
+    tenants = set(config.legacy_api_key_allowed_tenants)
+    allowed_endpoints = _normalized_legacy_endpoint_restrictions(config)
     if not config.api_key or not scopes or not tenants:
         raise RuntimeError(
-            "legacy API key auth requires api_key, allowed_scopes, and allowed_tenants to be configured"
+            "legacy API key auth requires api_key, legacy_api_key_allowed_scopes, and legacy_api_key_allowed_tenants to be configured"
         )
 
-    return AuthContext(subject="legacy-api-key", scopes=scopes, tenants=tenants)
+    return AuthContext(
+        subject="legacy-api-key",
+        scopes=scopes,
+        tenants=tenants,
+        allowed_endpoints=allowed_endpoints or None,
+    )
 
 
 def _validate_service_config(config: ServiceConfig) -> None:
@@ -632,6 +651,25 @@ def _validate_service_config(config: ServiceConfig) -> None:
         raise RuntimeError("allowed_scopes must enumerate concrete scopes; wildcard '*' is not permitted")
     if any(item == "*" for item in config.allowed_tenants):
         raise RuntimeError("allowed_tenants must enumerate concrete tenants; wildcard '*' is not permitted")
+    if any(item == "*" for item in config.legacy_api_key_allowed_scopes):
+        raise RuntimeError("legacy_api_key_allowed_scopes must enumerate concrete scopes; wildcard '*' is not permitted")
+    if any(item == "*" for item in config.legacy_api_key_allowed_tenants):
+        raise RuntimeError("legacy_api_key_allowed_tenants must enumerate concrete tenants; wildcard '*' is not permitted")
+    if config.legacy_api_key_header.lower() == "authorization":
+        raise RuntimeError("legacy_api_key_header must not reuse the Authorization header")
+    valid_legacy_endpoints = {
+        "GET /v1/decisions",
+        "GET /v1/decisions/recent",
+        "GET /v1/audit/recent",
+        "POST /v1/decisions",
+        "POST /v1/decisions/batch",
+    }
+    invalid_legacy_endpoints = sorted(_normalized_legacy_endpoint_restrictions(config) - valid_legacy_endpoints)
+    if invalid_legacy_endpoints:
+        raise RuntimeError(
+            "legacy_api_key_allowed_endpoints must enumerate supported protected endpoints exactly; "
+            f"invalid values: {', '.join(invalid_legacy_endpoints)}"
+        )
     _legacy_auth_context(config)
 
 
@@ -692,7 +730,7 @@ def _decode_jwt(token: str, config: ServiceConfig) -> AuthContext | None:
     if not scopes or not tenants:
         return None
 
-    return AuthContext(subject=subject, scopes=scopes, tenants=tenants)
+    return AuthContext(subject=subject, scopes=scopes, tenants=tenants, allowed_endpoints=None)
 
 
 def _json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict[str, Any], request_id: str) -> None:
@@ -765,6 +803,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
         def _authorize(self, request_id: str, method: str, path: str, start_time: float, required_scope: str) -> AuthContext | None:
             ctx: AuthContext | None = None
+            endpoint = f"{method} {path}"
 
             auth = self.headers.get("Authorization", "")
             if auth.startswith("Bearer "):
@@ -793,6 +832,17 @@ def make_handler(repo: Repository, config: ServiceConfig):
             if required_scope not in ctx.scopes:
                 self._respond_error(method, path, HTTPStatus.FORBIDDEN, "forbidden", f"missing scope: {required_scope}", request_id, start_time)
                 return None
+            if ctx.allowed_endpoints is not None and endpoint not in ctx.allowed_endpoints:
+                self._respond_error(
+                    method,
+                    path,
+                    HTTPStatus.FORBIDDEN,
+                    "endpoint_forbidden",
+                    f"credential is not permitted for endpoint: {endpoint}",
+                    request_id,
+                    start_time,
+                )
+                return None
             return ctx
 
         def _tenant_id(self, ctx: AuthContext, request_id: str, method: str, path: str, start_time: float) -> str | None:
@@ -801,7 +851,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "tenant_required", "X-Tenant-Id header is required", request_id, start_time)
                 return None
             if tenant_id not in ctx.tenants:
-                self._respond_error(method, path, HTTPStatus.FORBIDDEN, "tenant_forbidden", "token does not permit this tenant", request_id, start_time)
+                self._respond_error(method, path, HTTPStatus.FORBIDDEN, "tenant_forbidden", "credential does not permit this tenant", request_id, start_time)
                 return None
             return tenant_id
 
@@ -1116,8 +1166,8 @@ def parse_args() -> ServiceConfig:
     parser.add_argument("--jwt-secret", default=os.getenv("DEUS_OCULUS_JWT_SECRET", "dev-jwt-secret"))
     parser.add_argument("--jwt-issuer", default=os.getenv("DEUS_OCULUS_JWT_ISSUER", "deus-oculus"))
     parser.add_argument("--jwt-audience", default=os.getenv("DEUS_OCULUS_JWT_AUDIENCE", "deus-oculus-api"))
-    parser.add_argument("--allowed-tenants", default=os.getenv("DEUS_OCULUS_ALLOWED_TENANTS", os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", "")))
-    parser.add_argument("--allowed-scopes", default=os.getenv("DEUS_OCULUS_ALLOWED_SCOPES", os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", "")))
+    parser.add_argument("--allowed-tenants", default=os.getenv("DEUS_OCULUS_ALLOWED_TENANTS", ""))
+    parser.add_argument("--allowed-scopes", default=os.getenv("DEUS_OCULUS_ALLOWED_SCOPES", ""))
     parser.add_argument(
         "--allow-audit-read",
         action=argparse.BooleanOptionalAction,
@@ -1126,8 +1176,29 @@ def parse_args() -> ServiceConfig:
     parser.add_argument("--enable-legacy-api-key", action="store_true", default=_env_flag("DEUS_OCULUS_ENABLE_LEGACY_API_KEY"))
     parser.add_argument("--api-key", default=os.getenv("DEUS_OCULUS_API_KEY", "dev-api-key"))
     parser.add_argument("--legacy-api-key-header", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_HEADER", "X-API-Key"))
-    parser.add_argument("--legacy-api-key-tenants", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", ""))
-    parser.add_argument("--legacy-api-key-scopes", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", ""))
+    parser.add_argument(
+        "--legacy-api-key-allowed-tenants",
+        "--legacy-api-key-tenants",
+        dest="legacy_api_key_allowed_tenants",
+        default=os.getenv(
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_TENANTS",
+            os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", ""),
+        ),
+    )
+    parser.add_argument(
+        "--legacy-api-key-allowed-scopes",
+        "--legacy-api-key-scopes",
+        dest="legacy_api_key_allowed_scopes",
+        default=os.getenv(
+            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_SCOPES",
+            os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", ""),
+        ),
+    )
+    parser.add_argument(
+        "--legacy-api-key-allowed-endpoints",
+        dest="legacy_api_key_allowed_endpoints",
+        default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_ENDPOINTS", ""),
+    )
     parser.add_argument("--max-request-bytes", default=int(os.getenv("DEUS_OCULUS_MAX_REQUEST_BYTES", "1048576")), type=int)
     parser.add_argument("--max-batch-items", default=int(os.getenv("DEUS_OCULUS_MAX_BATCH_ITEMS", "100")), type=int)
     args = parser.parse_args()
@@ -1148,8 +1219,9 @@ def parse_args() -> ServiceConfig:
         enable_legacy_api_key=args.enable_legacy_api_key,
         api_key=args.api_key,
         legacy_api_key_header=args.legacy_api_key_header,
-        legacy_api_key_tenants=_split_csv_items(args.legacy_api_key_tenants),
-        legacy_api_key_scopes=_split_csv_items(args.legacy_api_key_scopes),
+        legacy_api_key_allowed_tenants=_split_csv_items(args.legacy_api_key_allowed_tenants),
+        legacy_api_key_allowed_scopes=_split_csv_items(args.legacy_api_key_allowed_scopes),
+        legacy_api_key_allowed_endpoints=_split_csv_items(args.legacy_api_key_allowed_endpoints),
         max_request_bytes=max(1024, args.max_request_bytes),
         max_batch_items=max(1, args.max_batch_items),
     )
@@ -1178,8 +1250,9 @@ def main() -> int:
         "allow_audit_read": config.allow_audit_read,
         "legacy_api_key_enabled": config.enable_legacy_api_key,
         "legacy_api_key_header": config.legacy_api_key_header,
-        "legacy_api_key_tenants": list(config.legacy_api_key_tenants),
-        "legacy_api_key_scopes": list(config.legacy_api_key_scopes),
+        "legacy_api_key_allowed_tenants": list(config.legacy_api_key_allowed_tenants),
+        "legacy_api_key_allowed_scopes": list(config.legacy_api_key_allowed_scopes),
+        "legacy_api_key_allowed_endpoints": list(config.legacy_api_key_allowed_endpoints),
         "max_request_bytes": config.max_request_bytes,
         "max_batch_items": config.max_batch_items,
         "rate_limit_per_minute": config.rate_limit_per_minute,

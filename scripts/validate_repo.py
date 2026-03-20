@@ -272,7 +272,7 @@ def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
         raise SchemaValidationError("legacyApiKey OpenAPI header drifted from ServiceConfig default header")
 
     description = str(legacy_scheme.get("description", "")).lower()
-    required_terms = ("tenant", "scope", "constrained")
+    required_terms = ("tenant", "scope", "constrained", "endpoint")
     if not all(term in description for term in required_terms):
         raise SchemaValidationError("legacyApiKey description must document tenant/scope-constrained behavior")
 
