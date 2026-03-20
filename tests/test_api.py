@@ -760,6 +760,28 @@ class ApiTests(unittest.TestCase):
             urlopen(req)
         self.assertEqual(ctx.exception.code, 403)
 
+    def test_legacy_api_key_denied_for_server_allowed_but_unconfigured_tenant(self):
+        self._restart_server(
+            allowed_tenants=(self.tenant, "bank-z"),
+            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:write",),
+            allow_audit_read=False,
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+        )
+
+        payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
+        req = Request(
+            self.base_url + "/v1/decisions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Tenant-Id": "bank-z", "X-API-Key": "legacy-secret"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
+
     def test_legacy_api_key_denied_for_ungranted_scope(self):
         self._restart_server(
             legacy_api_key_allowed_tenants=(self.tenant,),
@@ -775,6 +797,26 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
             method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(req)
+        self.assertEqual(ctx.exception.code, 403)
+
+    def test_legacy_api_key_denied_for_server_allowed_but_unconfigured_scope(self):
+        self._restart_server(
+            allowed_tenants=(self.tenant,),
+            allowed_scopes=("decisions:read", "audit:read"),
+            legacy_api_key_allowed_tenants=(self.tenant,),
+            legacy_api_key_allowed_scopes=("decisions:read",),
+            allow_audit_read=True,
+            enable_legacy_api_key=True,
+            api_key="legacy-secret",
+        )
+
+        req = Request(
+            self.base_url + "/v1/audit/recent?limit=10",
+            headers={"X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            method="GET",
         )
         with self.assertRaises(HTTPError) as ctx:
             urlopen(req)

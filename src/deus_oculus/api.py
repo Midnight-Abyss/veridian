@@ -682,10 +682,10 @@ def _legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
     if not config.enable_legacy_api_key:
         return None
 
-    scopes = set(config.legacy_api_key_allowed_scopes or config.allowed_scopes)
+    scopes = set(config.legacy_api_key_allowed_scopes)
     if not config.allow_audit_read:
         scopes.discard("audit:read")
-    tenants = set(config.legacy_api_key_allowed_tenants or config.allowed_tenants)
+    tenants = set(config.legacy_api_key_allowed_tenants)
     allowed_endpoints = _normalized_legacy_endpoint_restrictions(config)
     if not config.api_key or not scopes or not tenants:
         raise RuntimeError(
