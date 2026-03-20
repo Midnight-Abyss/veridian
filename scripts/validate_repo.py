@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 import sys
 from typing import Any
@@ -59,6 +60,13 @@ def _is_type(value: Any, expected: str) -> bool:
     return True
 
 
+def _validate_date_time(value: str, path: str) -> None:
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise SchemaValidationError(f"{path}: invalid date-time format") from exc
+
+
 def validate_against_schema(schema: dict[str, Any], value: Any, path: str = "$") -> None:
     schema_type = schema.get("type")
     if isinstance(schema_type, str) and not _is_type(value, schema_type):
@@ -71,6 +79,8 @@ def validate_against_schema(schema: dict[str, Any], value: Any, path: str = "$")
         min_length = schema.get("minLength")
         if isinstance(min_length, int) and len(value) < min_length:
             raise SchemaValidationError(f"{path}: string length < {min_length}")
+        if schema.get("format") == "date-time":
+            _validate_date_time(value, path)
 
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         minimum = schema.get("minimum")
@@ -310,8 +320,14 @@ def validate_request_runtime_acceptance_alignment(schema: dict[str, Any], openap
             key: value for key, value in json.loads(json.dumps(example)).items() if key != "transactionId"
         },
         "invalid_rule_weight": json.loads(json.dumps(example)),
+        "invalid_timestamp": json.loads(json.dumps(example)),
+        "unexpected_typology_field": json.loads(json.dumps(example)),
+        "empty_ai_reasons": json.loads(json.dumps(example)),
     }
     scenarios["invalid_rule_weight"]["ruleSignals"][0]["weight"] = 1.5
+    scenarios["invalid_timestamp"]["timestamp"] = "not-a-timestamp"
+    scenarios["unexpected_typology_field"]["typologies"][0]["extra"] = True
+    scenarios["empty_ai_reasons"]["ai"]["reasons"] = []
 
     for name, payload in scenarios.items():
         schema_accepts = openapi_accepts = runtime_accepts = True
@@ -341,8 +357,8 @@ def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
         api_module.ServiceConfig(
             enable_legacy_api_key=True,
             api_key="legacy-secret",
-            allowed_tenants=("bank-a",),
-            allowed_scopes=("decisions:write",),
+            legacy_api_key_allowed_tenants=("bank-a",),
+            legacy_api_key_allowed_scopes=("decisions:write",),
         )
     )
 

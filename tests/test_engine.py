@@ -94,6 +94,24 @@ class EngineTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"ai\.reasons\[0\] must be a non-empty string"):
             evaluate_transaction(env)
 
+    def test_validation_rejects_invalid_timestamp_format(self):
+        env = self.load_example()
+        env["timestamp"] = "not-a-timestamp"
+        with self.assertRaisesRegex(ValueError, "timestamp must be a valid RFC 3339 date-time"):
+            evaluate_transaction(env)
+
+    def test_validation_rejects_nested_unexpected_typology_field(self):
+        env = self.load_example()
+        env["typologies"][0]["unexpected"] = True
+        with self.assertRaisesRegex(ValueError, r"typologies\[0\] contains unexpected field\(s\): unexpected"):
+            evaluate_transaction(env)
+
+    def test_validation_rejects_empty_optional_ai_reasons_array(self):
+        env = self.load_example()
+        env["ai"]["reasons"] = []
+        with self.assertRaisesRegex(ValueError, r"ai\.reasons must be a non-empty array"):
+            evaluate_transaction(env)
+
     def test_validation_rejects_client_supplied_deterministic_decision(self):
         env = self.load_example()
         env["deterministicDecision"] = "review"

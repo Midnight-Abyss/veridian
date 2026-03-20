@@ -17,6 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from deus_oculus.api import (
+    RepositoryConflictError,
     RepositoryTransientError,
     SQLiteDecisionRepository,
     ServiceConfig,
@@ -373,6 +374,9 @@ class ApiTests(unittest.TestCase):
             ("empty_typologies", lambda payload: payload.__setitem__("typologies", []), "typologies"),
             ("invalid_rule_weight", lambda payload: payload["ruleSignals"][0].__setitem__("weight", 1.5), "ruleSignals[0].weight"),
             ("empty_ai_reason", lambda payload: payload["ai"].__setitem__("reasons", [""]), "ai.reasons[0]"),
+            ("invalid_timestamp", lambda payload: payload.__setitem__("timestamp", "not-a-timestamp"), "timestamp"),
+            ("unexpected_typology_field", lambda payload: payload["typologies"][0].__setitem__("extra", True), "typologies[0]"),
+            ("empty_optional_ai_reasons", lambda payload: payload["ai"].__setitem__("reasons", []), "ai.reasons"),
         ]
 
         for name, mutate, expected_fragment in cases:
