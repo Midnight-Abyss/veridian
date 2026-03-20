@@ -18,6 +18,61 @@
         "name": "X-API-Key",
         "description": "Optional constrained compatibility mode when the server enables legacy API-key auth. The configured key is restricted by the service's explicit tenant allowlist, scope allowlist, and audit-read setting; it does not bypass tenant or scope enforcement."
       }
+    },
+    "schemas": {
+      "DecisionEnvelopeRequest": {
+        "$ref": "../../contracts/decision-envelope.schema.json"
+      },
+      "DecisionResult": {
+        "type": "object",
+        "required": [
+          "deterministicDecision",
+          "finalDecision",
+          "audit"
+        ],
+        "properties": {
+          "deterministicDecision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "review",
+              "block"
+            ],
+            "description": "Server-derived deterministic decision."
+          },
+          "finalDecision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "review",
+              "block"
+            ],
+            "description": "Server decision after optional AI policy escalation."
+          },
+          "audit": {
+            "type": "object",
+            "required": [
+              "hashAlgo",
+              "artifactHash"
+            ],
+            "properties": {
+              "hashAlgo": {
+                "type": "string",
+                "minLength": 1
+              },
+              "artifactHash": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "idempotent": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "security": [
@@ -92,7 +147,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Decision"
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Validation error"
@@ -118,126 +180,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "transactionId",
-                  "timestamp",
-                  "deterministicScore",
-                  "typologies",
-                  "ruleSignals"
-                ],
-                "properties": {
-                  "transactionId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "timestamp": {
-                    "type": "string",
-                    "format": "date-time"
-                  },
-                  "deterministicScore": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1
-                  },
-                  "typologies": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "name",
-                        "score"
-                      ],
-                      "properties": {
-                        "name": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "score": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "minItems": 1
-                  },
-                  "ruleSignals": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": [
-                        "ruleId",
-                        "triggered"
-                      ],
-                      "properties": {
-                        "ruleId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "triggered": {
-                          "type": "boolean"
-                        },
-                        "weight": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "minItems": 1
-                  },
-                  "ai": {
-                    "type": "object",
-                    "properties": {
-                      "riskScore": {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 1
-                      },
-                      "reasons": {
-                        "type": "array",
-                        "items": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "minItems": 1
-                      },
-                      "mode": {
-                        "type": "string",
-                        "enum": [
-                          "offline",
-                          "shadow",
-                          "advisory",
-                          "gated"
-                        ]
-                      }
-                    },
-                    "additionalProperties": false
-                  },
-                  "audit": {
-                    "type": "object",
-                    "properties": {
-                      "artifactHash": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "hashAlgo": {
-                        "type": "string",
-                        "default": "SHA-256",
-                        "minLength": 1
-                      },
-                      "chainRef": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    },
-                    "additionalProperties": false
-                  }
-                },
-                "additionalProperties": false
+                "$ref": "#/components/schemas/DecisionEnvelopeRequest"
               }
             }
           }
@@ -265,7 +208,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Decision"
+            "description": "Decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionResult"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not found"
@@ -427,126 +377,7 @@
                     "maxItems": 100,
                     "description": "Server default; effective runtime limit is configurable via DEUS_OCULUS_MAX_BATCH_ITEMS/--max-batch-items.",
                     "items": {
-                      "type": "object",
-                      "required": [
-                        "transactionId",
-                        "timestamp",
-                        "deterministicScore",
-                        "typologies",
-                        "ruleSignals"
-                      ],
-                      "properties": {
-                        "transactionId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "timestamp": {
-                          "type": "string",
-                          "format": "date-time"
-                        },
-                        "deterministicScore": {
-                          "type": "number",
-                          "minimum": 0,
-                          "maximum": 1
-                        },
-                        "typologies": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "required": [
-                              "name",
-                              "score"
-                            ],
-                            "properties": {
-                              "name": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "score": {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 1
-                              }
-                            },
-                            "additionalProperties": false
-                          },
-                          "minItems": 1
-                        },
-                        "ruleSignals": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "required": [
-                              "ruleId",
-                              "triggered"
-                            ],
-                            "properties": {
-                              "ruleId": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "triggered": {
-                                "type": "boolean"
-                              },
-                              "weight": {
-                                "type": "number",
-                                "minimum": 0,
-                                "maximum": 1
-                              }
-                            },
-                            "additionalProperties": false
-                          },
-                          "minItems": 1
-                        },
-                        "ai": {
-                          "type": "object",
-                          "properties": {
-                            "riskScore": {
-                              "type": "number",
-                              "minimum": 0,
-                              "maximum": 1
-                            },
-                            "reasons": {
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "minLength": 1
-                              },
-                              "minItems": 1
-                            },
-                            "mode": {
-                              "type": "string",
-                              "enum": [
-                                "offline",
-                                "shadow",
-                                "advisory",
-                                "gated"
-                              ]
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "audit": {
-                          "type": "object",
-                          "properties": {
-                            "artifactHash": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "hashAlgo": {
-                              "type": "string",
-                              "default": "SHA-256",
-                              "minLength": 1
-                            },
-                            "chainRef": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          },
-                          "additionalProperties": false
-                        }
-                      },
-                      "additionalProperties": false
+                      "$ref": "#/components/schemas/DecisionEnvelopeRequest"
                     }
                   }
                 },

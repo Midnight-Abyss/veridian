@@ -261,10 +261,14 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(decision_body["required"])
         self.assertIn("application/json", decision_body["content"])
         decision_schema = decision_body["content"]["application/json"]["schema"]
-        self.assertNotIn("deterministicDecision", decision_schema["properties"])
-        self.assertNotIn("deterministicDecision", decision_schema["required"])
+        self.assertEqual(decision_schema["$ref"], "#/components/schemas/DecisionEnvelopeRequest")
+        self.assertEqual(
+            spec["components"]["schemas"]["DecisionEnvelopeRequest"]["$ref"],
+            "../../contracts/decision-envelope.schema.json",
+        )
         batch_items_schema = spec["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["items"]
         self.assertEqual(batch_items_schema["maxItems"], 100)
+        self.assertEqual(batch_items_schema["items"]["$ref"], "#/components/schemas/DecisionEnvelopeRequest")
 
     def test_api_accepts_payload_that_matches_contract(self):
         schema = vr.load_json(CONTRACT_PATH)
