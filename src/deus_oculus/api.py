@@ -8,30 +8,74 @@ Production-oriented baseline features:
 - decision and audit retrieval endpoints
 - in-memory per-tenant rate limiting
 - Prometheus-style metrics endpoint
+- graceful shutdown signal handling
+
+This module is the HTTP handler layer only. Business logic, config,
+auth, persistence, and middleware live in their own modules.
 """
 
 from __future__ import annotations
 
-import argparse
-import base64
 import copy
-import hashlib
-import hmac
 import json
-import os
-import sqlite3
+import signal
+import sys
 import threading
 import time
 import uuid
-from collections import defaultdict, deque
-from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .engine import evaluate_transaction
+# --- New modular imports ---
+from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
+from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+from .engine import evaluate_transaction, evaluate_with_rules
+from .middleware import (
+    HandlerSharedState,
+    InMemoryMetrics,
+    TenantRateLimiter,
+    clone_payload,
+    json_response,
+)
+from .repositories import (
+    Repository,
+    RepositoryConflictError,
+    RepositoryError,
+    RepositoryPersistenceError,
+    RepositoryTransientError,
+    RepositoryUnavailableError,
+    SQLiteDecisionRepository,
+    PostgresDecisionRepository,
+    create_repository,
+    IDEMPOTENT_REPLAY_ATTEMPTS,
+    IDEMPOTENT_REPLAY_DELAY_S,
+)
+
+# --- Backward-compatible re-exports ---
+# Tests and external code import these from deus_oculus.api
+__all__ = [
+    "ServiceConfig",
+    "AuthContext",
+    "Repository",
+    "RepositoryError",
+    "RepositoryConflictError",
+    "RepositoryTransientError",
+    "RepositoryUnavailableError",
+    "RepositoryPersistenceError",
+    "SQLiteDecisionRepository",
+    "PostgresDecisionRepository",
+    "TenantRateLimiter",
+    "InMemoryMetrics",
+    "HandlerSharedState",
+    "create_server",
+    "create_repository",
+    "make_handler",
+    "parse_args",
+    "main",
+]
 
 OPENAPI_SPEC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.json"
 DECISION_REQUEST_CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "decision-envelope.schema.json"
@@ -48,755 +92,12 @@ class DecisionThreadingHTTPServer(ThreadingHTTPServer):
     request_queue_size = 128
 
 
-@dataclass(frozen=True)
-class ServiceConfig:
-    host: str = "0.0.0.0"
-    port: int = 8080
-    db_path: str = "deus_oculus.db"
-    db_backend: str = "sqlite"
-    db_url: str = ""
-    default_ai_enforcement: bool = False
-    rate_limit_per_minute: int = 120
-    jwt_secret: str = "dev-jwt-secret"
-    jwt_issuer: str = "deus-oculus"
-    jwt_audience: str = "deus-oculus-api"
-    allowed_tenants: tuple[str, ...] = ()
-    allowed_scopes: tuple[str, ...] = ()
-    allow_audit_read: bool = True
-    enable_legacy_api_key: bool = False
-    api_key: str = ""
-    legacy_api_key_header: str = "X-API-Key"
-    legacy_api_key_allowed_tenants: tuple[str, ...] = ()
-    legacy_api_key_allowed_scopes: tuple[str, ...] = ()
-    legacy_api_key_allowed_endpoints: tuple[str, ...] = ()
-    max_request_bytes: int = 1_048_576
-    max_batch_items: int = 100
+# Keep old private helpers as re-exports for test compatibility
+_clone_payload = clone_payload
+_json_response = json_response
 
 
-@dataclass(frozen=True)
-class AuthContext:
-    subject: str
-    scopes: set[str]
-    tenants: set[str]
-    allowed_endpoints: set[str] | None = None
-
-
-class Repository(Protocol):
-    def ping(self) -> bool: ...
-    def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None: ...
-    def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict[str, Any]]: ...
-    def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]: ...
-    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None) -> None: ...
-    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None: ...
-
-
-class RepositoryError(RuntimeError):
-    """Base repository error."""
-
-
-class RepositoryUnavailableError(RepositoryError):
-    """Repository is unavailable or not ready."""
-
-
-class RepositoryTransientError(RepositoryError):
-    """Transient repository error; callers may retry."""
-
-
-class RepositoryPersistenceError(RepositoryError):
-    """Persistent repository write or read failure."""
-
-
-class RepositoryConflictError(RepositoryPersistenceError):
-    """Concurrent idempotent write conflict."""
-
-    def __init__(self, message: str, existing_response: dict[str, Any] | None = None) -> None:
-        super().__init__(message)
-        self.existing_response = existing_response
-
-
-_IDEMPOTENT_REPLAY_ATTEMPTS = 5
-_IDEMPOTENT_REPLAY_DELAY_S = 0.02
-
-
-def _decision_saved_audit_details(response_payload: dict[str, Any]) -> dict[str, Any]:
-    """Build the audit payload for a persisted decision.
-
-    Repository implementations use this before starting the write so the
-    decision row and its corresponding ``decision.saved`` audit event share one
-    deterministic payload and can be committed atomically.
-    """
-
-    return {
-        "finalDecision": response_payload["finalDecision"],
-        "deterministicDecision": response_payload["deterministicDecision"],
-        "artifactHash": response_payload["audit"]["artifactHash"],
-    }
-
-
-class SQLiteDecisionRepository:
-    def __init__(self, db_path: str) -> None:
-        self.db_path = db_path
-        self._init_db()
-
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout = 5000")
-        return conn
-
-    def ping(self) -> bool:
-        try:
-            with self._connect() as conn:
-                conn.execute("SELECT 1")
-            return True
-        except sqlite3.Error:
-            return False
-
-    def _init_db(self) -> None:
-        with self._connect() as conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS decisions (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    tenant_id TEXT NOT NULL,
-                    transaction_id TEXT NOT NULL,
-                    request_json TEXT NOT NULL,
-                    response_json TEXT NOT NULL,
-                    deterministic_decision TEXT NOT NULL,
-                    final_decision TEXT NOT NULL,
-                    artifact_hash TEXT NOT NULL,
-                    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                    UNIQUE(tenant_id, transaction_id)
-                )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS audit_events (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    tenant_id TEXT NOT NULL,
-                    transaction_id TEXT,
-                    event_type TEXT NOT NULL,
-                    details_json TEXT NOT NULL,
-                    created_at TEXT DEFAULT CURRENT_TIMESTAMP
-                )
-                """
-            )
-            conn.commit()
-
-    def _existing_response(self, conn: sqlite3.Connection, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
-        row = conn.execute(
-            "SELECT response_json FROM decisions WHERE tenant_id = ? AND transaction_id = ?",
-            (tenant_id, transaction_id),
-        ).fetchone()
-        return None if not row else json.loads(row["response_json"])
-
-    def _classify_sqlite_error(self, exc: sqlite3.Error, *, operation: str) -> RepositoryError:
-        message = str(exc).lower()
-        if isinstance(exc, sqlite3.IntegrityError):
-            return RepositoryPersistenceError(f"{operation} failed")
-        if "locked" in message or "busy" in message:
-            return RepositoryTransientError(f"{operation} temporarily unavailable")
-        if isinstance(exc, sqlite3.OperationalError):
-            return RepositoryUnavailableError(f"{operation} unavailable")
-        return RepositoryPersistenceError(f"{operation} failed")
-
-    def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
-        try:
-            with self._connect() as conn:
-                return self._existing_response(conn, tenant_id, transaction_id)
-        except sqlite3.Error as exc:
-            raise self._classify_sqlite_error(exc, operation="decision lookup") from exc
-
-    def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        try:
-            with self._connect() as conn:
-                rows = conn.execute(
-                    """
-                    SELECT transaction_id, deterministic_decision, final_decision, artifact_hash, created_at
-                    FROM decisions WHERE tenant_id = ? ORDER BY id DESC LIMIT ?
-                    """,
-                    (tenant_id, limit),
-                ).fetchall()
-            return [dict(row) for row in rows]
-        except sqlite3.Error as exc:
-            raise self._classify_sqlite_error(exc, operation="decision list") from exc
-
-    def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
-        try:
-            with self._connect() as conn:
-                rows = conn.execute(
-                    """
-                    SELECT transaction_id, event_type, details_json, created_at
-                    FROM audit_events WHERE tenant_id = ? ORDER BY id DESC LIMIT ?
-                    """,
-                    (tenant_id, limit),
-                ).fetchall()
-        except sqlite3.Error as exc:
-            raise self._classify_sqlite_error(exc, operation="audit list") from exc
-        items: list[dict[str, Any]] = []
-        for row in rows:
-            item = dict(row)
-            item["details"] = json.loads(item.pop("details_json"))
-            items.append(item)
-        return items
-
-    def _insert_audit_event(self, conn: sqlite3.Connection, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None) -> None:
-        conn.execute(
-            "INSERT INTO audit_events (tenant_id, transaction_id, event_type, details_json) VALUES (?, ?, ?, ?)",
-            (tenant_id, transaction_id, event_type, json.dumps(details, sort_keys=True)),
-        )
-
-    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None) -> None:
-        try:
-            with self._connect() as conn:
-                self._insert_audit_event(conn, tenant_id, event_type, details, transaction_id)
-                conn.commit()
-        except sqlite3.Error as exc:
-            raise self._classify_sqlite_error(exc, operation="audit write") from exc
-
-    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None:
-        audit_details = _decision_saved_audit_details(response_payload)
-        try:
-            with self._connect() as conn:
-                try:
-                    # Persist the decision row and its saved-audit event in the same
-                    # transaction so callers never observe a committed decision with
-                    # an unknown audit outcome.
-                    inserted = conn.execute(
-                        """
-                        INSERT OR IGNORE INTO decisions (
-                            tenant_id, transaction_id, request_json, response_json,
-                            deterministic_decision, final_decision, artifact_hash
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (
-                            tenant_id,
-                            transaction_id,
-                            json.dumps(request_payload, sort_keys=True),
-                            json.dumps(response_payload, sort_keys=True),
-                            response_payload["deterministicDecision"],
-                            response_payload["finalDecision"],
-                            response_payload["audit"]["artifactHash"],
-                        ),
-                    )
-                    if inserted.rowcount == 0:
-                        existing = self._existing_response(conn, tenant_id, transaction_id)
-                        conn.rollback()
-                        raise RepositoryConflictError(
-                            "decision already exists",
-                            existing_response=existing,
-                        )
-                    self._insert_audit_event(
-                        conn,
-                        tenant_id=tenant_id,
-                        transaction_id=transaction_id,
-                        event_type="decision.saved",
-                        details=audit_details,
-                    )
-                    conn.commit()
-                except sqlite3.Error as exc:
-                    conn.rollback()
-                    raise self._classify_sqlite_error(exc, operation="decision write") from exc
-        except RepositoryError:
-            raise
-
-
-class PostgresDecisionRepository:
-    """PostgreSQL repository backend.
-
-    Requires psycopg package at runtime when selected.
-    """
-
-    def __init__(self, db_url: str) -> None:
-        try:
-            import psycopg  # type: ignore
-        except Exception as exc:
-            raise RuntimeError("psycopg is required for postgres backend") from exc
-        self._psycopg = psycopg
-        self.db_url = db_url
-        self._init_db()
-
-    def _connect(self):
-        return self._psycopg.connect(self.db_url)
-
-    def ping(self) -> bool:
-        try:
-            with self._connect() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT 1")
-            return True
-        except Exception:
-            return False
-
-    def _init_db(self) -> None:
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS decisions (
-                        id BIGSERIAL PRIMARY KEY,
-                        tenant_id TEXT NOT NULL,
-                        transaction_id TEXT NOT NULL,
-                        request_json JSONB NOT NULL,
-                        response_json JSONB NOT NULL,
-                        deterministic_decision TEXT NOT NULL,
-                        final_decision TEXT NOT NULL,
-                        artifact_hash TEXT NOT NULL,
-                        created_at TIMESTAMPTZ DEFAULT NOW(),
-                        UNIQUE(tenant_id, transaction_id)
-                    )
-                    """
-                )
-                cur.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS audit_events (
-                        id BIGSERIAL PRIMARY KEY,
-                        tenant_id TEXT NOT NULL,
-                        transaction_id TEXT,
-                        event_type TEXT NOT NULL,
-                        details_json JSONB NOT NULL,
-                        created_at TIMESTAMPTZ DEFAULT NOW()
-                    )
-                    """
-                )
-            conn.commit()
-
-    def _classify_postgres_error(self, exc: Exception, *, operation: str) -> RepositoryError:
-        sqlstate = getattr(exc, "sqlstate", None)
-        if sqlstate in {"23505"}:
-            return RepositoryPersistenceError(f"{operation} failed")
-        if sqlstate in {"40001", "40P01", "55P03", "57P01", "53300"}:
-            return RepositoryTransientError(f"{operation} temporarily unavailable")
-        if sqlstate and sqlstate.startswith("08"):
-            return RepositoryUnavailableError(f"{operation} unavailable")
-        return RepositoryPersistenceError(f"{operation} failed")
-
-    def _existing_response(self, conn, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT response_json FROM decisions WHERE tenant_id = %s AND transaction_id = %s",
-                (tenant_id, transaction_id),
-            )
-            row = cur.fetchone()
-        return None if not row else row[0]
-
-    def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None:
-        try:
-            with self._connect() as conn:
-                return self._existing_response(conn, tenant_id, transaction_id)
-        except Exception as exc:
-            raise self._classify_postgres_error(exc, operation="decision lookup") from exc
-
-    def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict[str, Any]]:
-        try:
-            with self._connect() as conn:
-                with conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
-                    cur.execute(
-                        """
-                        SELECT transaction_id, deterministic_decision, final_decision, artifact_hash, created_at
-                        FROM decisions WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
-                        """,
-                        (tenant_id, limit),
-                    )
-                    rows = cur.fetchall()
-            return [dict(row) for row in rows]
-        except Exception as exc:
-            raise self._classify_postgres_error(exc, operation="decision list") from exc
-
-    def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
-        try:
-            with self._connect() as conn:
-                with conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
-                    cur.execute(
-                        """
-                        SELECT transaction_id, event_type, details_json, created_at
-                        FROM audit_events WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
-                        """,
-                        (tenant_id, limit),
-                    )
-                    rows = cur.fetchall()
-        except Exception as exc:
-            raise self._classify_postgres_error(exc, operation="audit list") from exc
-        out: list[dict[str, Any]] = []
-        for row in rows:
-            item = dict(row)
-            item["details"] = item.pop("details_json")
-            out.append(item)
-        return out
-
-    def _insert_audit_event(self, conn, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None) -> None:
-        with conn.cursor() as cur:
-            cur.execute(
-                "INSERT INTO audit_events (tenant_id, transaction_id, event_type, details_json) VALUES (%s, %s, %s, %s)",
-                (tenant_id, transaction_id, event_type, json.dumps(details, sort_keys=True)),
-            )
-
-    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None) -> None:
-        try:
-            with self._connect() as conn:
-                self._insert_audit_event(conn, tenant_id, event_type, details, transaction_id)
-                conn.commit()
-        except Exception as exc:
-            raise self._classify_postgres_error(exc, operation="audit write") from exc
-
-    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any]) -> None:
-        audit_details = _decision_saved_audit_details(response_payload)
-        try:
-            with self._connect() as conn:
-                try:
-                    # Keep the decision row and the decision.saved audit event in one
-                    # transaction so audit visibility is deterministic for callers.
-                    with conn.cursor() as cur:
-                        cur.execute(
-                            """
-                            INSERT INTO decisions (
-                                tenant_id, transaction_id, request_json, response_json,
-                                deterministic_decision, final_decision, artifact_hash
-                            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
-                            ON CONFLICT (tenant_id, transaction_id) DO NOTHING
-                            RETURNING id
-                            """,
-                            (
-                                tenant_id,
-                                transaction_id,
-                                json.dumps(request_payload, sort_keys=True),
-                                json.dumps(response_payload, sort_keys=True),
-                                response_payload["deterministicDecision"],
-                                response_payload["finalDecision"],
-                                response_payload["audit"]["artifactHash"],
-                            ),
-                        )
-                        inserted = cur.fetchone()
-                    if inserted is None:
-                        existing = self._existing_response(conn, tenant_id, transaction_id)
-                        conn.rollback()
-                        raise RepositoryConflictError(
-                            "decision already exists",
-                            existing_response=existing,
-                        )
-                    self._insert_audit_event(
-                        conn,
-                        tenant_id=tenant_id,
-                        transaction_id=transaction_id,
-                        event_type="decision.saved",
-                        details=audit_details,
-                    )
-                    conn.commit()
-                except RepositoryConflictError:
-                    raise
-                except Exception as exc:
-                    conn.rollback()
-                    raise self._classify_postgres_error(exc, operation="decision write") from exc
-        except RepositoryError:
-            raise
-
-
-def create_repository(config: ServiceConfig) -> Repository:
-    if config.db_backend == "sqlite":
-        return SQLiteDecisionRepository(config.db_path)
-    if config.db_backend == "postgres":
-        if not config.db_url:
-            raise RuntimeError("db_url is required for postgres backend")
-        return PostgresDecisionRepository(config.db_url)
-    raise RuntimeError(f"unsupported db backend: {config.db_backend}")
-
-
-@dataclass
-class _TenantRateWindow:
-    events: deque[float]
-    last_seen_at: float
-
-
-class TenantRateLimiter:
-    """Thread-safe per-tenant sliding-window limiter.
-
-    ``_tenant_windows`` is shared across handler threads, so the prune/check/
-    append flow must execute while holding one shared mutex. The ``*_locked``
-    helpers are intentionally not safe to call without that mutex; this keeps
-    the critical section explicit and prevents concurrent requests from racing
-    past the configured limit.
-    """
-
-    def __init__(self, limit_per_minute: int) -> None:
-        self.limit_per_minute = max(1, limit_per_minute)
-        self._state_lock = threading.Lock()
-        self._tenant_windows: dict[str, _TenantRateWindow] = {}
-
-    def _prune_stale_windows_locked(self, threshold: float) -> None:
-        stale_tenants = [
-            tenant_id
-            for tenant_id, window in self._tenant_windows.items()
-            if not window.events and window.last_seen_at < threshold
-        ]
-        for tenant_id in stale_tenants:
-            del self._tenant_windows[tenant_id]
-
-    def allow(self, tenant_id: str) -> bool:
-        now = time.monotonic()
-        threshold = now - 60.0
-        with self._state_lock:
-            return self._allow_locked(tenant_id, now=now, threshold=threshold)
-
-    def _allow_locked(self, tenant_id: str, *, now: float, threshold: float) -> bool:
-        window = self._tenant_windows.setdefault(
-            tenant_id,
-            _TenantRateWindow(events=deque(), last_seen_at=now),
-        )
-        self._refresh_window_locked(window, now=now, threshold=threshold)
-        allowed = len(window.events) < self.limit_per_minute
-        if allowed:
-            window.events.append(now)
-        self._prune_stale_windows_locked(threshold)
-        return allowed
-
-    def _refresh_window_locked(self, window: _TenantRateWindow, *, now: float, threshold: float) -> None:
-        while window.events and window.events[0] < threshold:
-            window.events.popleft()
-        window.last_seen_at = now
-
-
-class InMemoryMetrics:
-    """Thread-safe request metrics collected by all handler threads."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self.requests_total: dict[tuple[str, str, int], int] = defaultdict(int)
-        self.duration_sum_seconds: dict[tuple[str, str], float] = defaultdict(float)
-        self.duration_count: dict[tuple[str, str], int] = defaultdict(int)
-
-    def observe(self, method: str, path: str, status: int, duration_s: float) -> None:
-        with self._lock:
-            self.requests_total[(method, path, status)] += 1
-            self.duration_sum_seconds[(method, path)] += duration_s
-            self.duration_count[(method, path)] += 1
-
-    def snapshot(self) -> tuple[dict[tuple[str, str, int], int], dict[tuple[str, str], float], dict[tuple[str, str], int]]:
-        with self._lock:
-            return (
-                dict(self.requests_total),
-                dict(self.duration_sum_seconds),
-                dict(self.duration_count),
-            )
-
-    def render_prometheus(self) -> str:
-        requests_total, duration_sum_seconds, duration_count = self.snapshot()
-        lines = [
-            "# HELP deus_oculus_http_requests_total Total HTTP requests",
-            "# TYPE deus_oculus_http_requests_total counter",
-        ]
-        for (method, path, status), value in sorted(requests_total.items()):
-            lines.append(f'deus_oculus_http_requests_total{{method="{method}",path="{path}",status="{status}"}} {value}')
-
-        lines += [
-            "# HELP deus_oculus_http_request_duration_seconds_sum Sum of request durations in seconds",
-            "# TYPE deus_oculus_http_request_duration_seconds_sum counter",
-        ]
-        for (method, path), value in sorted(duration_sum_seconds.items()):
-            lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {value:.6f}')
-
-        lines += [
-            "# HELP deus_oculus_http_request_duration_seconds_count Count of request durations",
-            "# TYPE deus_oculus_http_request_duration_seconds_count counter",
-        ]
-        for (method, path), value in sorted(duration_count.items()):
-            lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {value}')
-        return "\n".join(lines) + "\n"
-
-
-@dataclass(frozen=True)
-class HandlerSharedState:
-    """Shared mutable server state for threaded handlers.
-
-    Add new caches or counters here so their synchronization strategy is
-    explicit and reviewable in one place.
-    """
-
-    rate_limiter: TenantRateLimiter
-    metrics: InMemoryMetrics
-
-
-def _clone_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Return a detached payload so per-request mutation never leaks across threads."""
-
-    return copy.deepcopy(payload)
-
-
-def _b64url_decode(data: str) -> bytes:
-    padding = "=" * (-len(data) % 4)
-    return base64.urlsafe_b64decode(data + padding)
-
-
-def _split_csv_items(raw_value: str) -> tuple[str, ...]:
-    items = [part.strip() for part in raw_value.replace(";", ",").split(",")]
-    return tuple(item for item in items if item)
-
-
-def _env_flag(name: str, default: bool = False) -> bool:
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-def _configured_allowed_scopes(config: ServiceConfig) -> set[str]:
-    allowed = set(config.allowed_scopes)
-    if not config.allow_audit_read:
-        allowed.discard("audit:read")
-    return allowed
-
-
-def _configured_allowed_tenants(config: ServiceConfig) -> set[str]:
-    return set(config.allowed_tenants)
-
-
-def _normalized_legacy_endpoint_restrictions(config: ServiceConfig) -> set[str]:
-    return {item.strip() for item in config.legacy_api_key_allowed_endpoints if item.strip()}
-
-
-def _apply_auth_constraints(ctx: AuthContext, config: ServiceConfig) -> AuthContext:
-    scopes = set(ctx.scopes)
-    tenants = set(ctx.tenants)
-
-    configured_scopes = _configured_allowed_scopes(config)
-    if configured_scopes:
-        scopes &= configured_scopes
-
-    configured_tenants = _configured_allowed_tenants(config)
-    if configured_tenants:
-        tenants &= configured_tenants
-
-    return AuthContext(
-        subject=ctx.subject,
-        scopes=scopes,
-        tenants=tenants,
-        allowed_endpoints=None if ctx.allowed_endpoints is None else set(ctx.allowed_endpoints),
-    )
-
-
-def _legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
-    if not config.enable_legacy_api_key:
-        return None
-
-    scopes = set(config.legacy_api_key_allowed_scopes)
-    if not config.allow_audit_read:
-        scopes.discard("audit:read")
-    tenants = set(config.legacy_api_key_allowed_tenants)
-    allowed_endpoints = _normalized_legacy_endpoint_restrictions(config)
-    if not config.api_key or not scopes or not tenants:
-        raise RuntimeError(
-            "legacy API key auth requires api_key, legacy_api_key_allowed_scopes, and legacy_api_key_allowed_tenants to be configured"
-        )
-
-    return AuthContext(
-        subject="legacy-api-key",
-        scopes=scopes,
-        tenants=tenants,
-        allowed_endpoints=allowed_endpoints or None,
-    )
-
-
-def _validate_service_config(config: ServiceConfig) -> None:
-    if any(item == "*" for item in config.allowed_scopes):
-        raise RuntimeError("allowed_scopes must enumerate concrete scopes; wildcard '*' is not permitted")
-    if any(item == "*" for item in config.allowed_tenants):
-        raise RuntimeError("allowed_tenants must enumerate concrete tenants; wildcard '*' is not permitted")
-    if any(item == "*" for item in config.legacy_api_key_allowed_scopes):
-        raise RuntimeError("legacy_api_key_allowed_scopes must enumerate concrete scopes; wildcard '*' is not permitted")
-    if any(item == "*" for item in config.legacy_api_key_allowed_tenants):
-        raise RuntimeError("legacy_api_key_allowed_tenants must enumerate concrete tenants; wildcard '*' is not permitted")
-    if config.legacy_api_key_header.lower() == "authorization":
-        raise RuntimeError("legacy_api_key_header must not reuse the Authorization header")
-    valid_legacy_endpoints = {
-        "GET /v1/decisions",
-        "GET /v1/decisions/recent",
-        "GET /v1/audit/recent",
-        "POST /v1/decisions",
-        "POST /v1/decisions/batch",
-    }
-    invalid_legacy_endpoints = sorted(_normalized_legacy_endpoint_restrictions(config) - valid_legacy_endpoints)
-    if invalid_legacy_endpoints:
-        raise RuntimeError(
-            "legacy_api_key_allowed_endpoints must enumerate supported protected endpoints exactly; "
-            f"invalid values: {', '.join(invalid_legacy_endpoints)}"
-        )
-    _legacy_auth_context(config)
-
-
-def _decode_jwt(token: str, config: ServiceConfig) -> AuthContext | None:
-    try:
-        header_b64, payload_b64, sig_b64 = token.split(".")
-    except ValueError:
-        return None
-
-    try:
-        header = json.loads(_b64url_decode(header_b64))
-        payload = json.loads(_b64url_decode(payload_b64))
-    except Exception:
-        return None
-
-    if header.get("alg") != "HS256":
-        return None
-    if "typ" in header and header.get("typ") != "JWT":
-        return None
-
-    signing_input = f"{header_b64}.{payload_b64}".encode("utf-8")
-    expected_sig = hmac.new(config.jwt_secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
-    try:
-        provided_sig = _b64url_decode(sig_b64)
-    except Exception:
-        return None
-
-    if not hmac.compare_digest(expected_sig, provided_sig):
-        return None
-
-    if payload.get("iss") != config.jwt_issuer:
-        return None
-
-    aud = payload.get("aud")
-    if isinstance(aud, list):
-        if config.jwt_audience not in aud:
-            return None
-    elif aud != config.jwt_audience:
-        return None
-
-    exp = payload.get("exp")
-    if not isinstance(exp, (int, float)) or time.time() >= float(exp):
-        return None
-
-    subject = str(payload.get("sub", "unknown"))
-    scopes: set[str] = set()
-    if isinstance(payload.get("scope"), str):
-        scopes |= {s for s in payload["scope"].split(" ") if s}
-    if isinstance(payload.get("scopes"), list):
-        scopes |= {str(s) for s in payload["scopes"]}
-
-    tenants: set[str] = set()
-    if isinstance(payload.get("tenant"), str):
-        tenants.add(payload["tenant"])
-    if isinstance(payload.get("tenants"), list):
-        tenants |= {str(t) for t in payload["tenants"]}
-
-    if not scopes or not tenants:
-        return None
-
-    return AuthContext(subject=subject, scopes=scopes, tenants=tenants, allowed_endpoints=None)
-
-
-def _json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict[str, Any], request_id: str) -> None:
-    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
-    handler.send_response(status)
-    handler.send_header("Content-Type", "application/json")
-    handler.send_header("Content-Length", str(len(encoded)))
-    handler.send_header("X-Request-Id", request_id)
-    handler.send_header("X-Content-Type-Options", "nosniff")
-    handler.send_header("Cache-Control", "no-store")
-    handler.end_headers()
-    handler.wfile.write(encoded)
-
-
-def make_handler(repo: Repository, config: ServiceConfig):
+def make_handler(repo: Repository, config: ServiceConfig):  # type: ignore[type-arg]
     shared_state = HandlerSharedState(
         rate_limiter=TenantRateLimiter(config.rate_limit_per_minute),
         metrics=InMemoryMetrics(),
@@ -835,7 +136,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 return None, False
             if existing is None:
                 return None, True
-            existing = _clone_payload(existing)
+            existing = clone_payload(existing)
             existing["idempotent"] = True
             return existing, True
 
@@ -853,7 +154,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 existing_response["idempotent"] = True
                 return existing_response, True
 
-            for attempt in range(_IDEMPOTENT_REPLAY_ATTEMPTS):
+            for attempt in range(IDEMPOTENT_REPLAY_ATTEMPTS):
                 existing, lookup_ok = self._existing_idempotent_response(
                     tenant_id,
                     transaction_id,
@@ -864,8 +165,8 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 )
                 if not lookup_ok or existing is not None:
                     return existing, lookup_ok
-                if attempt < _IDEMPOTENT_REPLAY_ATTEMPTS - 1:
-                    time.sleep(_IDEMPOTENT_REPLAY_DELAY_S)
+                if attempt < IDEMPOTENT_REPLAY_ATTEMPTS - 1:
+                    time.sleep(IDEMPOTENT_REPLAY_DELAY_S)
             return None, True
 
         def _replay_conflict_or_respond_unavailable(
@@ -880,7 +181,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
             *,
             respond_on_unresolved: bool = True,
         ) -> dict[str, Any] | None:
-            existing_response = _clone_payload(exc.existing_response) if exc.existing_response is not None else None
+            existing_response = clone_payload(exc.existing_response) if exc.existing_response is not None else None
             existing, lookup_ok = self._replay_idempotent_response(
                 tenant_id,
                 transaction_id,
@@ -914,7 +215,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
         def _respond_json(self, method: str, path: str, status: int, payload: dict[str, Any], request_id: str, start_time: float) -> None:
             payload.setdefault("requestId", request_id)
-            _json_response(self, status, payload, request_id)
+            json_response(self, status, payload, request_id)
             self._record(method, path, status, start_time)
 
         def _respond_error(self, method: str, path: str, status: int, code: str, message: str, request_id: str, start_time: float) -> None:
@@ -927,14 +228,14 @@ def make_handler(repo: Repository, config: ServiceConfig):
             auth = self.headers.get("Authorization", "")
             if auth.startswith("Bearer "):
                 token = auth.split(" ", 1)[1]
-                ctx = _decode_jwt(token, config)
+                ctx = decode_jwt(token, config)
 
-            legacy_ctx = _legacy_auth_context(config)
+            legacy_ctx = build_legacy_auth_context(config)
             if ctx is None and legacy_ctx is not None and self.headers.get(config.legacy_api_key_header, "") == config.api_key:
                 ctx = legacy_ctx
 
             if ctx is not None:
-                ctx = _apply_auth_constraints(ctx, config)
+                ctx = apply_auth_constraints(ctx, config)
 
             if ctx is None:
                 self._respond_error(
@@ -1167,7 +468,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, existing, request_id, start)
                     return
                 try:
-                    result = evaluate_transaction(payload, ai_enforcement=ai_enforcement)
+                    result = evaluate_with_rules(payload, ai_enforcement=ai_enforcement)
                 except ValueError as exc:
                     self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "validation_error", str(exc), request_id, start)
                     return
@@ -1175,8 +476,8 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     repo.save_decision(
                         tenant_id,
                         tx_id,
-                        _clone_payload(payload),
-                        _clone_payload(result),
+                        clone_payload(payload),
+                        clone_payload(result),
                     )
                 except RepositoryConflictError as exc:
                     existing = self._replay_conflict_or_respond_unavailable(
@@ -1195,7 +496,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 except RepositoryError as exc:
                     self._repo_error_response("POST", "/v1/decisions", request_id, start, exc)
                     return
-                response = _clone_payload(result)
+                response = clone_payload(result)
                 response["idempotent"] = False
                 self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, response, request_id, start)
                 return
@@ -1238,7 +539,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     out_items.append({"index": idx, "transactionId": tx_id, "result": existing})
                     continue
                 try:
-                    decision = evaluate_transaction(item, ai_enforcement=ai_enforcement)
+                    decision = evaluate_with_rules(item, ai_enforcement=ai_enforcement)
                 except ValueError as exc:
                     out_items.append({"index": idx, "transactionId": tx_id, "error": {"code": "validation_error", "message": str(exc)}})
                     failed += 1
@@ -1247,8 +548,8 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     repo.save_decision(
                         tenant_id,
                         tx_id,
-                        _clone_payload(item),
-                        _clone_payload(decision),
+                        clone_payload(item),
+                        clone_payload(decision),
                     )
                 except RepositoryConflictError as exc:
                     existing = self._replay_conflict_or_respond_unavailable(
@@ -1280,7 +581,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     out_items.append({"index": idx, "transactionId": tx_id, "error": {"code": "persistence_failed", "message": str(exc)}})
                     failed += 1
                     continue
-                response = _clone_payload(decision)
+                response = clone_payload(decision)
                 response["idempotent"] = False
                 out_items.append({"index": idx, "transactionId": tx_id, "result": response})
                 saved += 1
@@ -1294,94 +595,34 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
 
 def create_server(config: ServiceConfig) -> ThreadingHTTPServer:
-    _validate_service_config(config)
+    validate_service_config(config)
     repo = create_repository(config)
     handler_cls = make_handler(repo, config)
     return DecisionThreadingHTTPServer((config.host, config.port), handler_cls)
 
 
-def parse_args() -> ServiceConfig:
-    parser = argparse.ArgumentParser(description="Run Deus Oculus HTTP decision service")
-    parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", default=8080, type=int)
-    parser.add_argument("--db-path", default="deus_oculus.db")
-    parser.add_argument("--db-backend", default="sqlite", choices=["sqlite", "postgres"])
-    parser.add_argument("--db-url", default=os.getenv("DEUS_OCULUS_DB_URL", ""))
-    parser.add_argument("--default-ai-enforcement", action="store_true")
-    parser.add_argument("--rate-limit-per-minute", default=120, type=int)
-    parser.add_argument("--jwt-secret", default=os.getenv("DEUS_OCULUS_JWT_SECRET", "dev-jwt-secret"))
-    parser.add_argument("--jwt-issuer", default=os.getenv("DEUS_OCULUS_JWT_ISSUER", "deus-oculus"))
-    parser.add_argument("--jwt-audience", default=os.getenv("DEUS_OCULUS_JWT_AUDIENCE", "deus-oculus-api"))
-    parser.add_argument("--allowed-tenants", default=os.getenv("DEUS_OCULUS_ALLOWED_TENANTS", ""))
-    parser.add_argument("--allowed-scopes", default=os.getenv("DEUS_OCULUS_ALLOWED_SCOPES", ""))
-    parser.add_argument(
-        "--allow-audit-read",
-        action=argparse.BooleanOptionalAction,
-        default=_env_flag("DEUS_OCULUS_ALLOW_AUDIT_READ", True),
-    )
-    parser.add_argument("--enable-legacy-api-key", action="store_true", default=_env_flag("DEUS_OCULUS_ENABLE_LEGACY_API_KEY"))
-    parser.add_argument("--api-key", default=os.getenv("DEUS_OCULUS_API_KEY", "dev-api-key"))
-    parser.add_argument("--legacy-api-key-header", default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_HEADER", "X-API-Key"))
-    parser.add_argument(
-        "--legacy-api-key-allowed-tenants",
-        "--legacy-api-key-tenants",
-        dest="legacy_api_key_allowed_tenants",
-        default=os.getenv(
-            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_TENANTS",
-            os.getenv("DEUS_OCULUS_LEGACY_API_KEY_TENANTS", ""),
-        ),
-    )
-    parser.add_argument(
-        "--legacy-api-key-allowed-scopes",
-        "--legacy-api-key-scopes",
-        dest="legacy_api_key_allowed_scopes",
-        default=os.getenv(
-            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_SCOPES",
-            os.getenv("DEUS_OCULUS_LEGACY_API_KEY_SCOPES", ""),
-        ),
-    )
-    parser.add_argument(
-        "--legacy-api-key-allowed-endpoints",
-        dest="legacy_api_key_allowed_endpoints",
-        default=os.getenv("DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_ENDPOINTS", ""),
-    )
-    parser.add_argument("--max-request-bytes", default=int(os.getenv("DEUS_OCULUS_MAX_REQUEST_BYTES", "1048576")), type=int)
-    parser.add_argument("--max-batch-items", default=int(os.getenv("DEUS_OCULUS_MAX_BATCH_ITEMS", "100")), type=int)
-    args = parser.parse_args()
-    config = ServiceConfig(
-        host=args.host,
-        port=args.port,
-        db_path=args.db_path,
-        db_backend=args.db_backend,
-        db_url=args.db_url,
-        default_ai_enforcement=args.default_ai_enforcement,
-        rate_limit_per_minute=args.rate_limit_per_minute,
-        jwt_secret=args.jwt_secret,
-        jwt_issuer=args.jwt_issuer,
-        jwt_audience=args.jwt_audience,
-        allowed_tenants=_split_csv_items(args.allowed_tenants),
-        allowed_scopes=_split_csv_items(args.allowed_scopes),
-        allow_audit_read=args.allow_audit_read,
-        enable_legacy_api_key=args.enable_legacy_api_key,
-        api_key=args.api_key,
-        legacy_api_key_header=args.legacy_api_key_header,
-        legacy_api_key_allowed_tenants=_split_csv_items(args.legacy_api_key_allowed_tenants),
-        legacy_api_key_allowed_scopes=_split_csv_items(args.legacy_api_key_allowed_scopes),
-        legacy_api_key_allowed_endpoints=_split_csv_items(args.legacy_api_key_allowed_endpoints),
-        max_request_bytes=max(1024, args.max_request_bytes),
-        max_batch_items=max(1, args.max_batch_items),
-    )
-    _validate_service_config(config)
-    return config
-
-
 def main() -> int:
     config = parse_args()
+
+    # Surface security warnings at startup
+    for warning in check_dev_secrets(config):
+        print(json.dumps({"level": "WARN", "msg": warning}), file=sys.stderr)
+
     if config.db_backend == "sqlite":
         Path(config.db_path).parent.mkdir(parents=True, exist_ok=True)
     server = create_server(config)
+
+    # Graceful shutdown on SIGTERM/SIGINT
+    def _shutdown_handler(signum: int, frame: Any) -> None:
+        print(json.dumps({"msg": f"received signal {signum}, shutting down..."}))
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, _shutdown_handler)
+    signal.signal(signal.SIGINT, _shutdown_handler)
+
     print(json.dumps({
         "service": "deus-oculus",
+        "version": "0.2.0",
         "host": config.host,
         "port": config.port,
         "db_backend": config.db_backend,

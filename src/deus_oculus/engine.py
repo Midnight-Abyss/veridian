@@ -4,6 +4,7 @@ This module provides a runnable baseline implementation aligned with ADR-0001/00
 - deterministic path is authoritative
 - AI score is advisory by default
 - audit hash is generated from canonical payload serialization
+- rule engine integration for enhanced fraud pattern detection
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from .rules import RuleEngine
 
 Decision = str
 SERVER_DERIVED_ONLY_FIELDS = frozenset({"deterministicDecision"})
@@ -32,6 +35,9 @@ AI_FIELDS = {"riskScore", "reasons", "mode"}
 AUDIT_FIELDS = {"artifactHash", "hashAlgo", "chainRef"}
 AI_MODES = {"offline", "shadow", "advisory", "gated"}
 _DECISION_REQUEST_CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "decision-envelope.schema.json"
+
+# Shared rule engine instance
+_rule_engine = RuleEngine()
 
 
 def canonical_json_hash(payload: dict[str, Any], algo: str = "sha256") -> str:
@@ -194,5 +200,30 @@ def evaluate_transaction(envelope: dict[str, Any], ai_enforcement: bool = False)
         "audit": {
             "hashAlgo": "SHA-256",
             "artifactHash": canonical_json_hash(artifact, "sha256"),
+        },
+    }
+
+
+def evaluate_with_rules(envelope: dict[str, Any], ai_enforcement: bool = False) -> dict[str, Any]:
+    """Enhanced evaluation using the rule engine for richer fraud pattern detection.
+
+    This extends evaluate_transaction with rule-level detail including
+    triggered rules, typology scores, and reason codes.
+    """
+    base_result = evaluate_transaction(envelope, ai_enforcement=ai_enforcement)
+
+    # Run rule engine for enhanced analysis
+    rule_result = _rule_engine.evaluate(envelope)
+
+    return {
+        **base_result,
+        "ruleAnalysis": {
+            "compositeScore": rule_result.composite_score,
+            "triggeredRules": rule_result.triggered_rules,
+            "reasons": rule_result.reasons,
+            "typologyScores": [
+                {"name": ts.name, "score": ts.score, "triggeredRules": ts.triggered_rules}
+                for ts in rule_result.typology_scores
+            ],
         },
     }

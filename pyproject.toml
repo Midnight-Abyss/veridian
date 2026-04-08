@@ -4,9 +4,26 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deus-oculus"
-version = "0.1.0"
-description = "Deus Oculus minimal decision engine prototype"
+version = "0.2.0"
+description = "Deus Oculus fraud-intelligence decisioning platform"
 requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+dependencies = [
+    "PyJWT>=2.8,<3",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.1,<4"]
+migrations = [
+    "alembic>=1.13",
+    "sqlalchemy>=2.0,<3",
+]
+dev = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "mypy>=1.8",
+    "ruff>=0.3",
+]
 
 [project.scripts]
 deus-oculus-eval = "deus_oculus.cli:main"
@@ -17,4 +34,3 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-

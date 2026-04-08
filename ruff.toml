@@ -1,0 +1,33 @@
+# Ruff configuration for Deus Oculus
+target-version = "py310"
+line-length = 140
+
+[lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # isort
+    "N",      # pep8-naming
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "A",      # flake8-builtins
+    "SIM",    # flake8-simplify
+    "TCH",    # flake8-type-checking
+    "RUF",    # ruff-specific rules
+]
+ignore = [
+    "A003",   # builtin shadowing (format in log_message)
+    "N802",   # do_GET / do_POST naming convention
+    "E501",   # line too long (handled by formatter)
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["B", "SIM"]
+
+[lint.isort]
+known-first-party = ["deus_oculus"]
+
+[format]
+quote-style = "double"
+indent-style = "space"

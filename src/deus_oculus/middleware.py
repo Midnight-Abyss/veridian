@@ -1,0 +1,140 @@
+"""HTTP middleware components for Deus Oculus.
+
+Thread-safe rate limiting, in-memory metrics collection,
+Prometheus rendering, and shared handler state.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import threading
+import time
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler
+from typing import Any
+
+
+@dataclass
+class _TenantRateWindow:
+    events: deque[float]
+    last_seen_at: float
+
+
+class TenantRateLimiter:
+    """Thread-safe per-tenant sliding-window limiter.
+
+    ``_tenant_windows`` is shared across handler threads, so the prune/check/
+    append flow must execute while holding one shared mutex.
+    """
+
+    def __init__(self, limit_per_minute: int) -> None:
+        self.limit_per_minute = max(1, limit_per_minute)
+        self._state_lock = threading.Lock()
+        self._tenant_windows: dict[str, _TenantRateWindow] = {}
+
+    def _prune_stale_windows_locked(self, threshold: float) -> None:
+        stale_tenants = [
+            tenant_id
+            for tenant_id, window in self._tenant_windows.items()
+            if not window.events and window.last_seen_at < threshold
+        ]
+        for tenant_id in stale_tenants:
+            del self._tenant_windows[tenant_id]
+
+    def allow(self, tenant_id: str) -> bool:
+        now = time.monotonic()
+        threshold = now - 60.0
+        with self._state_lock:
+            return self._allow_locked(tenant_id, now=now, threshold=threshold)
+
+    def _allow_locked(self, tenant_id: str, *, now: float, threshold: float) -> bool:
+        window = self._tenant_windows.setdefault(
+            tenant_id,
+            _TenantRateWindow(events=deque(), last_seen_at=now),
+        )
+        self._refresh_window_locked(window, now=now, threshold=threshold)
+        allowed = len(window.events) < self.limit_per_minute
+        if allowed:
+            window.events.append(now)
+        self._prune_stale_windows_locked(threshold)
+        return allowed
+
+    def _refresh_window_locked(self, window: _TenantRateWindow, *, now: float, threshold: float) -> None:
+        while window.events and window.events[0] < threshold:
+            window.events.popleft()
+        window.last_seen_at = now
+
+
+class InMemoryMetrics:
+    """Thread-safe request metrics collected by all handler threads."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.requests_total: dict[tuple[str, str, int], int] = defaultdict(int)
+        self.duration_sum_seconds: dict[tuple[str, str], float] = defaultdict(float)
+        self.duration_count: dict[tuple[str, str], int] = defaultdict(int)
+
+    def observe(self, method: str, path: str, status: int, duration_s: float) -> None:
+        with self._lock:
+            self.requests_total[(method, path, status)] += 1
+            self.duration_sum_seconds[(method, path)] += duration_s
+            self.duration_count[(method, path)] += 1
+
+    def snapshot(self) -> tuple[dict[tuple[str, str, int], int], dict[tuple[str, str], float], dict[tuple[str, str], int]]:
+        with self._lock:
+            return (
+                dict(self.requests_total),
+                dict(self.duration_sum_seconds),
+                dict(self.duration_count),
+            )
+
+    def render_prometheus(self) -> str:
+        requests_total, duration_sum_seconds, duration_count = self.snapshot()
+        lines = [
+            "# HELP deus_oculus_http_requests_total Total HTTP requests",
+            "# TYPE deus_oculus_http_requests_total counter",
+        ]
+        for (method, path, status), value in sorted(requests_total.items()):
+            lines.append(f'deus_oculus_http_requests_total{{method="{method}",path="{path}",status="{status}"}} {value}')
+
+        lines += [
+            "# HELP deus_oculus_http_request_duration_seconds_sum Sum of request durations in seconds",
+            "# TYPE deus_oculus_http_request_duration_seconds_sum counter",
+        ]
+        for (method, path), value in sorted(duration_sum_seconds.items()):
+            lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {value:.6f}')
+
+        lines += [
+            "# HELP deus_oculus_http_request_duration_seconds_count Count of request durations",
+            "# TYPE deus_oculus_http_request_duration_seconds_count counter",
+        ]
+        for (method, path), value in sorted(duration_count.items()):
+            lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {value}')
+        return "\n".join(lines) + "\n"
+
+
+@dataclass(frozen=True)
+class HandlerSharedState:
+    """Shared mutable server state for threaded handlers."""
+    rate_limiter: TenantRateLimiter
+    metrics: InMemoryMetrics
+
+
+def clone_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return a detached payload so per-request mutation never leaks across threads."""
+    return copy.deepcopy(payload)
+
+
+def json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict[str, Any], request_id: str) -> None:
+    """Write a JSON response with standard security headers."""
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Content-Length", str(len(encoded)))
+    handler.send_header("X-Request-Id", request_id)
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+    handler.wfile.write(encoded)

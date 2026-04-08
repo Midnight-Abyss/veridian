@@ -15,3 +15,21 @@ venv/
 build/
 dist/
 *.egg-info/
+
+# Data and runtime artifacts
+data/
+*.db
+
+# Coverage
+.coverage
+htmlcov/
+
+# Performance artifacts
+perf-result.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~

@@ -1,14 +1,24 @@
-.PHONY: validate
+.PHONY: validate test run lint typecheck coverage format
 
 validate:
 	python scripts/validate_repo.py
 	python -m json.tool contracts/decision-envelope.schema.json > /dev/null
 	python -m json.tool examples/decision-envelope.example.json > /dev/null
 
-.PHONY: test
-
 test:
 	pytest -q
+
+lint:
+	ruff check src/ tests/ scripts/
+
+typecheck:
+	mypy src/deus_oculus/
+
+coverage:
+	pytest --cov=deus_oculus --cov-report=term-missing --cov-report=html -q
+
+format:
+	ruff format src/ tests/ scripts/
 
 .PHONY: run docker-build docker-run
 
@@ -38,3 +48,8 @@ determinism-gate:
 
 audit-smoke:
 	python scripts/verify_audit_artifact.py --envelope $${AUDIT_ENVELOPE:-examples/decision-envelope.example.json}
+
+.PHONY: ci
+
+ci: lint typecheck validate test determinism-gate audit-smoke
+	@echo "All CI checks passed."
