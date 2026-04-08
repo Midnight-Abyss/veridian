@@ -1,0 +1,41 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.7, pytest-9.0.2, pluggy-1.6.0 -- C:\Python313\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\MOHIT KARMAKAR\deus_oculus
+configfile: pyproject.toml
+plugins: anyio-4.10.0, cov-7.1.0
+collecting ... collected 68 items
+
+tests/test_api.py::ApiTests::test_api_accepts_payload_that_matches_contract FAILED [  1%]
+
+================================== FAILURES ===================================
+___________ ApiTests.test_api_accepts_payload_that_matches_contract ___________
+C:\Python313\Lib\shutil.py:625: in _rmtree_unsafe
+    os.unlink(fullname)
+E   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp6uenn82b\\decisions.db'
+
+During handling of the above exception, another exception occurred:
+tests\test_api.py:102: in tearDown
+    self.tempdir.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+C:\Python313\Lib\tempfile.py:910: in onexc
+    _os.unlink(path)
+E   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp6uenn82b\\decisions.db'
+============================== warnings summary ===============================
+tests/test_api.py::ApiTests::test_api_accepts_payload_that_matches_contract
+  C:\Python313\Lib\site-packages\jwt\api_jwt.py:365: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_api.py::ApiTests::test_api_accepts_payload_that_matches_contract
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!
+======================== 1 failed, 1 warning in 0.91s =========================

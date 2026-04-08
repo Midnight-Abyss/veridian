@@ -103,6 +103,10 @@ HELP_TEXT = f"""
   {C.GREEN}verify{C.RESET}      Verify a PQC signature
   {C.GREEN}hash{C.RESET}        Quantum-resistant hash of data
   {C.GREEN}threat{C.RESET}      Simulate a threat event
+  {C.GREEN}chaos{C.RESET}       Toggle application-level chaos injection
+  {C.GREEN}federate{C.RESET}    Export top threats to federated signal protocol
+  {C.GREEN}report{C.RESET}      Generate compliance reports (SOC2, PCI-DSS)
+  {C.GREEN}backtest{C.RESET}    Replay historical JSONL payloads offline
   {C.GREEN}health{C.RESET}      Check server health
   {C.GREEN}serve{C.RESET}       Start the Deus Oculus API server
   {C.GREEN}status{C.RESET}      Show toolkit capabilities
@@ -386,6 +390,112 @@ def cmd_status(_args: list[str]) -> None:
     print(f"\n  {C.DIM}Python {sys.version.split()[0]} on {sys.platform}{C.RESET}")
     print(f"  {C.DIM}Toolkit v0.3.0{C.RESET}\n")
 
+def cmd_chaos(args: list[str]) -> None:
+    """Toggle chaos injection."""
+    parser = argparse.ArgumentParser(prog="chaos")
+    parser.add_argument("--probability", type=float, default=1.0)
+    parser.add_argument("--type", choices=["latency_spike", "db_drop", "redis_timeout"], default="latency_spike")
+    parser.add_argument("--disable", action="store_true")
+    opts = parser.parse_args(args)
+
+    from deus_oculus.chaos import ChaosMonkey, ChaosExperiment
+
+    monkey = ChaosMonkey()
+    if opts.disable:
+        monkey.disable()
+        _print_header("Chaos Disabled")
+    else:
+        exp_map = {
+            "latency_spike": ChaosExperiment.LATENCY_SPIKE,
+            "db_drop": ChaosExperiment.DB_DROP,
+            "redis_timeout": ChaosExperiment.REDIS_TIMEOUT,
+        }
+        monkey.enable(probability=opts.probability, experiment=exp_map[opts.type])
+        _print_header("Chaos Injection Enabled")
+        _print_kv("Experiment", opts.type, C.RED)
+        _print_kv("Probability", f"{opts.probability * 100}%", C.YELLOW)
+        
+        print(f"\n  {C.BOLD}Simulating injection now...{C.RESET}")
+        try:
+            monkey.inject()
+            print(f"  {C.GREEN}Application survived injection.{C.RESET}\n")
+        except Exception as e:
+            print(f"  {C.RED}Application threw exception: {e}{C.RESET}\n")
+
+def cmd_federate(args: list[str]) -> None:
+    """Export to federated signal protocol."""
+    from deus_oculus.federation import FederationAdapter, SignalSeverity
+    from deus_oculus.defense import ThreatEvent, ThreatType
+
+    parser = argparse.ArgumentParser(prog="federate")
+    parser.add_argument("--ip", default="192.168.1.50")
+    parser.add_argument("--tenant", default="malicious-tenant-xyz")
+    opts = parser.parse_args(args)
+
+    adapter = FederationAdapter(institution_id="node-alpha", salt="global-salt")
+    event = ThreatEvent(event_type=ThreatType.PAYLOAD_INJECTION, source_ip=opts.ip, tenant_id=opts.tenant)
+    signal = adapter.export_event(event, SignalSeverity.CRITICAL)
+
+    _print_header("Federated Signal Export (Anonymized)")
+    if signal:
+        _print_kv("Signal ID", signal.signal_id, C.CYAN)
+        _print_kv("Severity", signal.severity.value, C.RED)
+        _print_kv("Hashed Indicators", len(signal.hashed_indicators), C.YELLOW)
+        for h in signal.hashed_indicators:
+            print(f"    - {h[:32]}...")
+    print()
+
+def cmd_report(args: list[str]) -> None:
+    """Generate compliance reports."""
+    from deus_oculus.compliance import ComplianceReportGenerator
+    
+    parser = argparse.ArgumentParser(prog="report")
+    parser.add_argument("--type", choices=["soc2", "pci"], default="soc2")
+    opts = parser.parse_args(args)
+
+    generator = ComplianceReportGenerator(institution_id="hq-eu-west")
+    
+    if opts.type == "soc2":
+        report = generator.generate_soc2_summary()
+    else:
+        report = generator.generate_pci_dss_summary()
+
+    _print_header(f"{opts.type.upper()} Document Generation")
+    print(report)
+    print()
+
+def cmd_backtest(args: list[str]) -> None:
+    """Replay historical JSONL payloads offline."""
+    parser = argparse.ArgumentParser(prog="backtest")
+    parser.add_argument("file", help="JSONL file with historical payloads")
+    opts = parser.parse_args(args)
+
+    from deus_oculus.backtest import BacktestEngine
+    from deus_oculus.repositories import get_repository
+
+    repo = get_repository({})
+    engine = BacktestEngine(repo)
+
+    _print_header(f"Offline Historical Replay: {opts.file}")
+    print(f"  {C.YELLOW}Running simulation...{C.RESET}")
+    start = time.time()
+    results = engine.replay_file(opts.file)
+    dur = time.time() - start
+
+    if results["total"] == 0:
+        print(f"  {C.RED}No records processed.{C.RESET}\n")
+        return
+
+    acc = results["matched"] / results["total"] * 100
+    
+    _print_kv("Total Records Examined", results["total"])
+    _print_kv("Accuracy vs Expected", f"{acc:.2f}%", C.GREEN if acc > 80 else C.RED)
+    _print_kv("True Positives (Blocked)", results["true_positives"])
+    _print_kv("False Positives (Ghost)", results["false_positives"], C.YELLOW)
+    _print_kv("False Negatives (Missed)", results["false_negatives"], C.RED)
+    _print_kv("Average Latency/Req", f"{results['latency_ms_avg']}ms", C.CYAN)
+    print(f"\n  {C.DIM}Completed in {dur:.2f}s{C.RESET}\n")
+
 
 COMMANDS = {
     "evaluate": cmd_evaluate,
@@ -394,6 +504,10 @@ COMMANDS = {
     "sign": cmd_sign,
     "hash": cmd_hash,
     "threat": cmd_threat,
+    "chaos": cmd_chaos,
+    "federate": cmd_federate,
+    "report": cmd_report,
+    "backtest": cmd_backtest,
     "health": cmd_health,
     "serve": cmd_serve,
     "status": cmd_status,

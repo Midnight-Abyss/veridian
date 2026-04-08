@@ -31,6 +31,8 @@ class WebhookFormat(Enum):
     GENERIC_JSON = "generic"
     JIRA = "jira"
     SERVICENOW = "servicenow"
+    PAGERDUTY = "pagerduty"
+    OPSGENIE = "opsgenie"
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,10 @@ class PayloadFormatter:
             return PayloadFormatter._jira_payload(event)
         if fmt == WebhookFormat.SERVICENOW:
             return PayloadFormatter._servicenow_payload(event)
+        if fmt == WebhookFormat.PAGERDUTY:
+            return PayloadFormatter._pagerduty_payload(event)
+        if fmt == WebhookFormat.OPSGENIE:
+            return PayloadFormatter._opsgenie_payload(event)
         return PayloadFormatter._generic_payload(event)
 
     @staticmethod
@@ -133,6 +139,45 @@ class PayloadFormatter:
             "subcategory": "Transaction Alert",
             "caller_id": "deus-oculus",
             "correlation_id": event.transaction_id,
+        }
+
+    @staticmethod
+    def _pagerduty_payload(event: DecisionEvent) -> dict[str, Any]:
+        """Format an Events API v2 payload for PagerDuty."""
+        severity = "critical" if event.final_decision == "block" else "warning"
+        return {
+            "routing_key": "",  # To be populated by routing config/headers
+            "event_action": "trigger",
+            "dedup_key": f"do-fraud-{event.transaction_id}",
+            "payload": {
+                "summary": f"Fraud {event.final_decision.upper()}: Txn {event.transaction_id}",
+                "timestamp": event.timestamp,
+                "severity": severity,
+                "source": "deus-oculus-production",
+                "custom_details": {
+                    "tenant_id": event.tenant_id,
+                    "score": event.composite_score,
+                    "reasons": event.reasons,
+                    "pqc_hash": event.artifact_hash,
+                }
+            }
+        }
+
+    @staticmethod
+    def _opsgenie_payload(event: DecisionEvent) -> dict[str, Any]:
+        """Format an alert payload for OpsGenie."""
+        priority = "P1" if event.final_decision == "block" else "P3"
+        return {
+            "message": f"[{event.final_decision.upper()}] High-Confidence Fraud Alert",
+            "alias": f"txn-{event.transaction_id}",
+            "description": f"Tenant: {event.tenant_id} | Score: {event.composite_score} | Reasons: {event.reasons}",
+            "priority": priority,
+            "entity": "deus-oculus-engine",
+            "details": {
+                "transaction_id": event.transaction_id,
+                "triggered_rules": event.triggered_rules,
+                "pqc_hash": event.artifact_hash,
+            }
         }
 
 
