@@ -29,6 +29,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from .logging import get_logger, bind_request_context
+
+_log = get_logger("deus_oculus.api")
+
 # --- New modular imports ---
 from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
 from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
@@ -1332,7 +1336,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
             self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), "items": out_items}, request_id, start)
 
         def log_message(self, format: str, *args: object) -> None:  # noqa: A003
-            print(json.dumps({"msg": format % args, "client": self.client_address[0]}))
+            _log.debug(format % args, extra={"client": self.client_address[0]})
 
     return Handler
 
@@ -1349,7 +1353,7 @@ def main() -> int:
 
     # Surface security warnings at startup
     for warning in check_dev_secrets(config):
-        print(json.dumps({"level": "WARN", "msg": warning}), file=sys.stderr)
+        _log.warning(warning)
 
     if config.db_backend == "sqlite":
         Path(config.db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -1357,36 +1361,33 @@ def main() -> int:
 
     # Graceful shutdown on SIGTERM/SIGINT
     def _shutdown_handler(signum: int, frame: Any) -> None:
-        print(json.dumps({"msg": f"received signal {signum}, shutting down..."}))
+        _log.info("received shutdown signal", extra={"signal": signum})
         threading.Thread(target=server.shutdown, daemon=True).start()
 
     signal.signal(signal.SIGTERM, _shutdown_handler)
     signal.signal(signal.SIGINT, _shutdown_handler)
 
-    print(json.dumps({
-        "service": "deus-oculus",
-        "version": "0.2.0",
-        "host": config.host,
-        "port": config.port,
-        "db_backend": config.db_backend,
-        "db_path": config.db_path if config.db_backend == "sqlite" else None,
-        "db_url_set": bool(config.db_url),
-        "default_ai_enforcement": config.default_ai_enforcement,
-        "auth": "jwt",
-        "jwt_issuer": config.jwt_issuer,
-        "jwt_audience": config.jwt_audience,
-        "allowed_tenants": list(config.allowed_tenants),
-        "allowed_scopes": list(config.allowed_scopes),
-        "allow_audit_read": config.allow_audit_read,
-        "legacy_api_key_enabled": config.enable_legacy_api_key,
-        "legacy_api_key_header": config.legacy_api_key_header,
-        "legacy_api_key_allowed_tenants": list(config.legacy_api_key_allowed_tenants),
-        "legacy_api_key_allowed_scopes": list(config.legacy_api_key_allowed_scopes),
-        "legacy_api_key_allowed_endpoints": list(config.legacy_api_key_allowed_endpoints),
-        "max_request_bytes": config.max_request_bytes,
-        "max_batch_items": config.max_batch_items,
-        "rate_limit_per_minute": config.rate_limit_per_minute,
-    }))
+    _log.info(
+        "server_starting",
+        extra={
+            "service": "deus-oculus",
+            "version": "0.3.0",
+            "host": config.host,
+            "port": config.port,
+            "db_backend": config.db_backend,
+            "db_path": config.db_path if config.db_backend == "sqlite" else None,
+            "db_url_set": bool(config.db_url),
+            "default_ai_enforcement": config.default_ai_enforcement,
+            "auth": "jwt",
+            "jwt_issuer": config.jwt_issuer,
+            "jwt_audience": config.jwt_audience,
+            "allowed_tenants": list(config.allowed_tenants),
+            "allowed_scopes": list(config.allowed_scopes),
+            "allow_audit_read": config.allow_audit_read,
+            "legacy_api_key_enabled": config.enable_legacy_api_key,
+            "rate_limit_per_minute": config.rate_limit_per_minute,
+        },
+    )
     server.serve_forever()
     return 0
 

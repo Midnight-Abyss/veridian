@@ -138,3 +138,54 @@ def json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict[st
     handler.send_header("Cache-Control", "no-store")
     handler.end_headers()
     handler.wfile.write(encoded)
+
+
+@dataclass(frozen=True)
+class CORSConfig:
+    """CORS configuration for the API.
+
+    Defaults are permissive for development. In production, restrict
+    allowed_origins to your specific frontend domain(s).
+    """
+    enabled: bool = False
+    allowed_origins: tuple[str, ...] = ("*",)
+    allowed_methods: tuple[str, ...] = ("GET", "POST", "OPTIONS")
+    allowed_headers: tuple[str, ...] = ("Authorization", "Content-Type", "X-API-Key", "X-Request-Id")
+    expose_headers: tuple[str, ...] = ("X-Request-Id",)
+    max_age_seconds: int = 86400
+    allow_credentials: bool = False
+
+
+def apply_cors_headers(handler: BaseHTTPRequestHandler, cors: CORSConfig, origin: str | None = None) -> None:
+    """Apply CORS response headers based on the config and request origin."""
+    if not cors.enabled:
+        return
+
+    # Determine the origin to echo back
+    if "*" in cors.allowed_origins:
+        handler.send_header("Access-Control-Allow-Origin", "*")
+    elif origin and origin in cors.allowed_origins:
+        handler.send_header("Access-Control-Allow-Origin", origin)
+        handler.send_header("Vary", "Origin")
+    else:
+        return  # Origin not allowed, skip CORS headers
+
+    handler.send_header("Access-Control-Allow-Methods", ", ".join(cors.allowed_methods))
+    handler.send_header("Access-Control-Allow-Headers", ", ".join(cors.allowed_headers))
+    handler.send_header("Access-Control-Expose-Headers", ", ".join(cors.expose_headers))
+    handler.send_header("Access-Control-Max-Age", str(cors.max_age_seconds))
+    if cors.allow_credentials:
+        handler.send_header("Access-Control-Allow-Credentials", "true")
+
+
+def handle_cors_preflight(handler: BaseHTTPRequestHandler, cors: CORSConfig) -> bool:
+    """Handle an OPTIONS preflight request. Returns True if handled."""
+    if not cors.enabled:
+        return False
+    origin = handler.headers.get("Origin")
+    handler.send_response(204)
+    apply_cors_headers(handler, cors, origin)
+    handler.send_header("Content-Length", "0")
+    handler.end_headers()
+    return True
+
