@@ -105,16 +105,16 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built with Tazama-c
 - [x] **Event Streaming Platform**: `events.py` with `InMemoryEventBus` and `AsyncEventBus`, well-known `EventTopic` enum, `decision_event()` helper. Ready for Kafka/NATS swap.
 - [x] **AI Advisory Tests**: 55 new tests across `test_ai_advisory.py`, `test_webhooks.py`, `test_events.py`.
 
-### Phase 6: Production Hardening & Observability — In Progress 🔧
+### Phase 6: Production Hardening & Observability ✅ COMPLETE
 - [x] **Structured Logging**: `logging.py` module with `JSONFormatter`, thread-local `bind_request_context()`, auto-correlation IDs. All `print()` calls in `api.py` replaced.
 - [x] **CORS Configuration**: `CORSConfig` + `apply_cors_headers()` + `handle_cors_preflight()` in `middleware.py`.
 - [x] **TLS/HTTPS Documentation**: Deployment guide at `docs/deployment/tls-guide.md` (Caddy, Nginx, Traefik, K8s Ingress).
-- [ ] **Connection Pooling**: Add `psycopg_pool` or SQLAlchemy engine-level pooling with retry/backoff for the PostgreSQL backend.
-- [ ] **Redis-backed Rate Limiter**: Replace in-memory `TenantRateLimiter` with Redis for horizontal scaling.
+- [x] **Connection Pooling**: `PostgresDecisionRepository` auto-detects `psycopg_pool.ConnectionPool` with configurable min/max, idle timeout, and max lifetime. Falls back to per-connection if pool unavailable.
+- [x] **Redis-backed Rate Limiter**: `rate_limit.py` with `RedisRateLimiter` (sorted set sliding window, pipeline atomicity, fail-open). Factory `create_rate_limiter()` auto-falls back to in-memory.
 
-### Phase 7: Developer Experience & Quality (Next)
+### Phase 7: Developer Experience & Quality — In Progress 🔧
+- [x] **Pre-commit Hooks**: `.pre-commit-config.yaml` with ruff, mypy, secret scanning, file hygiene.
 - [ ] **OpenAPI Client SDK Generation**: Auto-generate Python/TypeScript client SDKs from the existing `openapi.json`.
-- [ ] **Pre-commit Hooks**: Add `.pre-commit-config.yaml` with ruff, mypy, and secret scanning.
 - [ ] **CONTRIBUTING.md Enhancement**: Add architecture diagram, local dev setup, and PR review checklist.
 - [ ] **Performance Benchmarks**: Automated `locust` or `wrk` load tests with baseline thresholds in CI.
 
@@ -123,3 +123,9 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built with Tazama-c
 - [ ] **Secrets Management**: HashiCorp Vault or AWS SecretsManager integration for JWT secrets and DB credentials.
 - [ ] **Governance Workflow UI**: Manual approval loop for blocked transactions via external case management.
 - [ ] **Cross-Institution Intelligence Sharing**: Federated fraud signal exchange protocol.
+
+### Phase 9: Operational Excellence (Future)
+- [ ] **SLO Dashboard Templates**: Grafana JSON provisioning for latency P99, error rates, and decision throughput.
+- [ ] **PagerDuty / OpsGenie Integration**: Alert routing for high-severity fraud events and service degradation.
+- [ ] **Canary Deployments**: Argo Rollouts or Flagger integration for progressive K8s rollouts.
+- [ ] **Chaos Engineering**: LitmusChaos experiments for PostgreSQL failover and Redis partition tolerance.

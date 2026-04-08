@@ -229,19 +229,44 @@ class PostgresDecisionRepository:
     """PostgreSQL repository backend.
 
     Requires psycopg package at runtime when selected.
+    Optionally uses psycopg_pool for connection pooling if available.
     """
 
-    def __init__(self, db_url: str) -> None:
+    def __init__(self, db_url: str, pool_min: int = 2, pool_max: int = 10) -> None:
         try:
             import psycopg  # type: ignore[import-untyped]
         except Exception as exc:
             raise RuntimeError("psycopg is required for postgres backend") from exc
         self._psycopg = psycopg
         self.db_url = db_url
+        self._pool: Any | None = None
+
+        # Try to use connection pooling
+        try:
+            from psycopg_pool import ConnectionPool  # type: ignore[import-untyped]
+            self._pool = ConnectionPool(
+                conninfo=db_url,
+                min_size=pool_min,
+                max_size=pool_max,
+                max_idle=300.0,  # 5 min idle before releasing
+                max_lifetime=3600.0,  # 1 hour max connection lifetime
+                reconnect_timeout=30.0,
+                open=True,
+            )
+        except ImportError:
+            self._pool = None  # Fall back to per-request connections
+
         self._init_db()
 
     def _connect(self):  # type: ignore[no-untyped-def]
+        if self._pool is not None:
+            return self._pool.connection()
         return self._psycopg.connect(self.db_url)
+
+    def close(self) -> None:
+        """Shutdown the connection pool if active."""
+        if self._pool is not None:
+            self._pool.close()
 
     def ping(self) -> bool:
         try:
@@ -422,3 +447,4 @@ def create_repository(config: Any) -> Repository:  # type: ignore[type-arg]
             raise RuntimeError("db_url is required for postgres backend")
         return PostgresDecisionRepository(config.db_url)
     raise RuntimeError(f"unsupported db backend: {config.db_backend}")
+

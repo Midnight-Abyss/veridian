@@ -13,7 +13,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-postgres = ["psycopg[binary]>=3.1,<4"]
+postgres = [
+    "psycopg[binary]>=3.1,<4",
+    "psycopg-pool>=3.1,<4",
+]
+redis = ["redis>=5.0,<6"]
 migrations = [
     "alembic>=1.13",
     "sqlalchemy>=2.0,<3",
