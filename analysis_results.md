@@ -77,7 +77,7 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built for Tazama-co
 ## 🎯 Build Checklist (Completed Phases)
 
 > [!IMPORTANT]
-> Phases 1–10 below represent the complete build journey from prototype to quantum-ready production. All source code, infrastructure, tests, and documentation are committed and pushed to `main`.
+> Phases 1–11 below represent the complete build journey from prototype to quantum-ready production. All source code, infrastructure, tests, and documentation are committed and pushed to `main`.
 
 ### Phase 1: Security & Stability ✅ COMPLETE
 - [x] **Refactor JWT Authentication**: `auth.py` uses `PyJWT` with full issuer/audience/expiry verification.
@@ -150,7 +150,7 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built for Tazama-co
 - [ ] **Secrets Management**: HashiCorp Vault or AWS SecretsManager integration for JWT, DB, and Redis credentials.
 - [ ] **Real ML Backend**: Replace `HeuristicModelBackend` with ONNX Runtime or gRPC inference server.
 - [ ] **liboqs PQC Backend**: Replace `SimulatedPQCBackend` with Open Quantum Safe liboqs for real CRYSTALS-Dilithium/Kyber.
-- [ ] **Defense-API Integration**: Wire `DefenseOrchestrator` into the HTTP middleware for live adaptive defense.
+- [x] **Defense-API Integration**: Wire `DefenseOrchestrator` into the HTTP middleware for live adaptive defense.
 
 ### Phase 13: Enterprise Scale (Future)
 - [ ] **Cross-Institution Intelligence Sharing**: Federated fraud signal exchange protocol.
