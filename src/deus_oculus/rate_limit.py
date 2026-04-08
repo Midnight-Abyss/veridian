@@ -95,7 +95,7 @@ class RedisRateLimiter:
             pipe.zcard(key)
             results = pipe.execute()
             current_count = results[1]
-            return max(0, self.limit_per_minute - current_count)
+            return int(max(0, self.limit_per_minute - int(current_count)))
         except Exception:
             return self.limit_per_minute  # Fail open
 
@@ -116,7 +116,7 @@ def create_rate_limiter(
     """
     if redis_url:
         try:
-            import redis  # type: ignore[import-untyped]
+            import redis
             client = redis.Redis.from_url(redis_url, decode_responses=True)
             client.ping()
             logger.info("redis_rate_limiter_connected", extra={"url": redis_url})

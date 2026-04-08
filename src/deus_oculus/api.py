@@ -24,7 +24,7 @@ import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
 
 from .logging import get_logger
@@ -323,7 +323,8 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 return None
 
             try:
-                return json.loads(raw_body.decode("utf-8"))
+                from typing import cast
+                return cast(dict[str, Any] | list[Any] | None, json.loads(raw_body.decode("utf-8")))
             except json.JSONDecodeError:
                 self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_json", "request body must be valid JSON", request_id, start_time)
                 return None
@@ -507,7 +508,10 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 ai_enforcement = config.default_ai_enforcement
 
             if self.path == "/v1/decisions":
-                tx_id = payload.get("transactionId") if isinstance(payload, dict) else None
+                if not isinstance(payload, dict):
+                    self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "invalid_json", "request body must be a JSON object", request_id, start)
+                    return
+                tx_id = payload.get("transactionId")
                 if not isinstance(tx_id, str) or not tx_id:
                     self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "transaction_required", "transactionId is required", request_id, start)
                     return
@@ -518,7 +522,8 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     self._respond_json("POST", "/v1/decisions", HTTPStatus.OK, existing, request_id, start)
                     return
                 try:
-                    result = evaluate_with_rules(payload, ai_enforcement=ai_enforcement)
+                    payload_dict = cast(dict[str, Any], payload)
+                    result = evaluate_with_rules(payload_dict, ai_enforcement=ai_enforcement)
                 except ValueError as exc:
                     self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "validation_error", str(exc), request_id, start)
                     return
@@ -526,7 +531,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     repo.save_decision(
                         tenant_id,
                         tx_id,
-                        clone_payload(payload),
+                        clone_payload(payload_dict),
                         clone_payload(result),
                     )
                 except RepositoryConflictError as exc:

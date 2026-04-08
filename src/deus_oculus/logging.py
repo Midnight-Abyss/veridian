@@ -38,7 +38,8 @@ _context = threading.local()
 def _get_context() -> dict[str, Any]:
     if not hasattr(_context, "data"):
         _context.data = {}
-    return _context.data
+    from typing import cast
+    return cast(dict[str, Any], _context.data)
 
 
 @contextmanager
@@ -59,7 +60,8 @@ def bind_request_context(**kwargs: Any) -> Generator[None, None, None]:
 def get_request_id() -> str:
     """Return the current request_id or generate a new one."""
     ctx = _get_context()
-    return ctx.get("request_id", str(uuid.uuid4()))
+    from typing import cast
+    return cast(str, ctx.get("request_id", str(uuid.uuid4())))
 
 
 # ---------------------------------------------------------------------------

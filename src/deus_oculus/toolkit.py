@@ -468,9 +468,9 @@ def cmd_backtest(args: list[str]) -> None:
     opts = parser.parse_args(args)
 
     from deus_oculus.backtest import BacktestEngine
-    from deus_oculus.repositories import get_repository
+    from deus_oculus.repositories import create_repository
 
-    repo = get_repository({})
+    repo = create_repository({})
     engine = BacktestEngine(repo)
 
     _print_header(f"Offline Historical Replay: {opts.file}")

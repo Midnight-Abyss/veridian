@@ -233,7 +233,7 @@ class PostgresDecisionRepository:
 
     def __init__(self, db_url: str, pool_min: int = 2, pool_max: int = 10) -> None:
         try:
-            import psycopg  # type: ignore[import-untyped]
+            import psycopg
         except Exception as exc:
             raise RuntimeError("psycopg is required for postgres backend") from exc
         self._psycopg = psycopg
@@ -242,7 +242,7 @@ class PostgresDecisionRepository:
 
         # Try to use connection pooling
         try:
-            from psycopg_pool import ConnectionPool  # type: ignore[import-untyped]
+            from psycopg_pool import ConnectionPool
             self._pool = ConnectionPool(
                 conninfo=db_url,
                 min_size=pool_min,
@@ -257,7 +257,7 @@ class PostgresDecisionRepository:
 
         self._init_db()
 
-    def _connect(self):  # type: ignore[no-untyped-def]
+    def _connect(self) -> Any:
         if self._pool is not None:
             return self._pool.connection()
         return self._psycopg.connect(self.db_url)
@@ -434,7 +434,7 @@ class PostgresDecisionRepository:
             raise
 
 
-def create_repository(config: Any) -> Repository:  # type: ignore[type-arg]
+def create_repository(config: Any) -> Repository:
     """Factory that returns the appropriate repository backend."""
     if config.db_backend == "sqlite":
         return SQLiteDecisionRepository(config.db_path)

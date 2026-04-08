@@ -105,15 +105,15 @@ class InMemoryMetrics:
             "# HELP deus_oculus_http_request_duration_seconds_sum Sum of request durations in seconds",
             "# TYPE deus_oculus_http_request_duration_seconds_sum counter",
         ]
-        for (method, path), value in sorted(duration_sum_seconds.items()):
-            lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {value:.6f}')
+        for (method, path), sum_val in sorted(duration_sum_seconds.items()):
+            lines.append(f'deus_oculus_http_request_duration_seconds_sum{{method="{method}",path="{path}"}} {sum_val:.6f}')
 
         lines += [
             "# HELP deus_oculus_http_request_duration_seconds_count Count of request durations",
             "# TYPE deus_oculus_http_request_duration_seconds_count counter",
         ]
-        for (method, path), value in sorted(duration_count.items()):
-            lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {value}')
+        for (method, path), count_val in sorted(duration_count.items()):
+            lines.append(f'deus_oculus_http_request_duration_seconds_count{{method="{method}",path="{path}"}} {count_val}')
         return "\n".join(lines) + "\n"
 
 
