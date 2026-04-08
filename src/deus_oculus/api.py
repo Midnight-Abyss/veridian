@@ -352,6 +352,31 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 self._record("GET", "/openapi.json", HTTPStatus.OK, start)
                 return
 
+            # --- Dashboard & Static Files ---
+            static_dir = Path(__file__).parent / "static"
+            if parsed.path in ("/", "/dashboard"):
+                html_path = static_dir / "index.html"
+                if html_path.exists():
+                    body = html_path.read_bytes()
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    self._record("GET", "/dashboard", HTTPStatus.OK, start)
+                    return
+            if parsed.path == "/manifest.json":
+                manifest_path = static_dir / "manifest.json"
+                if manifest_path.exists():
+                    body = manifest_path.read_bytes()
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/manifest+json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    self._record("GET", "/manifest.json", HTTPStatus.OK, start)
+                    return
+
             if parsed.path == "/v1/decisions":
                 ctx = self._authorize(request_id, "GET", "/v1/decisions", start, "decisions:read")
                 if ctx is None:

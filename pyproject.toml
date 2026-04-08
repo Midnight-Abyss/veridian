@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deus-oculus"
-version = "0.2.0"
+version = "0.3.0"
 description = "Deus Oculus fraud-intelligence decisioning platform"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
@@ -30,6 +30,7 @@ dev = [
 ]
 
 [project.scripts]
+deus-oculus = "deus_oculus.toolkit:main"
 deus-oculus-eval = "deus_oculus.cli:main"
 deus-oculus-server = "deus_oculus.api:main"
 
@@ -38,3 +39,6 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+deus_oculus = ["static/*"]
