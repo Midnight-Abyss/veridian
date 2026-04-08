@@ -24,7 +24,8 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built for Tazama-co
 | **Developer Experience** | ✅ 100% | SDK generator (Python/TypeScript), benchmark tool, CONTRIBUTING.md with architecture diagram, PR checklist |
 | **Post-Quantum Crypto** | ✅ 100% | Hybrid classical+PQC signing (`CryptoOrchestrator`), SHA-3/SHAKE hashing, key rotation, pluggable ML-DSA/SLH-DSA backends |
 | **Adaptive Defense** | ✅ 100% | Self-repairing `DefenseOrchestrator` with threat tracking, attack pivoting, auto-mutating parameters, posture scoring (A+ through F) |
-| **Testing** | ✅ 100% | **158 tests** across 14 test files — rules, AI, webhooks, events, logging, CORS, rate limits, health, validation, engine, PQC, defense |
+| **Cross-Platform App** | ✅ 100% | PWA dashboard (Win/iOS/Linux/Android), terminal toolkit CLI (Win/macOS/Linux), one-click setup scripts, installable via `pip` |
+| **Testing** | ✅ 100% | **169 tests** across 15 test files — rules, AI, webhooks, events, logging, CORS, rate limits, health, validation, engine, PQC, defense, toolkit |
 
 ---
 
@@ -137,13 +138,21 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built for Tazama-co
 - [x] **Attack Pivoting**: Each attack vector is pivoted into specific defense hardening — rate limit tightening, source blocking, auth strengthening, deep inspection, tenant quarantine, key rotation, alert escalation.
 - [x] **Tests**: 24 PQC tests + 20 defense tests (158 total).
 
-### Phase 11: Production Readiness (Next)
+### Phase 11: Cross-Platform Application ✅ COMPLETE
+- [x] **Web Dashboard (PWA)**: `src/deus_oculus/static/index.html` — Installable on **iOS, Android, Windows, macOS, Linux** via browser. Transaction evaluation, threat simulation, security posture visualization, real-time server status, glassmorphism dark UI.
+- [x] **Terminal Toolkit**: `toolkit.py` — Interactive REPL + CLI for Win/macOS/Linux. Commands: `evaluate`, `sign`, `hash`, `posture`, `threat`, `batch`, `health`, `serve`, `status`.
+- [x] **One-Click Setup**: `setup.sh` (Linux/macOS) + `setup.ps1` (Windows) — venv, install, test, SDK generation.
+- [x] **pip Installable**: `deus-oculus` CLI entry point via `pyproject.toml [project.scripts]`. Run `pip install -e .` then `deus-oculus`.
+- [x] **Dashboard Served by API**: Routes `/`, `/dashboard`, `/manifest.json` wired into `api.py` handler.
+- [x] **Tests**: 11 toolkit tests (169 total).
+
+### Phase 12: Production Readiness (Next)
 - [ ] **Secrets Management**: HashiCorp Vault or AWS SecretsManager integration for JWT, DB, and Redis credentials.
 - [ ] **Real ML Backend**: Replace `HeuristicModelBackend` with ONNX Runtime or gRPC inference server.
 - [ ] **liboqs PQC Backend**: Replace `SimulatedPQCBackend` with Open Quantum Safe liboqs for real CRYSTALS-Dilithium/Kyber.
 - [ ] **Defense-API Integration**: Wire `DefenseOrchestrator` into the HTTP middleware for live adaptive defense.
 
-### Phase 12: Enterprise Scale (Future)
+### Phase 13: Enterprise Scale (Future)
 - [ ] **Cross-Institution Intelligence Sharing**: Federated fraud signal exchange protocol.
 - [ ] **Chaos Engineering**: LitmusChaos experiments for PostgreSQL failover and Redis partition.
 - [ ] **PagerDuty / OpsGenie Integration**: Alert routing for SLO breaches and high-severity fraud.
@@ -153,11 +162,12 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built for Tazama-co
 
 ---
 
-## 📁 Source Tree (18 modules, 158 tests)
+## 📁 Source Tree (20 modules, 169 tests)
 
 ```
 src/deus_oculus/
-├── api.py               # HTTP handler layer (648 loc)
+├── __main__.py          # python -m deus_oculus entry point
+├── api.py               # HTTP handler layer (680 loc)
 ├── auth.py              # JWT + legacy API key authentication
 ├── cli.py               # CLI for local decision evaluation
 ├── config.py            # Service configuration & CLI parsing
@@ -171,8 +181,12 @@ src/deus_oculus/
 ├── rate_limit.py        # Redis-backed rate limiter with fallback
 ├── repositories.py      # SQLite + PostgreSQL persistence (pooled)
 ├── rules.py             # 5 fraud rule processors + TypologyAggregator
+├── toolkit.py           # 🖥️  Cross-platform terminal toolkit (REPL + CLI)
 ├── validation.py        # Request validation & sanitization middleware
 ├── webhooks.py          # Case management webhook dispatcher
+├── static/
+│   ├── index.html       # 📱 PWA dashboard (iOS/Android/Win/Mac/Linux)
+│   └── manifest.json    # PWA manifest for installability
 └── architecture/
     ├── ai_advisory.py   # AI shadow/advisory/gated mode service
     ├── audit_gateway.py # Blockchain audit provider interface
@@ -192,7 +206,11 @@ scripts/
 
 sdk/python/              # Auto-generated typed API client
 
-tests/ (158 tests across 14 files)
+setup.sh                 # 🐧 One-click Linux/macOS setup
+setup.ps1                # 🪟 One-click Windows PowerShell setup
+
+tests/ (169 tests across 15 files)
+├── test_toolkit.py      # 11 terminal toolkit tests
 ├── test_pqc.py          # 24 post-quantum crypto tests
 ├── test_defense.py      # 20 adaptive defense tests
 ├── test_rules.py        # 23 rule processor tests
