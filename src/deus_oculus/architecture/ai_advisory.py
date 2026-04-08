@@ -120,6 +120,49 @@ class HeuristicModelBackend(ModelBackend):
         return round(min(1.0, max(0.0, score)), 4), reasons
 
 
+class ONNXModelBackend(ModelBackend):
+    """Production ML backend using ONNX Runtime.
+    
+    Expects an ONNX model that takes a float32 tensor of features 
+    and outputs a risk score probability [0, 1].
+    """
+    
+    def __init__(self, model_path: str, version: str = "onnx-v1"):
+        import onnxruntime as ort
+        self.session = ort.InferenceSession(model_path)
+        self.input_name = self.session.get_inputs()[0].name
+        self._version = version
+        
+    @property
+    def model_version(self) -> str:
+        return self._version
+        
+    def predict(self, features: dict[str, float]) -> tuple[float, list[str]]:
+        import numpy as np
+        # Ensure correct ordering and type
+        vec = np.array([[
+            features.get("deterministic_score", 0.0),
+            features.get("typology_count", 0.0),
+            features.get("rule_signal_count", 0.0),
+            features.get("triggered_rule_count", 0.0),
+            features.get("max_typology_score", 0.0),
+            features.get("avg_typology_score", 0.0),
+            features.get("triggered_ratio", 0.0),
+        ]], dtype=np.float32)
+        
+        ort_inputs = {self.input_name: vec}
+        ort_outs = self.session.run(None, ort_inputs)
+        
+        score = float(ort_outs[0][0][1] if ort_outs[0].shape[1] > 1 else ort_outs[0][0])
+        
+        reasons = []
+        if score > 0.8:
+            reasons.append("ML model identified high-confidence fraud pattern")
+            
+        return round(score, 4), reasons
+
+
+
 class AIAdvisoryService:
     """Orchestrates AI scoring pipeline with mode-aware behavior.
 

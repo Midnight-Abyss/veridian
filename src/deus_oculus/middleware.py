@@ -120,6 +120,7 @@ class HandlerSharedState:
     """Shared mutable server state for threaded handlers."""
     rate_limiter: TenantRateLimiter
     metrics: InMemoryMetrics
+    defense_orchestrator: Any | None = None  # Optional DefenseOrchestrator
 
 
 def clone_payload(payload: dict[str, Any]) -> dict[str, Any]:
