@@ -37,7 +37,7 @@ def build_jwt(
     }
     h = b64url(json.dumps(header, separators=(",", ":")).encode("utf-8"))
     p = b64url(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
-    sig = hmac.new(secret.encode("utf-8"), f"{h}.{p}".encode("utf-8"), hashlib.sha256).digest()
+    sig = hmac.new(secret.encode("utf-8"), f"{h}.{p}".encode(), hashlib.sha256).digest()
     s = b64url(sig)
     return f"{h}.{p}.{s}"
 

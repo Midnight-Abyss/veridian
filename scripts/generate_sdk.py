@@ -17,7 +17,6 @@ import argparse
 import json
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 SPEC_PATH = Path(__file__).resolve().parents[1] / "docs" / "api" / "openapi.json"
@@ -65,7 +64,7 @@ def _generate_minimal_python_client(out_dir: Path) -> bool:
 
     lines = [
         '"""Auto-generated Deus Oculus API client.',
-        f'',
+        '',
         f'Generated from OpenAPI {info.get("version", "unknown")}.',
         f'Title: {info.get("title", "")}',
         '"""',
@@ -125,9 +124,9 @@ def _generate_minimal_python_client(out_dir: Path) -> bool:
                 lines.extend([
                     f'    def {func_name}(self, tenant_id: str = "", **params: Any) -> dict[str, Any]:',
                     f'        """GET {path} — {details.get("summary", "")}"""',
-                    f'        qs = "&".join(f"{{k}}={{v}}" for k, v in params.items()) if params else ""',
+                    '        qs = "&".join(f"{k}={v}" for k, v in params.items()) if params else ""',
                     f'        url = "{path}" + (f"?{{qs}}" if qs else "")',
-                    f'        return self._request("GET", url, self._headers(tenant_id))',
+                    '        return self._request("GET", url, self._headers(tenant_id))',
                     '',
                 ])
 

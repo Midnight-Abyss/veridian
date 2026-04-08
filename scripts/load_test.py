@@ -9,10 +9,8 @@ import json
 import logging
 import statistics
 import time
-import socket
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
-
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +69,7 @@ def send_once(base_url: str, token: str, tenant_id: str, index: int, timeout_s: 
     except HTTPError as exc:
         status = exc.code
         _ = exc.read()
-    except (URLError, TimeoutError, socket.timeout):
+    except (URLError, TimeoutError):
         status = 0
     elapsed_ms = (time.perf_counter() - start) * 1000
     return status, elapsed_ms

@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
-from pathlib import Path
 import sys
 import tempfile
+from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,9 +15,10 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from check_perf_budget import PerfResultValidationError, validate_result_shape
-from deus_oculus import api as api_module
-from deus_oculus import engine as engine_module
+from check_perf_budget import PerfResultValidationError, validate_result_shape  # noqa: E402
+
+from deus_oculus import api as api_module  # noqa: E402
+from deus_oculus import engine as engine_module  # noqa: E402
 
 SCHEMA_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"
@@ -297,7 +298,7 @@ def validate_engine_contract_alignment(contract: dict[str, Any]) -> None:
         raise SchemaValidationError("decision request contract must not accept deterministicDecision")
     if "deterministicDecision" in required:
         raise SchemaValidationError("decision request contract must not require deterministicDecision")
-    if engine_module.SERVER_DERIVED_ONLY_FIELDS != {"deterministicDecision"}:
+    if {"deterministicDecision"} != engine_module.SERVER_DERIVED_ONLY_FIELDS:
         raise SchemaValidationError("engine server-derived field allowlist drifted from decision contract policy")
 
 
@@ -475,11 +476,10 @@ def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
             if path in PUBLIC_ENDPOINTS:
                 if operation.get("security") != []:
                     raise SchemaValidationError(f"public endpoint {method.upper()} {path} must declare security: []")
-            elif op_key in PROTECTED_ENDPOINTS:
-                if operation.get("security") is not None:
-                    raise SchemaValidationError(
-                        f"protected endpoint {method.upper()} {path} should inherit global auth requirements instead of overriding them"
-                    )
+            elif op_key in PROTECTED_ENDPOINTS and operation.get("security") is not None:
+                raise SchemaValidationError(
+                    f"protected endpoint {method.upper()} {path} should inherit global auth requirements instead of overriding them"
+                )
 
 
 def validate_k8s_manifests() -> None:

@@ -5,11 +5,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from json import JSONDecodeError
 import sys
+from json import JSONDecodeError
 from pathlib import Path
 from typing import Any
-
 
 DEFAULT_SUCCESS_STATUSES = (200,)
 

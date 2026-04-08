@@ -17,14 +17,13 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
-import sys
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 
 @dataclass
@@ -156,10 +155,10 @@ def _send_request(config: BenchmarkConfig) -> RequestResult:
 
 def run_benchmark(config: BenchmarkConfig) -> BenchmarkReport:
     report = BenchmarkReport()
-    interval = 1.0 / max(1, config.rps)
+    1.0 / max(1, config.rps)
     total_requests = config.rps * config.duration_seconds
 
-    print(f"🚀 Starting benchmark: {config.rps} rps × {config.duration_seconds}s = {total_requests} requests")
+    print(f"🚀 Starting benchmark: {config.rps} rps x {config.duration_seconds}s = {total_requests} requests")
     print(f"   Target: {config.base_url}")
     print(f"   Concurrency: {config.concurrency}")
     print()
