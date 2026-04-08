@@ -1,8 +1,4 @@
-import subprocess
-import sys
-import tempfile
 import unittest
-from pathlib import Path
 
 from scripts.check_perf_budget import (
     PerfBudgetArgumentError,

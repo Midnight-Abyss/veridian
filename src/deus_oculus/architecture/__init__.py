@@ -9,6 +9,6 @@ from .orchestrator import DecisionOrchestrator
 
 __all__ = [
     "DecisionEnvelope",
-    "DecisionResult",
     "DecisionOrchestrator",
+    "DecisionResult",
 ]

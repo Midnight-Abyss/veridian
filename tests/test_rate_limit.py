@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from deus_oculus.rate_limit import RedisRateLimiter, create_rate_limiter
 
@@ -15,7 +14,7 @@ class MockRedis:
         self._data: dict[str, dict[str, float]] = {}
         self._expiry: dict[str, int] = {}
 
-    def pipeline(self, transaction: bool = True) -> "MockPipeline":
+    def pipeline(self, transaction: bool = True) -> MockPipeline:
         return MockPipeline(self)
 
     def zrem(self, key: str, member: str) -> int:
@@ -54,19 +53,19 @@ class MockPipeline:
         self._redis = redis
         self._commands: list[tuple[str, tuple]] = []
 
-    def zremrangebyscore(self, key: str, min_s: str, max_s: float) -> "MockPipeline":
+    def zremrangebyscore(self, key: str, min_s: str, max_s: float) -> MockPipeline:
         self._commands.append(("zremrangebyscore", (key, min_s, max_s)))
         return self
 
-    def zcard(self, key: str) -> "MockPipeline":
+    def zcard(self, key: str) -> MockPipeline:
         self._commands.append(("zcard", (key,)))
         return self
 
-    def zadd(self, key: str, mapping: dict[str, float]) -> "MockPipeline":
+    def zadd(self, key: str, mapping: dict[str, float]) -> MockPipeline:
         self._commands.append(("zadd", (key, mapping)))
         return self
 
-    def expire(self, key: str, seconds: int) -> "MockPipeline":
+    def expire(self, key: str, seconds: int) -> MockPipeline:
         self._commands.append(("expire", (key, seconds)))
         return self
 

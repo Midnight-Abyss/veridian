@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import json
-from http import HTTPStatus
-from unittest.mock import MagicMock
 from io import BytesIO
+from unittest.mock import MagicMock
 
 from deus_oculus.validation import RequestValidator, ValidationError
 
@@ -65,14 +64,14 @@ class TestRequestValidator:
     def test_read_json_body_invalid_json(self):
         v = RequestValidator()
         h = _mock_handler(body=b"not json")
-        payload, err = v.read_json_body(h)
+        _payload, err = v.read_json_body(h)
         assert err is not None
         assert err.code == "invalid_json"
 
     def test_read_json_body_array_rejected(self):
         v = RequestValidator()
         h = _mock_handler(body=b"[1,2,3]")
-        payload, err = v.read_json_body(h)
+        _payload, err = v.read_json_body(h)
         assert err is not None
         assert err.code == "invalid_json"
 
@@ -103,7 +102,7 @@ class TestRequestValidator:
     def test_validate_tenant_id_missing(self):
         v = RequestValidator()
         h = _mock_handler()
-        tid, err = v.validate_tenant_id(h)
+        _tid, err = v.validate_tenant_id(h)
         assert err is not None
         assert err.code == "missing_tenant"
 

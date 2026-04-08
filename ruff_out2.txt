@@ -1,0 +1,259 @@
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:35:1
+   |
+34 | # --- New modular imports ---
+35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+36 | from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+37 | from .engine import evaluate_with_rules
+   |
+
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:36:1
+   |
+34 | # --- New modular imports ---
+35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
+36 | from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+37 | from .engine import evaluate_with_rules
+38 | from .middleware import (
+   |
+
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:37:1
+   |
+35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
+36 | from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+37 | from .engine import evaluate_with_rules
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+38 | from .middleware import (
+39 |     HandlerSharedState,
+   |
+
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:38:1
+   |
+36 |   from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+37 |   from .engine import evaluate_with_rules
+38 | / from .middleware import (
+39 | |     HandlerSharedState,
+40 | |     InMemoryMetrics,
+41 | |     TenantRateLimiter,
+42 | |     clone_payload,
+43 | |     json_response,
+44 | | )
+   | |_^
+45 |   from .repositories import (
+46 |       IDEMPOTENT_REPLAY_ATTEMPTS,
+   |
+
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:45:1
+   |
+43 |       json_response,
+44 |   )
+45 | / from .repositories import (
+46 | |     IDEMPOTENT_REPLAY_ATTEMPTS,
+47 | |     IDEMPOTENT_REPLAY_DELAY_S,
+48 | |     PostgresDecisionRepository,
+49 | |     Repository,
+50 | |     RepositoryConflictError,
+51 | |     RepositoryError,
+52 | |     RepositoryPersistenceError,
+53 | |     RepositoryTransientError,
+54 | |     RepositoryUnavailableError,
+55 | |     SQLiteDecisionRepository,
+56 | |     create_repository,
+57 | | )
+   | |_^
+58 |
+59 |   # --- Backward-compatible re-exports ---
+   |
+
+A002 Function argument `format` is shadowing a Python builtin
+   --> src\deus_oculus\api.py:641:31
+    |
+639 |             self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), …
+640 |
+641 |         def log_message(self, format: str, *args: object) -> None:
+    |                               ^^^^^^
+642 |             _log.debug(format % args, extra={"client": self.client_address[0]})
+    |
+
+RUF002 Docstring contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINUS)?
+   --> src\deus_oculus\defense.py:143:38
+    |
+141 |     @property
+142 |     def threat_score(self) -> float:
+143 |         """Composite threat score 0.0–1.0."""
+    |                                      ^
+144 |         freq_component = min(1.0, self.frequency / 50)
+145 |         velocity_component = min(1.0, self.velocity / 10)
+    |
+
+RUF003 Comment contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINUS)?
+   --> src\deus_oculus\defense.py:171:57
+    |
+169 | class SecurityPosture:
+170 |     """Overall security posture assessment."""
+171 |     score: float                    # 0.0 (compromised) – 1.0 (hardened)
+    |                                                         ^
+172 |     grade: str                      # A+ through F
+173 |     active_threats: int
+    |
+
+RUF012 Mutable default value for class attribute
+   --> src\deus_oculus\defense.py:462:24
+    |
+460 |       """Computes overall security posture from threat intelligence."""
+461 |
+462 |       GRADE_THRESHOLDS = [
+    |  ________________________^
+463 | |         (0.95, "A+"), (0.90, "A"), (0.85, "A-"),
+464 | |         (0.80, "B+"), (0.75, "B"), (0.70, "B-"),
+465 | |         (0.60, "C"), (0.50, "D"), (0.0, "F"),
+466 | |     ]
+    | |_____^
+467 |
+468 |       def score(
+    |
+help: Consider initializing in `__init__` or annotating with `typing.ClassVar`
+
+F401 `deus_oculus.engine.evaluate_transaction` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:38:36
+   |
+36 | # ── Internal imports (graceful if not installed) ──
+37 | try:
+38 |     from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
+   |                                    ^^^^^^^^^^^^^^^^^^^^
+39 |     from deus_oculus.rules import (
+40 |         AmountThresholdRule,
+   |
+help: Remove unused import: `deus_oculus.engine.evaluate_transaction`
+
+F401 `deus_oculus.rules.AmountThresholdRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:40:9
+   |
+38 |     from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
+39 |     from deus_oculus.rules import (
+40 |         AmountThresholdRule,
+   |         ^^^^^^^^^^^^^^^^^^^
+41 |         GeographicAnomalyRule,
+42 |         IdentityMismatchRule,
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.GeographicAnomalyRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:41:9
+   |
+39 |     from deus_oculus.rules import (
+40 |         AmountThresholdRule,
+41 |         GeographicAnomalyRule,
+   |         ^^^^^^^^^^^^^^^^^^^^^
+42 |         IdentityMismatchRule,
+43 |         TimePatternRule,
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.IdentityMismatchRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:42:9
+   |
+40 |         AmountThresholdRule,
+41 |         GeographicAnomalyRule,
+42 |         IdentityMismatchRule,
+   |         ^^^^^^^^^^^^^^^^^^^^
+43 |         TimePatternRule,
+44 |         TypologyAggregator,
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.TimePatternRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:43:9
+   |
+41 |         GeographicAnomalyRule,
+42 |         IdentityMismatchRule,
+43 |         TimePatternRule,
+   |         ^^^^^^^^^^^^^^^
+44 |         TypologyAggregator,
+45 |         VelocityRule,
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.TypologyAggregator` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:44:9
+   |
+42 |         IdentityMismatchRule,
+43 |         TimePatternRule,
+44 |         TypologyAggregator,
+   |         ^^^^^^^^^^^^^^^^^^
+45 |         VelocityRule,
+46 |     )
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.VelocityRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:45:9
+   |
+43 |         TimePatternRule,
+44 |         TypologyAggregator,
+45 |         VelocityRule,
+   |         ^^^^^^^^^^^^
+46 |     )
+47 |     HAS_ENGINE = True
+   |
+help: Remove unused import
+
+F401 `deus_oculus.health.HealthChecker` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:64:36
+   |
+63 | try:
+64 |     from deus_oculus.health import HealthChecker
+   |                                    ^^^^^^^^^^^^^
+65 |     HAS_HEALTH = True
+66 | except ImportError:
+   |
+help: Remove unused import: `deus_oculus.health.HealthChecker`
+
+N818 Exception name `FakeLockNotAvailable` should be named with an Error suffix
+    --> tests\test_api.py:1149:15
+     |
+1148 |     def test_postgres_save_decision_rolls_back_when_audit_write_fails(self):
+1149 |         class FakeLockNotAvailable(Exception):
+     |               ^^^^^^^^^^^^^^^^^^^^
+1150 |             sqlstate = "55P03"
+     |
+
+E402 Module level import not at top of file
+  --> tests\test_engine.py:11:1
+   |
+ 9 | sys.path.insert(0, str(ROOT / "scripts"))
+10 |
+11 | import validate_repo as vr
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+12 |
+13 | from deus_oculus.engine import (
+   |
+
+E402 Module level import not at top of file
+  --> tests\test_engine.py:13:1
+   |
+11 |   import validate_repo as vr
+12 |
+13 | / from deus_oculus.engine import (
+14 | |     AI_FIELDS,
+15 | |     AI_MODES,
+16 | |     ALLOWED_FIELDS,
+17 | |     AUDIT_FIELDS,
+18 | |     REQUIRED_FIELDS,
+19 | |     RULE_SIGNAL_FIELDS,
+20 | |     SERVER_DERIVED_ONLY_FIELDS,
+21 | |     TYPOLOGY_FIELDS,
+22 | |     canonical_json_hash,
+23 | |     evaluate_transaction,
+24 | | )
+   | |_^
+25 |
+26 |   EXAMPLE = ROOT / "examples" / "decision-envelope.example.json"
+   |
+
+Found 20 errors.

@@ -40,14 +40,11 @@ Usage:
 from __future__ import annotations
 
 import hashlib
-import math
 import threading
 import time
-from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
-
 
 # ---------------------------------------------------------------------------
 # Threat Taxonomy
@@ -76,7 +73,7 @@ class SeverityLevel(Enum):
     CRITICAL = 4
 
     @classmethod
-    def for_threat(cls, threat_type: ThreatType) -> "SeverityLevel":
+    def for_threat(cls, threat_type: ThreatType) -> SeverityLevel:
         severity_map = {
             ThreatType.SCHEMA_VIOLATION: cls.LOW,
             ThreatType.RATE_LIMIT_HIT: cls.LOW,
@@ -143,7 +140,7 @@ class AttackPattern:
 
     @property
     def threat_score(self) -> float:
-        """Composite threat score 0.0–1.0."""
+        """Composite threat score 0.0-1.0."""
         freq_component = min(1.0, self.frequency / 50)
         velocity_component = min(1.0, self.velocity / 10)
         severity_component = self.severity.value / 4.0
@@ -171,7 +168,7 @@ class DefenseMutation:
 @dataclass
 class SecurityPosture:
     """Overall security posture assessment."""
-    score: float                    # 0.0 (compromised) – 1.0 (hardened)
+    score: float                    # 0.0 (compromised) - 1.0 (hardened)
     grade: str                      # A+ through F
     active_threats: int
     active_patterns: int
@@ -358,7 +355,7 @@ class AttackPivotEngine:
         if pattern.threat_type == ThreatType.REPLAY_ATTACK and score > 0.5:
             mutations.append(DefenseMutation(
                 action=DefenseAction.ROTATE_KEYS,
-                reason=f"Replay attack detected — rotating signing keys",
+                reason="Replay attack detected — rotating signing keys",
                 pattern_id=pattern.pattern_id,
                 parameters={"rotate_jwt": True, "rotate_api_keys": True},
             ))
@@ -462,7 +459,7 @@ class DefenseMutator:
 class PostureScorer:
     """Computes overall security posture from threat intelligence."""
 
-    GRADE_THRESHOLDS = [
+    GRADE_THRESHOLDS = [  # noqa: RUF012
         (0.95, "A+"), (0.90, "A"), (0.85, "A-"),
         (0.80, "B+"), (0.75, "B"), (0.70, "B-"),
         (0.60, "C"), (0.50, "D"), (0.0, "F"),

@@ -17,11 +17,11 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from deus_oculus.api import (
+    PostgresDecisionRepository,
     RepositoryConflictError,
     RepositoryTransientError,
-    PostgresDecisionRepository,
-    SQLiteDecisionRepository,
     ServiceConfig,
+    SQLiteDecisionRepository,
     TenantRateLimiter,
     create_server,
     make_handler,
@@ -1146,7 +1146,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
         self.assertEqual(len(state.audit_events), 1)
 
     def test_postgres_save_decision_rolls_back_when_audit_write_fails(self):
-        class FakeLockNotAvailable(Exception):
+        class FakeLockNotAvailableError(Exception):
             sqlstate = "55P03"
 
         class FakeRows:
@@ -1188,7 +1188,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
                     self._rows = [(1,)]
                     return
                 if normalized.startswith("INSERT INTO audit_events"):
-                    raise FakeLockNotAvailable("audit insert failed")
+                    raise FakeLockNotAvailableError("audit insert failed")
                 if normalized.startswith("SELECT response_json FROM decisions WHERE tenant_id = %s AND transaction_id = %s"):
                     key = (params[0], params[1])
                     existing = self.conn._pending_decisions.get(key) or state.decisions.get(key)

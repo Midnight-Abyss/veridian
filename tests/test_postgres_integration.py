@@ -8,7 +8,6 @@ is not set (local dev without Postgres).
 from __future__ import annotations
 
 import os
-import json
 
 import pytest
 

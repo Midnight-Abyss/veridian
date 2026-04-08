@@ -1,7 +1,7 @@
 """Cross-Institution Threat Intelligence Federation Protocol.
 
-Provides mechanisms to share high-confidence threat signals (e.g., malicious 
-IPs, flagged identities) with peer nodes without exposing raw PII, using 
+Provides mechanisms to share high-confidence threat signals (e.g., malicious
+IPs, flagged identities) with peer nodes without exposing raw PII, using
 salted SHA-3/SHAKE hashing protocols.
 """
 
@@ -11,12 +11,14 @@ import hashlib
 import json
 import logging
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from .defense import ThreatEvent, ThreatType
-from .pqc import QuantumResistantHasher, HashAlgorithm
+from .pqc import HashAlgorithm, QuantumResistantHasher
+
+if TYPE_CHECKING:
+    from .defense import ThreatEvent
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +91,7 @@ class FederationAdapter:
 
     def ingest_signals(self, payload: str | list[dict[str, Any]]) -> int:
         """Ingest JSON array of federated signals from a peer.
-        
+
         Returns the number of valid signals ingested.
         (In production, these would feed back into the DefenseOrchestrator).
         """

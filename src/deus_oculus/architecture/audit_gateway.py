@@ -17,7 +17,7 @@ class BlockchainProvider(ABC):
     @abstractmethod
     def anchor_hash(self, artifact_hash: str) -> str:
         """Submit the hash to an immutable ledger and return the chain reference.
-        
+
         If offline or unavailable, return an empty string or local mock reference.
         """
 
@@ -45,7 +45,7 @@ class AuditGateway:
     def anchor_decision(self, artifact: dict[str, Any]) -> dict[str, str]:
         """Create a hash and optionally anchor to an external ledger."""
         artifact_hash = self.create_artifact_hash(artifact)
-        
+
         try:
             chain_ref = self.provider.anchor_hash(artifact_hash)
         except Exception as e:

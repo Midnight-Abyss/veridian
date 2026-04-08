@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import sqlite3
-import time
 from typing import Any, Protocol
 
 
@@ -270,9 +269,8 @@ class PostgresDecisionRepository:
 
     def ping(self) -> bool:
         try:
-            with self._connect() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("SELECT 1")
+            with self._connect() as conn, conn.cursor() as cur:
+                cur.execute("SELECT 1")
             return True
         except Exception:
             return False
@@ -338,32 +336,30 @@ class PostgresDecisionRepository:
 
     def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict[str, Any]]:
         try:
-            with self._connect() as conn:
-                with conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
-                    cur.execute(
-                        """
+            with self._connect() as conn, conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
+                cur.execute(
+                    """
                         SELECT transaction_id, deterministic_decision, final_decision, artifact_hash, created_at
                         FROM decisions WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
                         """,
-                        (tenant_id, limit),
-                    )
-                    rows = cur.fetchall()
+                    (tenant_id, limit),
+                )
+                rows = cur.fetchall()
             return [dict(row) for row in rows]
         except Exception as exc:
             raise self._classify_postgres_error(exc, operation="decision list") from exc
 
     def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
         try:
-            with self._connect() as conn:
-                with conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
-                    cur.execute(
-                        """
+            with self._connect() as conn, conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
+                cur.execute(
+                    """
                         SELECT transaction_id, event_type, details_json, created_at
                         FROM audit_events WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
                         """,
-                        (tenant_id, limit),
-                    )
-                    rows = cur.fetchall()
+                    (tenant_id, limit),
+                )
+                rows = cur.fetchall()
         except Exception as exc:
             raise self._classify_postgres_error(exc, operation="audit list") from exc
         out: list[dict[str, Any]] = []

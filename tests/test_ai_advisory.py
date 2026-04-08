@@ -7,7 +7,6 @@ import pytest
 from deus_oculus.architecture.ai_advisory import (
     AIAdvisoryService,
     AIMode,
-    AdvisoryOutput,
     FeatureExtractor,
     HeuristicModelBackend,
 )

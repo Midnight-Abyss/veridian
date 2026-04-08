@@ -1,0 +1,605 @@
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:35:1
+   |
+34 | # --- New modular imports ---
+35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+36 | from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+37 | from .engine import evaluate_with_rules
+   |
+
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:36:1
+   |
+34 | # --- New modular imports ---
+35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
+36 | from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+37 | from .engine import evaluate_with_rules
+38 | from .middleware import (
+   |
+
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:37:1
+   |
+35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
+36 | from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+37 | from .engine import evaluate_with_rules
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+38 | from .middleware import (
+39 |     HandlerSharedState,
+   |
+
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:38:1
+   |
+36 |   from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
+37 |   from .engine import evaluate_with_rules
+38 | / from .middleware import (
+39 | |     HandlerSharedState,
+40 | |     InMemoryMetrics,
+41 | |     TenantRateLimiter,
+42 | |     clone_payload,
+43 | |     json_response,
+44 | | )
+   | |_^
+45 |   from .repositories import (
+46 |       IDEMPOTENT_REPLAY_ATTEMPTS,
+   |
+
+E402 Module level import not at top of file
+  --> src\deus_oculus\api.py:45:1
+   |
+43 |       json_response,
+44 |   )
+45 | / from .repositories import (
+46 | |     IDEMPOTENT_REPLAY_ATTEMPTS,
+47 | |     IDEMPOTENT_REPLAY_DELAY_S,
+48 | |     PostgresDecisionRepository,
+49 | |     Repository,
+50 | |     RepositoryConflictError,
+51 | |     RepositoryError,
+52 | |     RepositoryPersistenceError,
+53 | |     RepositoryTransientError,
+54 | |     RepositoryUnavailableError,
+55 | |     SQLiteDecisionRepository,
+56 | |     create_repository,
+57 | | )
+   | |_^
+58 |
+59 |   # --- Backward-compatible re-exports ---
+   |
+
+A002 Function argument `format` is shadowing a Python builtin
+   --> src\deus_oculus\api.py:641:31
+    |
+639 |             self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), …
+640 |
+641 |         def log_message(self, format: str, *args: object) -> None:
+    |                               ^^^^^^
+642 |             _log.debug(format % args, extra={"client": self.client_address[0]})
+    |
+
+TC001 Move application import `.contracts.DecisionEnvelope` into a type-checking block
+  --> src\deus_oculus\architecture\ai_advisory.py:18:24
+   |
+16 | from enum import Enum
+17 |
+18 | from .contracts import DecisionEnvelope
+   |                        ^^^^^^^^^^^^^^^^
+19 |
+20 | logger = logging.getLogger(__name__)
+   |
+help: Move into type-checking block
+
+W293 Blank line contains whitespace
+   --> src\deus_oculus\architecture\ai_advisory.py:123:1
+    |
+121 | class ONNXModelBackend(ModelBackend):
+122 |     """Production ML backend using ONNX Runtime.
+123 |     
+    | ^^^^
+124 |     Expects an ONNX model that takes a float32 tensor of features 
+125 |     and outputs a risk score probability [0, 1].
+    |
+help: Remove whitespace from blank line
+
+W291 Trailing whitespace
+   --> src\deus_oculus\architecture\ai_advisory.py:124:66
+    |
+122 |     """Production ML backend using ONNX Runtime.
+123 |     
+124 |     Expects an ONNX model that takes a float32 tensor of features 
+    |                                                                  ^
+125 |     and outputs a risk score probability [0, 1].
+126 |     """
+    |
+help: Remove trailing whitespace
+
+W293 Blank line contains whitespace
+  --> src\deus_oculus\architecture\audit_gateway.py:20:1
+   |
+18 |     def anchor_hash(self, artifact_hash: str) -> str:
+19 |         """Submit the hash to an immutable ledger and return the chain reference.
+20 |         
+   | ^^^^^^^^
+21 |         If offline or unavailable, return an empty string or local mock reference.
+22 |         """
+   |
+help: Remove whitespace from blank line
+
+TC001 Move application import `.contracts.DecisionEnvelope` into a type-checking block
+ --> src\deus_oculus\architecture\event_director.py:5:24
+  |
+3 | from __future__ import annotations
+4 |
+5 | from .contracts import DecisionEnvelope
+  |                        ^^^^^^^^^^^^^^^^
+  |
+help: Move into type-checking block
+
+W293 Blank line contains whitespace
+  --> src\deus_oculus\backtest.py:30:1
+   |
+28 |     def replay_file(self, file_path: str) -> dict[str, Any]:
+29 |         """Replay a JSONL file of historical raw transactions.
+30 |         
+   | ^^^^^^^^
+31 |         Expected JSON format per line:
+32 |         { "expected_decision": "allow", "request": { ...DecisionEnvelope... } }
+   |
+help: Remove whitespace from blank line
+
+W291 Trailing whitespace
+ --> src\deus_oculus\chaos.py:3:73
+  |
+1 | """Application-Level Chaos Engineering module.
+2 |
+3 | Simulates degraded states, infrastructure partitions, and latency spikes 
+  |                                                                         ^
+4 | locally so fail-open patterns and resilience can be verified without 
+5 | requiring a full LitmusChaos K8s integration.
+  |
+help: Remove trailing whitespace
+
+W291 Trailing whitespace
+ --> src\deus_oculus\chaos.py:4:69
+  |
+3 | Simulates degraded states, infrastructure partitions, and latency spikes 
+4 | locally so fail-open patterns and resilience can be verified without 
+  |                                                                     ^
+5 | requiring a full LitmusChaos K8s integration.
+6 | """
+  |
+help: Remove trailing whitespace
+
+W291 Trailing whitespace
+ --> src\deus_oculus\compliance.py:3:70
+  |
+1 | """Automated Compliance and Audit Report Generator.
+2 |
+3 | Compiles system metadata, security postures, and cryptographic proofs 
+  |                                                                      ^
+4 | into human-readable SOC 2 and PCI-DSS markdown reports out of the 
+5 | AuditGateway trail.
+  |
+help: Remove trailing whitespace
+
+W291 Trailing whitespace
+ --> src\deus_oculus\compliance.py:4:66
+  |
+3 | Compiles system metadata, security postures, and cryptographic proofs 
+4 | into human-readable SOC 2 and PCI-DSS markdown reports out of the 
+  |                                                                  ^
+5 | AuditGateway trail.
+6 | """
+  |
+help: Remove trailing whitespace
+
+TC001 Move application import `.defense.DefenseOrchestrator` into a type-checking block
+  --> src\deus_oculus\compliance.py:12:22
+   |
+10 | import time
+11 |
+12 | from .defense import DefenseOrchestrator
+   |                      ^^^^^^^^^^^^^^^^^^^
+13 | from .pqc import CryptoOrchestrator, HybridMode
+   |
+help: Move into type-checking block
+
+RUF002 Docstring contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINUS)?
+   --> src\deus_oculus\defense.py:143:38
+    |
+141 |     @property
+142 |     def threat_score(self) -> float:
+143 |         """Composite threat score 0.0–1.0."""
+    |                                      ^
+144 |         freq_component = min(1.0, self.frequency / 50)
+145 |         velocity_component = min(1.0, self.velocity / 10)
+    |
+
+RUF003 Comment contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINUS)?
+   --> src\deus_oculus\defense.py:171:57
+    |
+169 | class SecurityPosture:
+170 |     """Overall security posture assessment."""
+171 |     score: float                    # 0.0 (compromised) – 1.0 (hardened)
+    |                                                         ^
+172 |     grade: str                      # A+ through F
+173 |     active_threats: int
+    |
+
+RUF012 Mutable default value for class attribute
+   --> src\deus_oculus\defense.py:462:24
+    |
+460 |       """Computes overall security posture from threat intelligence."""
+461 |
+462 |       GRADE_THRESHOLDS = [
+    |  ________________________^
+463 | |         (0.95, "A+"), (0.90, "A"), (0.85, "A-"),
+464 | |         (0.80, "B+"), (0.75, "B"), (0.70, "B-"),
+465 | |         (0.60, "C"), (0.50, "D"), (0.0, "F"),
+466 | |     ]
+    | |_____^
+467 |
+468 |       def score(
+    |
+help: Consider initializing in `__init__` or annotating with `typing.ClassVar`
+
+RUF005 Consider `(*REQUIRED_FIELDS, "ai", "audit")` instead of concatenation
+  --> src\deus_oculus\engine.py:31:18
+   |
+29 |     "ruleSignals",
+30 | )
+31 | ALLOWED_FIELDS = REQUIRED_FIELDS + ("ai", "audit")
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+32 | TYPOLOGY_FIELDS = {"name", "score"}
+33 | RULE_SIGNAL_FIELDS = {"ruleId", "triggered", "weight"}
+   |
+help: Replace with `(*REQUIRED_FIELDS, "ai", "audit")`
+
+SIM102 Use a single `if` statement instead of nested `if` statements
+   --> src\deus_oculus\engine.py:184:5
+    |
+183 |       # advisory-first by default; optional policy-gated influence
+184 | /     if ai_enforcement and isinstance(ai_score, (int, float)):
+185 | |         if ai_score >= 0.90 and final_decision != "block":
+    | |__________________________________________________________^
+186 |               final_decision = "review"
+    |
+help: Combine `if` statements using `and`
+
+W291 Trailing whitespace
+ --> src\deus_oculus\federation.py:3:77
+  |
+1 | """Cross-Institution Threat Intelligence Federation Protocol.
+2 |
+3 | Provides mechanisms to share high-confidence threat signals (e.g., malicious 
+  |                                                                             ^
+4 | IPs, flagged identities) with peer nodes without exposing raw PII, using 
+5 | salted SHA-3/SHAKE hashing protocols.
+  |
+help: Remove trailing whitespace
+
+W291 Trailing whitespace
+ --> src\deus_oculus\federation.py:4:73
+  |
+3 | Provides mechanisms to share high-confidence threat signals (e.g., malicious 
+4 | IPs, flagged identities) with peer nodes without exposing raw PII, using 
+  |                                                                         ^
+5 | salted SHA-3/SHAKE hashing protocols.
+6 | """
+  |
+help: Remove trailing whitespace
+
+TC001 Move application import `.defense.ThreatEvent` into a type-checking block
+  --> src\deus_oculus\federation.py:18:22
+   |
+16 | from typing import Any
+17 |
+18 | from .defense import ThreatEvent
+   |                      ^^^^^^^^^^^
+19 | from .pqc import HashAlgorithm, QuantumResistantHasher
+   |
+help: Move into type-checking block
+
+W293 Blank line contains whitespace
+  --> src\deus_oculus\federation.py:92:1
+   |
+90 |     def ingest_signals(self, payload: str | list[dict[str, Any]]) -> int:
+91 |         """Ingest JSON array of federated signals from a peer.
+92 |         
+   | ^^^^^^^^
+93 |         Returns the number of valid signals ingested.
+94 |         (In production, these would feed back into the DefenseOrchestrator).
+   |
+help: Remove whitespace from blank line
+
+TC003 Move standard library import `collections.abc.Generator` into a type-checking block
+  --> src\deus_oculus\logging.py:25:29
+   |
+23 | import threading
+24 | import uuid
+25 | from collections.abc import Generator
+   |                             ^^^^^^^^^
+26 | from contextlib import contextmanager
+27 | from typing import Any
+   |
+help: Move into type-checking block
+
+TC003 Move standard library import `http.server.BaseHTTPRequestHandler` into a type-checking block
+  --> src\deus_oculus\middleware.py:15:25
+   |
+13 | from collections import defaultdict, deque
+14 | from dataclasses import dataclass
+15 | from http.server import BaseHTTPRequestHandler
+   |                         ^^^^^^^^^^^^^^^^^^^^^^
+16 | from typing import Any
+   |
+help: Move into type-checking block
+
+F841 Local variable `new_kp` is assigned to but never used
+   --> src\deus_oculus\pqc.py:345:13
+    |
+343 |         rotated = []
+344 |         for kp in self._key_store.keys_needing_rotation():
+345 |             new_kp = self.generate_key(kp.key_id)
+    |             ^^^^^^
+346 |             rotated.append(kp.key_id)
+347 |         return rotated
+    |
+help: Remove assignment to unused variable `new_kp`
+
+SIM105 Use `contextlib.suppress(Exception)` instead of `try`-`except`-`pass`
+  --> src\deus_oculus\rate_limit.py:79:13
+   |
+77 |           if current_count >= self.limit_per_minute:
+78 |               # Over limit — remove the entry we just added
+79 | /             try:
+80 | |                 self._redis.zrem(key, str(now))
+81 | |             except Exception:
+82 | |                 pass
+   | |____________________^
+83 |               return False
+   |
+help: Replace `try`-`except`-`pass` with `with contextlib.suppress(Exception): ...`
+
+F401 `deus_oculus.engine.evaluate_transaction` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:37:36
+   |
+35 | # ── Internal imports (graceful if not installed) ──
+36 | try:
+37 |     from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
+   |                                    ^^^^^^^^^^^^^^^^^^^^
+38 |     from deus_oculus.rules import (
+39 |         AmountThresholdRule,
+   |
+help: Remove unused import: `deus_oculus.engine.evaluate_transaction`
+
+F401 `deus_oculus.rules.AmountThresholdRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:39:9
+   |
+37 |     from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
+38 |     from deus_oculus.rules import (
+39 |         AmountThresholdRule,
+   |         ^^^^^^^^^^^^^^^^^^^
+40 |         GeographicAnomalyRule,
+41 |         IdentityMismatchRule,
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.GeographicAnomalyRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:40:9
+   |
+38 |     from deus_oculus.rules import (
+39 |         AmountThresholdRule,
+40 |         GeographicAnomalyRule,
+   |         ^^^^^^^^^^^^^^^^^^^^^
+41 |         IdentityMismatchRule,
+42 |         TimePatternRule,
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.IdentityMismatchRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:41:9
+   |
+39 |         AmountThresholdRule,
+40 |         GeographicAnomalyRule,
+41 |         IdentityMismatchRule,
+   |         ^^^^^^^^^^^^^^^^^^^^
+42 |         TimePatternRule,
+43 |         TypologyAggregator,
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.TimePatternRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:42:9
+   |
+40 |         GeographicAnomalyRule,
+41 |         IdentityMismatchRule,
+42 |         TimePatternRule,
+   |         ^^^^^^^^^^^^^^^
+43 |         TypologyAggregator,
+44 |         VelocityRule,
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.TypologyAggregator` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:43:9
+   |
+41 |         IdentityMismatchRule,
+42 |         TimePatternRule,
+43 |         TypologyAggregator,
+   |         ^^^^^^^^^^^^^^^^^^
+44 |         VelocityRule,
+45 |     )
+   |
+help: Remove unused import
+
+F401 `deus_oculus.rules.VelocityRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:44:9
+   |
+42 |         TimePatternRule,
+43 |         TypologyAggregator,
+44 |         VelocityRule,
+   |         ^^^^^^^^^^^^
+45 |     )
+46 |     HAS_ENGINE = True
+   |
+help: Remove unused import
+
+F401 `deus_oculus.health.HealthChecker` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\deus_oculus\toolkit.py:63:36
+   |
+62 | try:
+63 |     from deus_oculus.health import HealthChecker
+   |                                    ^^^^^^^^^^^^^
+64 |     HAS_HEALTH = True
+65 | except ImportError:
+   |
+help: Remove unused import: `deus_oculus.health.HealthChecker`
+
+B007 Loop control variable `i` not used within loop body
+   --> src\deus_oculus\toolkit.py:321:9
+    |
+319 |     _print_header(f"Simulating {opts.count}x {opts.type}")
+320 |     mutations_generated = []
+321 |     for i in range(opts.count):
+    |         ^
+322 |         mutations = defense.record_event(ThreatEvent(
+323 |             event_type=threat_type, source_ip=opts.ip, tenant_id=opts.tenant,
+    |
+help: Rename unused `i` to `_i`
+
+SIM108 Use ternary operator `report = generator.generate_soc2_summary() if opts.type == "soc2" else generator.generate_pci_dss_summary()` instead of `if`-`else`-block
+   --> src\deus_oculus\toolkit.py:457:5
+    |
+455 |       generator = ComplianceReportGenerator(institution_id="hq-eu-west")
+456 |
+457 | /     if opts.type == "soc2":
+458 | |         report = generator.generate_soc2_summary()
+459 | |     else:
+460 | |         report = generator.generate_pci_dss_summary()
+    | |_____________________________________________________^
+461 |
+462 |       _print_header(f"{opts.type.upper()} Document Generation")
+    |
+help: Replace `if`-`else`-block with `report = generator.generate_soc2_summary() if opts.type == "soc2" else generator.generate_pci_dss_summary()`
+
+SIM105 Use `contextlib.suppress(SystemExit)` instead of `try`-`except`-`pass`
+   --> src\deus_oculus\toolkit.py:558:13
+    |
+556 |           handler = COMMANDS.get(cmd_name)
+557 |           if handler:
+558 | /             try:
+559 | |                 handler(sys.argv[2:])
+560 | |             except SystemExit:
+561 | |                 pass
+    | |____________________^
+562 |               return 0
+563 |           else:
+    |
+help: Replace `try`-`except`-`pass` with `with contextlib.suppress(SystemExit): ...`
+
+TC003 Move standard library import `http.server.BaseHTTPRequestHandler` into a type-checking block
+  --> src\deus_oculus\validation.py:19:25
+   |
+17 | from dataclasses import dataclass
+18 | from http import HTTPStatus
+19 | from http.server import BaseHTTPRequestHandler
+   |                         ^^^^^^^^^^^^^^^^^^^^^^
+20 | from typing import Any
+   |
+help: Move into type-checking block
+
+N818 Exception name `FakeLockNotAvailable` should be named with an Error suffix
+    --> tests\test_api.py:1149:15
+     |
+1148 |     def test_postgres_save_decision_rolls_back_when_audit_write_fails(self):
+1149 |         class FakeLockNotAvailable(Exception):
+     |               ^^^^^^^^^^^^^^^^^^^^
+1150 |             sqlstate = "55P03"
+     |
+
+E402 Module level import not at top of file
+  --> tests\test_engine.py:11:1
+   |
+ 9 | sys.path.insert(0, str(ROOT / "scripts"))
+10 |
+11 | import validate_repo as vr
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+12 |
+13 | from deus_oculus.engine import (
+   |
+
+E402 Module level import not at top of file
+  --> tests\test_engine.py:13:1
+   |
+11 |   import validate_repo as vr
+12 |
+13 | / from deus_oculus.engine import (
+14 | |     AI_FIELDS,
+15 | |     AI_MODES,
+16 | |     ALLOWED_FIELDS,
+17 | |     AUDIT_FIELDS,
+18 | |     REQUIRED_FIELDS,
+19 | |     RULE_SIGNAL_FIELDS,
+20 | |     SERVER_DERIVED_ONLY_FIELDS,
+21 | |     TYPOLOGY_FIELDS,
+22 | |     canonical_json_hash,
+23 | |     evaluate_transaction,
+24 | | )
+   | |_^
+25 |
+26 |   EXAMPLE = ROOT / "examples" / "decision-envelope.example.json"
+   |
+
+F841 Local variable `logger` is assigned to but never used
+  --> tests\test_logging.py:81:9
+   |
+80 |     def test_logger_has_json_handler(self):
+81 |         logger = get_logger("test.json")
+   |         ^^^^^^
+82 |         # Root logger should have at least one handler with JSONFormatter
+83 |         root = logging.getLogger()
+   |
+help: Remove assignment to unused variable `logger`
+
+RUF059 Unpacked variable `payload` is never used
+  --> tests\test_validation.py:67:9
+   |
+65 |         v = RequestValidator()
+66 |         h = _mock_handler(body=b"not json")
+67 |         payload, err = v.read_json_body(h)
+   |         ^^^^^^^
+68 |         assert err is not None
+69 |         assert err.code == "invalid_json"
+   |
+help: Prefix it with an underscore or any other dummy variable pattern
+
+RUF059 Unpacked variable `payload` is never used
+  --> tests\test_validation.py:74:9
+   |
+72 |         v = RequestValidator()
+73 |         h = _mock_handler(body=b"[1,2,3]")
+74 |         payload, err = v.read_json_body(h)
+   |         ^^^^^^^
+75 |         assert err is not None
+76 |         assert err.code == "invalid_json"
+   |
+help: Prefix it with an underscore or any other dummy variable pattern
+
+RUF059 Unpacked variable `tid` is never used
+   --> tests\test_validation.py:105:9
+    |
+103 |         v = RequestValidator()
+104 |         h = _mock_handler()
+105 |         tid, err = v.validate_tenant_id(h)
+    |         ^^^
+106 |         assert err is not None
+107 |         assert err.code == "missing_tenant"
+    |
+help: Prefix it with an underscore or any other dummy variable pattern
+
+Found 49 errors.
+No fixes available (29 hidden fixes can be enabled with the `--unsafe-fixes` option).

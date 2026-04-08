@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from unittest.mock import patch, MagicMock
-
 from deus_oculus.webhooks import (
     DecisionEvent,
     PayloadFormatter,

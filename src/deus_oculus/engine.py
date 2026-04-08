@@ -28,7 +28,7 @@ REQUIRED_FIELDS = (
     "typologies",
     "ruleSignals",
 )
-ALLOWED_FIELDS = REQUIRED_FIELDS + ("ai", "audit")
+ALLOWED_FIELDS = (*REQUIRED_FIELDS, "ai", "audit")
 TYPOLOGY_FIELDS = {"name", "score"}
 RULE_SIGNAL_FIELDS = {"ruleId", "triggered", "weight"}
 AI_FIELDS = {"riskScore", "reasons", "mode"}
@@ -181,9 +181,8 @@ def evaluate_transaction(envelope: dict[str, Any], ai_enforcement: bool = False)
     ai_score = ai.get("riskScore")
 
     # advisory-first by default; optional policy-gated influence
-    if ai_enforcement and isinstance(ai_score, (int, float)):
-        if ai_score >= 0.90 and final_decision != "block":
-            final_decision = "review"
+    if ai_enforcement and isinstance(ai_score, (int, float)) and ai_score >= 0.90 and final_decision != "block":
+        final_decision = "review"
 
     artifact = {
         "transactionId": envelope["transactionId"],

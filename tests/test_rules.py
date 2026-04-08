@@ -9,17 +9,14 @@ import pytest
 
 from deus_oculus.rules import (
     AmountThresholdRule,
-    BaseRule,
     GeographicAnomalyRule,
     IdentityMismatchRule,
     RuleEngine,
     RuleSignal,
     TimePatternRule,
     TypologyAggregator,
-    TypologyScore,
     VelocityRule,
 )
-
 
 # ------------------------------------------------------------------ helpers
 

@@ -1,15 +1,27 @@
 import json
-from pathlib import Path
 import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from deus_oculus.engine import AI_FIELDS, AI_MODES, ALLOWED_FIELDS, AUDIT_FIELDS, REQUIRED_FIELDS, RULE_SIGNAL_FIELDS, SERVER_DERIVED_ONLY_FIELDS, TYPOLOGY_FIELDS, canonical_json_hash, evaluate_transaction
-import validate_repo as vr
+import validate_repo as vr  # noqa: E402
+
+from deus_oculus.engine import (  # noqa: E402
+    AI_FIELDS,
+    AI_MODES,
+    ALLOWED_FIELDS,
+    AUDIT_FIELDS,
+    REQUIRED_FIELDS,
+    RULE_SIGNAL_FIELDS,
+    SERVER_DERIVED_ONLY_FIELDS,
+    TYPOLOGY_FIELDS,
+    canonical_json_hash,
+    evaluate_transaction,
+)
 
 EXAMPLE = ROOT / "examples" / "decision-envelope.example.json"
 CONTRACT = ROOT / "contracts" / "decision-envelope.schema.json"

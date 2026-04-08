@@ -8,8 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "src"))
 
-from deus_oculus import api as api_module  # noqa: E402
 import validate_repo as vr  # noqa: E402
+
+from deus_oculus import api as api_module  # noqa: E402
 
 
 class ValidateRepoSchemaTests(unittest.TestCase):

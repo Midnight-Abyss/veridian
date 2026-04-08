@@ -1,8 +1,7 @@
 import io
-import socket
 import unittest
-from urllib.error import HTTPError, URLError
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 import scripts.load_test as lt
 from scripts.load_test import percentile
@@ -98,7 +97,7 @@ class LoadTestHarnessTests(unittest.TestCase):
 
 
     def test_send_once_records_socket_timeout_as_zero_status(self):
-        with patch.object(lt, "urlopen", side_effect=socket.timeout("timed out")):
+        with patch.object(lt, "urlopen", side_effect=TimeoutError("timed out")):
             status, elapsed_ms = lt.send_once("http://example", "token", "bank-a", 1)
 
         self.assertEqual(status, 0)

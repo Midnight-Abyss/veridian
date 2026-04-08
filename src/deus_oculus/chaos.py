@@ -1,7 +1,7 @@
 """Application-Level Chaos Engineering module.
 
-Simulates degraded states, infrastructure partitions, and latency spikes 
-locally so fail-open patterns and resilience can be verified without 
+Simulates degraded states, infrastructure partitions, and latency spikes
+locally so fail-open patterns and resilience can be verified without
 requiring a full LitmusChaos K8s integration.
 """
 

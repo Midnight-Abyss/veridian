@@ -35,14 +35,11 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
-import os
 import secrets
 import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Protocol
-
 
 # ---------------------------------------------------------------------------
 # Enums & Config
@@ -345,6 +342,6 @@ class CryptoOrchestrator:
         """Rotate any keys that are past their rotation deadline."""
         rotated = []
         for kp in self._key_store.keys_needing_rotation():
-            new_kp = self.generate_key(kp.key_id)
+            self.generate_key(kp.key_id)
             rotated.append(kp.key_id)
         return rotated

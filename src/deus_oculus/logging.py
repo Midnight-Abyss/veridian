@@ -21,11 +21,12 @@ import json
 import logging
 import sys
 import threading
-import time
 import uuid
 from contextlib import contextmanager
-from typing import Any, Generator
+from typing import TYPE_CHECKING, Any
 
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 # ---------------------------------------------------------------------------
 # Thread-local context for per-request data (request_id, tenant_id, etc.)

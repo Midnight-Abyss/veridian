@@ -27,7 +27,7 @@ class BacktestEngine:
 
     def replay_file(self, file_path: str) -> dict[str, Any]:
         """Replay a JSONL file of historical raw transactions.
-        
+
         Expected JSON format per line:
         { "expected_decision": "allow", "request": { ...DecisionEnvelope... } }
         """
@@ -45,7 +45,7 @@ class BacktestEngine:
         total_latency = 0.0
 
         try:
-            with open(file_path, "r") as f:
+            with open(file_path) as f:
                 for line in f:
                     if not line.strip():
                         continue
@@ -53,16 +53,16 @@ class BacktestEngine:
                         record = json.loads(line)
                         expected = record.get("expected_decision", "allow")
                         req_data = record.get("request", {})
-                                                
+
                         start = time.monotonic()
                         # Use functional evaluate_with_rules which expects dictionary envelope
                         resp = evaluate_with_rules(req_data)
                         total_latency += (time.monotonic() - start) * 1000
-                        
+
                         results["total"] += 1
-                        
+
                         decision = resp.get("deterministicDecision", "allow")
-                        
+
                         if decision == expected:
                             results["matched"] += 1
                             if expected == "block":
@@ -75,10 +75,10 @@ class BacktestEngine:
                                 results["false_positives"] += 1
                             elif decision != "block" and expected == "block":
                                 results["false_negatives"] += 1
-                                
+
                     except Exception as e:
                         logger.warning(f"Failed to replay record: {e}")
-                        
+
         except FileNotFoundError:
             logger.error(f"Backtest file not found: {file_path}")
             return results

@@ -8,7 +8,6 @@ import logging
 from deus_oculus.logging import (
     JSONFormatter,
     bind_request_context,
-    configure_logging,
     get_logger,
     get_request_id,
 )
@@ -79,7 +78,7 @@ class TestGetLogger:
         assert logger.name == "test.module"
 
     def test_logger_has_json_handler(self):
-        logger = get_logger("test.json")
+        get_logger("test.json")
         # Root logger should have at least one handler with JSONFormatter
         root = logging.getLogger()
         json_handlers = [

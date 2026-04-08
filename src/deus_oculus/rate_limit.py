@@ -16,6 +16,7 @@ Usage:
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import time
 from typing import Any
@@ -76,10 +77,8 @@ class RedisRateLimiter:
         current_count = results[1]  # ZCARD result
         if current_count >= self.limit_per_minute:
             # Over limit — remove the entry we just added
-            try:
+            with contextlib.suppress(Exception):
                 self._redis.zrem(key, str(now))
-            except Exception:
-                pass
             return False
 
         return True

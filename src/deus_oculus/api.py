@@ -16,10 +16,8 @@ auth, persistence, and middleware live in their own modules.
 
 from __future__ import annotations
 
-import copy
 import json
 import signal
-import sys
 import threading
 import time
 import uuid
@@ -29,22 +27,25 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from .logging import get_logger, bind_request_context
+from .logging import get_logger
 
 _log = get_logger("deus_oculus.api")
 
 # --- New modular imports ---
-from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
-from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
-from .engine import evaluate_transaction, evaluate_with_rules
-from .middleware import (
+from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt  # noqa: E402
+from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config  # noqa: E402
+from .engine import evaluate_with_rules  # noqa: E402
+from .middleware import (  # noqa: E402
     HandlerSharedState,
     InMemoryMetrics,
     TenantRateLimiter,
     clone_payload,
     json_response,
 )
-from .repositories import (
+from .repositories import (  # noqa: E402
+    IDEMPOTENT_REPLAY_ATTEMPTS,
+    IDEMPOTENT_REPLAY_DELAY_S,
+    PostgresDecisionRepository,
     Repository,
     RepositoryConflictError,
     RepositoryError,
@@ -52,33 +53,30 @@ from .repositories import (
     RepositoryTransientError,
     RepositoryUnavailableError,
     SQLiteDecisionRepository,
-    PostgresDecisionRepository,
     create_repository,
-    IDEMPOTENT_REPLAY_ATTEMPTS,
-    IDEMPOTENT_REPLAY_DELAY_S,
 )
 
 # --- Backward-compatible re-exports ---
 # Tests and external code import these from deus_oculus.api
 __all__ = [
-    "ServiceConfig",
     "AuthContext",
+    "HandlerSharedState",
+    "InMemoryMetrics",
+    "PostgresDecisionRepository",
     "Repository",
-    "RepositoryError",
     "RepositoryConflictError",
+    "RepositoryError",
+    "RepositoryPersistenceError",
     "RepositoryTransientError",
     "RepositoryUnavailableError",
-    "RepositoryPersistenceError",
     "SQLiteDecisionRepository",
-    "PostgresDecisionRepository",
+    "ServiceConfig",
     "TenantRateLimiter",
-    "InMemoryMetrics",
-    "HandlerSharedState",
-    "create_server",
     "create_repository",
+    "create_server",
+    "main",
     "make_handler",
     "parse_args",
-    "main",
 ]
 
 OPENAPI_SPEC_PATH = Path(__file__).resolve().parents[2] / "docs" / "api" / "openapi.json"
@@ -330,7 +328,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_json", "request body must be valid JSON", request_id, start_time)
                 return None
 
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             request_id = self._request_id()
             start = time.time()
             parsed = urlparse(self.path)
@@ -472,7 +470,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
             self._respond_error("GET", parsed.path or "unknown", HTTPStatus.NOT_FOUND, "not_found", "endpoint not found", request_id, start)
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             request_id = self._request_id()
             start = time.time()
             if self.path not in {"/v1/decisions", "/v1/decisions/batch"}:
@@ -640,8 +638,8 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
             self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), "items": out_items}, request_id, start)
 
-        def log_message(self, format: str, *args: object) -> None:  # noqa: A003
-            _log.debug(format % args, extra={"client": self.client_address[0]})
+        def log_message(self, fmt: str, *args: object) -> None:
+            _log.debug(fmt % args, extra={"client": self.client_address[0]})
 
     return Handler
 

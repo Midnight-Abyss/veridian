@@ -25,7 +25,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import hashlib
+import contextlib
 import json
 import os
 import sys
@@ -35,8 +35,8 @@ from typing import Any
 
 # ── Internal imports (graceful if not installed) ──
 try:
-    from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
-    from deus_oculus.rules import (
+    from deus_oculus.engine import evaluate_transaction, evaluate_with_rules  # noqa: F401
+    from deus_oculus.rules import (  # noqa: F401
         AmountThresholdRule,
         GeographicAnomalyRule,
         IdentityMismatchRule,
@@ -49,7 +49,7 @@ except ImportError:
     HAS_ENGINE = False
 
 try:
-    from deus_oculus.pqc import CryptoOrchestrator, HybridMode, HashAlgorithm
+    from deus_oculus.pqc import CryptoOrchestrator, HashAlgorithm, HybridMode
     HAS_PQC = True
 except ImportError:
     HAS_PQC = False
@@ -61,7 +61,7 @@ except ImportError:
     HAS_DEFENSE = False
 
 try:
-    from deus_oculus.health import HealthChecker
+    from deus_oculus.health import HealthChecker  # noqa: F401
     HAS_HEALTH = True
 except ImportError:
     HAS_HEALTH = False
@@ -319,7 +319,7 @@ def cmd_threat(args: list[str]) -> None:
 
     _print_header(f"Simulating {opts.count}x {opts.type}")
     mutations_generated = []
-    for i in range(opts.count):
+    for _i in range(opts.count):
         mutations = defense.record_event(ThreatEvent(
             event_type=threat_type, source_ip=opts.ip, tenant_id=opts.tenant,
         ))
@@ -339,8 +339,8 @@ def cmd_health(args: list[str]) -> None:
     parser.add_argument("--url", default="http://localhost:8080")
     opts = parser.parse_args(args)
 
-    from urllib.request import Request, urlopen
     from urllib.error import URLError
+    from urllib.request import Request, urlopen
 
     _print_header(f"Health Check: {opts.url}")
     for path in ["/health", "/ready"]:
@@ -398,7 +398,7 @@ def cmd_chaos(args: list[str]) -> None:
     parser.add_argument("--disable", action="store_true")
     opts = parser.parse_args(args)
 
-    from deus_oculus.chaos import ChaosMonkey, ChaosExperiment
+    from deus_oculus.chaos import ChaosExperiment, ChaosMonkey
 
     monkey = ChaosMonkey()
     if opts.disable:
@@ -414,7 +414,7 @@ def cmd_chaos(args: list[str]) -> None:
         _print_header("Chaos Injection Enabled")
         _print_kv("Experiment", opts.type, C.RED)
         _print_kv("Probability", f"{opts.probability * 100}%", C.YELLOW)
-        
+
         print(f"\n  {C.BOLD}Simulating injection now...{C.RESET}")
         try:
             monkey.inject()
@@ -424,8 +424,8 @@ def cmd_chaos(args: list[str]) -> None:
 
 def cmd_federate(args: list[str]) -> None:
     """Export to federated signal protocol."""
-    from deus_oculus.federation import FederationAdapter, SignalSeverity
     from deus_oculus.defense import ThreatEvent, ThreatType
+    from deus_oculus.federation import FederationAdapter, SignalSeverity
 
     parser = argparse.ArgumentParser(prog="federate")
     parser.add_argument("--ip", default="192.168.1.50")
@@ -448,17 +448,14 @@ def cmd_federate(args: list[str]) -> None:
 def cmd_report(args: list[str]) -> None:
     """Generate compliance reports."""
     from deus_oculus.compliance import ComplianceReportGenerator
-    
+
     parser = argparse.ArgumentParser(prog="report")
     parser.add_argument("--type", choices=["soc2", "pci"], default="soc2")
     opts = parser.parse_args(args)
 
     generator = ComplianceReportGenerator(institution_id="hq-eu-west")
-    
-    if opts.type == "soc2":
-        report = generator.generate_soc2_summary()
-    else:
-        report = generator.generate_pci_dss_summary()
+
+    report = generator.generate_soc2_summary() if opts.type == "soc2" else generator.generate_pci_dss_summary()
 
     _print_header(f"{opts.type.upper()} Document Generation")
     print(report)
@@ -487,7 +484,7 @@ def cmd_backtest(args: list[str]) -> None:
         return
 
     acc = results["matched"] / results["total"] * 100
-    
+
     _print_kv("Total Records Examined", results["total"])
     _print_kv("Accuracy vs Expected", f"{acc:.2f}%", C.GREEN if acc > 80 else C.RED)
     _print_kv("True Positives (Blocked)", results["true_positives"])
@@ -556,10 +553,8 @@ def main() -> int:
         cmd_name = sys.argv[1].lower()
         handler = COMMANDS.get(cmd_name)
         if handler:
-            try:
+            with contextlib.suppress(SystemExit):
                 handler(sys.argv[2:])
-            except SystemExit:
-                pass
             return 0
         else:
             print(f"Unknown command: {cmd_name}")

@@ -4,17 +4,16 @@ from __future__ import annotations
 
 import sys
 from unittest.mock import patch
-from io import StringIO
 
 from deus_oculus.toolkit import (
+    COMMANDS,
     cmd_evaluate,
+    cmd_hash,
     cmd_posture,
     cmd_sign,
-    cmd_hash,
     cmd_status,
     cmd_threat,
     main,
-    COMMANDS,
 )
 
 

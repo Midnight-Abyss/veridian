@@ -1,8 +1,6 @@
 import json
 import os
 import tempfile
-import time
-from unittest import mock
 
 from deus_oculus.backtest import BacktestEngine
 from deus_oculus.chaos import ChaosExperiment, ChaosMonkey
@@ -16,22 +14,22 @@ from deus_oculus.webhooks import DecisionEvent, PayloadFormatter, WebhookFormat
 def test_federation_adapter():
     adapter = FederationAdapter(institution_id="test-hq", salt="test-salt")
     event = ThreatEvent(event_type=ThreatType.PAYLOAD_INJECTION, source_ip="192.168.1.10", tenant_id="tenant-x")
-    
+
     # Should not export LOW severity
     assert adapter.export_event(event, SignalSeverity.LOW) is None
-    
+
     # Should export HIGH severity
     signal = adapter.export_event(event, SignalSeverity.HIGH)
     assert signal is not None
     assert signal.origin_institution == "test-hq"
     assert signal.threat_type == "payload_injection"
     assert len(signal.hashed_indicators) == 2
-    
+
     # Check queue processing
     pending = adapter.get_pending_exports()
     assert len(pending) == 1
     assert len(adapter.get_pending_exports()) == 0
-    
+
     # Check ingestion
     ingested = adapter.ingest_signals([signal.to_dict(), {"invalid": "data"}])
     assert ingested == 1
@@ -40,13 +38,13 @@ def test_federation_adapter():
 def test_chaos_monkey():
     monkey = ChaosMonkey(probability=0.0)
     assert not monkey._is_enabled
-    
+
     # When probability is 0, no exception should be raised
     monkey.inject()
-    
+
     # Enable with 100% probability
     monkey.enable(probability=1.0, experiment=ChaosExperiment.DB_DROP)
-    
+
     import pytest
     with pytest.raises(ConnectionError, match="ChaosMonkey"):
         monkey.inject()
@@ -58,7 +56,7 @@ def test_compliance_generator():
     assert "SOC 2 Security & Availability" in soc2
     assert "test-hq" in soc2
     assert "Adaptive Defense Engine" in soc2
-    
+
     pci = generator.generate_pci_dss_summary()
     assert "PCI-DSS Context Report" in pci
     assert "Req 1-2" in pci
@@ -66,15 +64,15 @@ def test_compliance_generator():
 
 def test_webhook_formatters():
     event = DecisionEvent(
-        tenant_id="t1", transaction_id="txn1", deterministic_decision="block", 
+        tenant_id="t1", transaction_id="txn1", deterministic_decision="block",
         final_decision="block", artifact_hash="hash123", composite_score=0.9
     )
-    
+
     # PagerDuty
     pd = PayloadFormatter.format(event, WebhookFormat.PAGERDUTY)
     assert pd["event_action"] == "trigger"
     assert pd["payload"]["severity"] == "critical"
-    
+
     # OpsGenie
     og = PayloadFormatter.format(event, WebhookFormat.OPSGENIE)
     assert og["priority"] == "P1"
@@ -93,17 +91,17 @@ def test_datalake_exporter():
             "ruleAnalysis": {"ruleResults": [{"ruleId": "velocity", "triggered": True}]}
         }
         exporter.archive(response)
-        
+
         # Manually flush since buffer size > 1
         exporter.flush()
-        
+
         files = os.listdir(temp_dir)
         assert len(files) >= 1
-        
+
         jsonl_file = next((f for f in files if f.endswith(".jsonl")), None)
         assert jsonl_file is not None
-        
-        with open(os.path.join(temp_dir, jsonl_file), "r") as f:
+
+        with open(os.path.join(temp_dir, jsonl_file)) as f:
             data = json.loads(f.readline())
             assert data["transaction_id"] == "txn-lake-1"
 
@@ -125,7 +123,7 @@ def test_backtest_engine():
 
     try:
         engine = BacktestEngine(repo=None)
-        
+
         results = engine.replay_file(temp_file_name)
         assert results["total"] == 1
         assert results["matched"] == 1

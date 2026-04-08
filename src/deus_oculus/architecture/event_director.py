@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from .contracts import DecisionEnvelope
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .contracts import DecisionEnvelope
 
 
 class EventDirector:
