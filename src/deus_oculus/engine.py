@@ -52,7 +52,7 @@ def canonical_json_hash(payload: dict[str, Any], algo: str = "sha256") -> str:
 def _decision_request_contract() -> dict[str, Any]:
     from typing import cast
     with _DECISION_REQUEST_CONTRACT_PATH.open("r", encoding="utf-8") as contract_file:
-        return cast(dict[str, Any], json.load(contract_file))
+        return cast("dict[str, Any]", json.load(contract_file))
 
 
 def _deterministic_decision(score: float) -> Decision:

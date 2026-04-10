@@ -39,7 +39,7 @@ def _get_context() -> dict[str, Any]:
     if not hasattr(_context, "data"):
         _context.data = {}
     from typing import cast
-    return cast(dict[str, Any], _context.data)
+    return cast("dict[str, Any]", _context.data)
 
 
 @contextmanager
@@ -61,7 +61,7 @@ def get_request_id() -> str:
     """Return the current request_id or generate a new one."""
     ctx = _get_context()
     from typing import cast
-    return cast(str, ctx.get("request_id", str(uuid.uuid4())))
+    return cast("str", ctx.get("request_id", str(uuid.uuid4())))
 
 
 # ---------------------------------------------------------------------------

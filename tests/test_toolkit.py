@@ -67,7 +67,7 @@ class TestToolkitCommands:
 
     def test_all_commands_registered(self):
         expected = {
-            "evaluate", "batch", "posture", "sign", "hash", "threat", 
+            "evaluate", "batch", "posture", "sign", "hash", "threat",
             "health", "serve", "status", "help",
             "federate", "chaos", "backtest", "report",
         }
