@@ -99,12 +99,25 @@ class ApiTests(unittest.TestCase):
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
-        self.tempdir.cleanup()
+        if hasattr(self.server, "_repo"):
+            try:
+                self.server._repo.close()
+            except Exception:
+                pass
+        try:
+            self.tempdir.cleanup()
+        except OSError:
+            pass
 
     def _restart_server(self, **config_overrides: object) -> None:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
+        if hasattr(self.server, "_repo"):
+            try:
+                self.server._repo.close()
+            except Exception:
+                pass
 
         config_kwargs: dict[str, object] = {
             "host": "127.0.0.1",
@@ -946,7 +959,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
             def _insert_audit_event(self, conn, tenant_id, event_type, details, transaction_id=None) -> None:
                 raise sqlite3.OperationalError("database is locked")
 
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             repo = AuditFailingSQLiteRepository(str(Path(td) / "decisions.db"))
             payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
             response = {
@@ -963,7 +976,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
             self.assertEqual(repo.list_recent_audit("bank-a"), [])
 
     def test_sqlite_duplicate_conflict_returns_existing_response(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             repo = SQLiteDecisionRepository(str(Path(td) / "decisions.db"))
             payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
             response = {
@@ -983,7 +996,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
             self.assertEqual(len(saved_events), 1)
 
     def test_sqlite_duplicate_write_race_returns_existing_response_once(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             repo = SQLiteDecisionRepository(str(Path(td) / "decisions.db"))
             payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
             response = {
@@ -1338,7 +1351,7 @@ class ApiRepositoryErrorTests(unittest.TestCase):
             thread.join(timeout=2)
 
     def test_duplicate_write_race_replays_idempotently(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             secret = "race-secret"
             server = create_server(
                 ServiceConfig(host="127.0.0.1", port=0, db_path=str(Path(td) / "race.db"), jwt_secret=secret, rate_limit_per_minute=100)
@@ -1506,7 +1519,7 @@ class ApiRepositoryErrorTests(unittest.TestCase):
 
 class ApiRateLimitTests(unittest.TestCase):
     def test_rate_limit(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             secret = "s"
             server = create_server(
                 ServiceConfig(host="127.0.0.1", port=0, db_path=str(Path(td) / "d.db"), jwt_secret=secret, rate_limit_per_minute=1)
@@ -1638,7 +1651,7 @@ class ApiRateLimitTests(unittest.TestCase):
             self.assertEqual(sum(results[tenant_id]), limit_per_minute)
 
     def test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             secret = "s"
             limit_per_minute = 5
             concurrent_requests = 20
@@ -1692,7 +1705,7 @@ class ApiRateLimitTests(unittest.TestCase):
             thread.join(timeout=2)
 
     def test_rate_limit_shared_handler_accepts_exactly_limit_near_simultaneously(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             secret = "s"
             limit_per_minute = 4
             concurrent_requests = 12
@@ -1749,7 +1762,7 @@ class ApiRateLimitTests(unittest.TestCase):
                 thread.join(timeout=2)
 
     def test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             secret = "burst-secret"
             limit_per_minute = 3
             concurrent_requests = 15
@@ -1806,7 +1819,7 @@ class ApiRateLimitTests(unittest.TestCase):
                 thread.join(timeout=2)
 
     def test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             secret = "metrics-secret"
             limit_per_minute = 4
             concurrent_requests = 12

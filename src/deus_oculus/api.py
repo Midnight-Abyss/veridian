@@ -653,7 +653,9 @@ def create_server(config: ServiceConfig) -> ThreadingHTTPServer:
     validate_service_config(config)
     repo = create_repository(config)
     handler_cls = make_handler(repo, config)
-    return DecisionThreadingHTTPServer((config.host, config.port), handler_cls)
+    srv = DecisionThreadingHTTPServer((config.host, config.port), handler_cls)
+    srv._repo = repo  # type: ignore[attr-defined]
+    return srv
 
 
 def main() -> int:

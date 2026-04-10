@@ -370,7 +370,7 @@ def validate_request_runtime_acceptance_alignment(
             )
 
 def validate_auth_runtime_policy_alignment() -> None:
-    constrained = api_module._apply_auth_constraints(
+    constrained = api_module.apply_auth_constraints(
         api_module.AuthContext(
             subject="jwt-user",
             scopes={"decisions:write", "decisions:read", "audit:read"},
@@ -388,7 +388,7 @@ def validate_auth_runtime_policy_alignment() -> None:
     if constrained.tenants != {"bank-a"}:
         raise SchemaValidationError("JWT auth constraints drifted from expected tenant intersection behavior")
 
-    legacy = api_module._legacy_auth_context(
+    legacy = api_module.build_legacy_auth_context(
         api_module.ServiceConfig(
             enable_legacy_api_key=True,
             api_key="legacy-secret",
@@ -409,7 +409,7 @@ def validate_auth_runtime_policy_alignment() -> None:
 
 
 def validate_duplicate_submission_baseline(example: dict[str, Any]) -> None:
-    with tempfile.TemporaryDirectory() as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         repo = api_module.SQLiteDecisionRepository(str(Path(td) / "decisions.db"))
         bank_a_payload = json.loads(json.dumps(example))
         bank_b_payload = json.loads(json.dumps(example))
@@ -437,8 +437,8 @@ def validate_duplicate_submission_baseline(example: dict[str, Any]) -> None:
             raise SchemaValidationError("duplicate baseline drifted: audit trail should record exactly one save per tenant")
 
 def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
-    api_module._validate_service_config(api_module.ServiceConfig())
-    api_module._validate_service_config(
+    api_module.validate_service_config(api_module.ServiceConfig())
+    api_module.validate_service_config(
         api_module.ServiceConfig(
             enable_legacy_api_key=True,
             api_key="legacy-secret",

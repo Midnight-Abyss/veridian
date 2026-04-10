@@ -20,7 +20,6 @@
         "chainRef": "fabric:channel-ops:block-1024:tx-abc123",
         "hashAlgo": "SHA-256"
       },
-      "deterministicDecision": "review",
       "deterministicScore": 0.92,
       "ruleSignals": [
         {
@@ -70,7 +69,6 @@
         "chainRef": "fabric:channel-ops:block-1024:tx-abc123",
         "hashAlgo": "SHA-256"
       },
-      "deterministicDecision": "review",
       "deterministicScore": 0.45,
       "ruleSignals": [
         {
@@ -120,7 +118,6 @@
         "chainRef": "fabric:channel-ops:block-1024:tx-abc123",
         "hashAlgo": "SHA-256"
       },
-      "deterministicDecision": "review",
       "deterministicScore": 0.62,
       "ruleSignals": [
         {

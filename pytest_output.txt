@@ -1,0 +1,785 @@
+============================= test session starts =============================
+platform win32 -- Python 3.13.7, pytest-9.0.2, pluggy-1.6.0 -- C:\Python313\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\MOHIT KARMAKAR\deus_oculus
+configfile: pyproject.toml
+plugins: anyio-4.10.0, cov-7.1.0
+collecting ... collected 68 items
+
+tests/test_api.py::ApiTests::test_api_accepts_payload_that_matches_contract PASSED [  1%]
+tests/test_api.py::ApiTests::test_api_rejects_client_supplied_deterministic_decision PASSED [  2%]
+tests/test_api.py::ApiTests::test_api_rejects_payloads_that_violate_contract 
+tests/test_api.py::ApiTests::test_api_rejects_payloads_that_violate_contract PASSED [  4%]
+tests/test_api.py::ApiTests::test_audit_recent PASSED                    [  5%]
+tests/test_api.py::ApiTests::test_batch_decisions PASSED                 [  7%]
+tests/test_api.py::ApiTests::test_batch_limit_configurable PASSED        [  8%]
+tests/test_api.py::ApiTests::test_decision_endpoint PASSED               [ 10%]
+tests/test_api.py::ApiTests::test_duplicate_submission_replays_original_response_even_when_payload_changes PASSED [ 11%]
+tests/test_api.py::ApiTests::test_expired_jwt_rejected PASSED            [ 13%]
+tests/test_api.py::ApiTests::test_forbidden_scope PASSED                 [ 14%]
+tests/test_api.py::ApiTests::test_get_by_transaction PASSED              [ 16%]
+tests/test_api.py::ApiTests::test_get_recent PASSED                      [ 17%]
+tests/test_api.py::ApiTests::test_health PASSED                          [ 19%]
+tests/test_api.py::ApiTests::test_idempotent_replay PASSED               [ 20%]
+tests/test_api.py::ApiTests::test_idempotent_replay_does_not_recompute_under_different_ai_header PASSED [ 22%]
+tests/test_api.py::ApiTests::test_jwt_allowed_scope_and_tenant_constraints_apply PASSED [ 23%]
+tests/test_api.py::ApiTests::test_jwt_allows_only_intersection_of_token_and_server_tenants PASSED [ 25%]
+tests/test_api.py::ApiTests::test_jwt_audit_endpoint_requires_server_audit_permission PASSED [ 26%]
+tests/test_api.py::ApiTests::test_jwt_denied_for_server_disallowed_scope PASSED [ 27%]
+tests/test_api.py::ApiTests::test_jwt_denied_for_server_disallowed_tenant PASSED [ 29%]
+tests/test_api.py::ApiTests::test_jwt_without_tenants_or_scopes_rejected PASSED [ 30%]
+tests/test_api.py::ApiTests::test_legacy_api_key_audit_endpoint_allowed_when_scope_and_flag_granted PASSED [ 32%]
+tests/test_api.py::ApiTests::test_legacy_api_key_audit_endpoint_requires_explicit_scope PASSED [ 33%]
+tests/test_api.py::ApiTests::test_legacy_api_key_config_rejects_authorization_header_and_wildcards PASSED [ 35%]
+tests/test_api.py::ApiTests::test_legacy_api_key_denied_for_different_tenant PASSED [ 36%]
+tests/test_api.py::ApiTests::test_legacy_api_key_denied_for_endpoint_not_in_allowlist PASSED [ 38%]
+tests/test_api.py::ApiTests::test_legacy_api_key_denied_for_server_allowed_but_unconfigured_scope PASSED [ 39%]
+tests/test_api.py::ApiTests::test_legacy_api_key_denied_for_server_allowed_but_unconfigured_tenant PASSED [ 41%]
+tests/test_api.py::ApiTests::test_legacy_api_key_denied_for_ungranted_scope PASSED [ 42%]
+tests/test_api.py::ApiTests::test_legacy_api_key_header_authorized_when_enabled PASSED [ 44%]
+tests/test_api.py::ApiTests::test_legacy_api_key_in_bearer_token_not_accepted PASSED [ 45%]
+tests/test_api.py::ApiTests::test_legacy_api_key_limited_to_one_tenant PASSED [ 47%]
+tests/test_api.py::ApiTests::test_live_openapi_documents_get_rate_limit_responses PASSED [ 48%]
+tests/test_api.py::ApiTests::test_live_openapi_documents_runtime_error_contracts_for_read_endpoints 
+tests/test_api.py::ApiTests::test_live_openapi_documents_runtime_error_contracts_for_read_endpoints PASSED [ 50%]
+tests/test_api.py::ApiTests::test_metrics PASSED                         [ 51%]
+tests/test_api.py::ApiTests::test_openapi PASSED                         [ 52%]
+tests/test_api.py::ApiTests::test_openapi_contract_alignment_is_authoritative FAILED [ 54%]
+tests/test_api.py::ApiTests::test_payload_too_large PASSED               [ 55%]
+tests/test_api.py::ApiTests::test_ready PASSED                           [ 57%]
+tests/test_api.py::ApiTests::test_tenant_forbidden PASSED                [ 58%]
+tests/test_api.py::ApiTests::test_unauthorized PASSED                    [ 60%]
+tests/test_api.py::ApiTests::test_unsupported_media_type PASSED          [ 61%]
+tests/test_api.py::ApiTests::test_wrong_audience_jwt_rejected PASSED     [ 63%]
+tests/test_api.py::RepositoryBehaviorTests::test_postgres_duplicate_conflict_returns_existing_response_without_duplicate_audit PASSED [ 64%]
+tests/test_api.py::RepositoryBehaviorTests::test_postgres_save_decision_rolls_back_when_audit_write_fails PASSED [ 66%]
+tests/test_api.py::RepositoryBehaviorTests::test_sqlite_duplicate_conflict_returns_existing_response FAILED [ 67%]
+tests/test_api.py::RepositoryBehaviorTests::test_sqlite_duplicate_write_race_returns_existing_response_once FAILED [ 69%]
+tests/test_api.py::RepositoryBehaviorTests::test_sqlite_save_decision_rolls_back_when_audit_write_fails FAILED [ 70%]
+tests/test_api.py::ApiRepositoryErrorTests::test_duplicate_write_race_replays_idempotently FAILED [ 72%]
+tests/test_api.py::ApiRepositoryErrorTests::test_handler_does_not_mutate_repository_shared_payloads PASSED [ 73%]
+tests/test_api.py::ApiRepositoryErrorTests::test_post_returns_service_unavailable_on_transient_save_error PASSED [ 75%]
+tests/test_api.py::ApiRepositoryErrorTests::test_ready_returns_service_unavailable_when_repo_ping_fails PASSED [ 76%]
+tests/test_api.py::ApiRepositoryErrorTests::test_repository_conflict_is_translated_to_normal_replay_shape PASSED [ 77%]
+tests/test_api.py::ApiRateLimitTests::test_rate_limit FAILED             [ 79%]
+tests/test_api.py::ApiRateLimitTests::test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests FAILED [ 80%]
+tests/test_api.py::ApiRateLimitTests::test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts FAILED [ 82%]
+tests/test_api.py::ApiRateLimitTests::test_rate_limit_shared_handler_accepts_exactly_limit_near_simultaneously FAILED [ 83%]
+tests/test_api.py::ApiRateLimitTests::test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests FAILED [ 85%]
+tests/test_api.py::ApiRateLimitTests::test_tenant_rate_limiter_accepts_exactly_limit_under_contention PASSED [ 86%]
+tests/test_api.py::ApiRateLimitTests::test_tenant_rate_limiter_does_not_allow_a_same_tenant_race_to_bypass_limit PASSED [ 88%]
+tests/test_api.py::ApiRateLimitTests::test_tenant_rate_limiter_isolates_tenants_under_contention PASSED [ 89%]
+tests/test_api.py::ApiRateLimitTests::test_tenant_rate_limiter_never_accepts_more_than_limit_under_contention PASSED [ 91%]
+tests/test_api.py::RepositoryConfigTests::test_legacy_api_key_rejects_unknown_endpoint_restriction PASSED [ 92%]
+tests/test_api.py::RepositoryConfigTests::test_legacy_api_key_requires_explicit_tenants_and_scopes PASSED [ 94%]
+tests/test_api.py::RepositoryConfigTests::test_postgres_backend_requires_db_url PASSED [ 95%]
+tests/test_api.py::RepositoryConfigTests::test_wildcard_constraints_rejected PASSED [ 97%]
+tests/test_api.py::ApiConfigParsingTests::test_parse_args_reads_auth_constraints_from_cli PASSED [ 98%]
+tests/test_api.py::ApiConfigParsingTests::test_parse_args_reads_auth_constraints_from_environment PASSED [100%]
+
+================================== FAILURES ===================================
+__________ ApiTests.test_openapi_contract_alignment_is_authoritative __________
+
+self = <test_api.ApiTests testMethod=test_openapi_contract_alignment_is_authoritative>
+
+    def test_openapi_contract_alignment_is_authoritative(self):
+        spec = vr.load_json(ROOT / "docs" / "api" / "openapi.json")
+        contract = vr.load_json(CONTRACT_PATH)
+        vr.validate_openapi_contract_alignment(contract, spec)
+>       vr.validate_auth_configuration_safety(spec)
+
+tests\test_api.py:317: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+openapi = {'components': {'schemas': {'DecisionEnvelopeRequest': {'$ref': '../../contracts/decision-envelope.schema.json'}, 'Dec...description': 'Ready'}, '503': {'description': 'DB unavailable'}}, 'security': [], 'summary': 'Readiness'}}, ...}, ...}
+
+    def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
+>       api_module._validate_service_config(api_module.ServiceConfig())
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AttributeError: module 'deus_oculus.api' has no attribute '_validate_service_config'. Did you mean: 'validate_service_config'?
+
+scripts\validate_repo.py:440: AttributeError
+_ RepositoryBehaviorTests.test_sqlite_duplicate_conflict_returns_existing_response _
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp_a4mkpfe'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B49A5F80>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp_a4mkpfe\\decisions.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.RepositoryBehaviorTests testMethod=test_sqlite_duplicate_conflict_returns_existing_response>
+
+    def test_sqlite_duplicate_conflict_returns_existing_response(self):
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:980: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp_a4mkpfe\\decisions.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp_a4mkpfe\\decisions.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+_ RepositoryBehaviorTests.test_sqlite_duplicate_write_race_returns_existing_response_once _
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpf5f8ow1o'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B4622980>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpf5f8ow1o\\decisions.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.RepositoryBehaviorTests testMethod=test_sqlite_duplicate_write_race_returns_existing_response_once>
+
+    def test_sqlite_duplicate_write_race_returns_existing_response_once(self):
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:1000: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpf5f8ow1o\\decisions.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpf5f8ow1o\\decisions.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+_ RepositoryBehaviorTests.test_sqlite_save_decision_rolls_back_when_audit_write_fails _
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpqeyqd6v9'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B4623D80>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpqeyqd6v9\\decisions.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.RepositoryBehaviorTests testMethod=test_sqlite_save_decision_rolls_back_when_audit_write_fails>
+
+    def test_sqlite_save_decision_rolls_back_when_audit_write_fails(self):
+        class AuditFailingSQLiteRepository(SQLiteDecisionRepository):
+            def _insert_audit_event(self, conn, tenant_id, event_type, details, transaction_id=None) -> None:
+                raise sqlite3.OperationalError("database is locked")
+    
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:963: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpqeyqd6v9\\decisions.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpqeyqd6v9\\decisions.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+___ ApiRepositoryErrorTests.test_duplicate_write_race_replays_idempotently ____
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpef23__q5'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B465CA40>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpef23__q5\\race.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.ApiRepositoryErrorTests testMethod=test_duplicate_write_race_replays_idempotently>
+
+    def test_duplicate_write_race_replays_idempotently(self):
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:1355: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpef23__q5\\race.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpef23__q5\\race.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+______________________ ApiRateLimitTests.test_rate_limit ______________________
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpwv91_si9'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B49A5300>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpwv91_si9\\d.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.ApiRateLimitTests testMethod=test_rate_limit>
+
+    def test_rate_limit(self):
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:1523: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpwv91_si9\\d.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpwv91_si9\\d.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+_ ApiRateLimitTests.test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests _
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpleeseyek'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B49A9260>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpleeseyek\\metrics.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.ApiRateLimitTests testMethod=test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests>
+
+    def test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests(self):
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:1823: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpleeseyek\\metrics.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpleeseyek\\metrics.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+_ ApiRateLimitTests.test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts _
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp4p26sqgv'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B4623D80>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp4p26sqgv\\burst-5.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.ApiRateLimitTests testMethod=test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts>
+
+    def test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts(self):
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:1766: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp4p26sqgv\\burst-5.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp4p26sqgv\\burst-5.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+_ ApiRateLimitTests.test_rate_limit_shared_handler_accepts_exactly_limit_near_simultaneously _
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp1qirx8p7'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B465DB20>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp1qirx8p7\\d-5.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.ApiRateLimitTests testMethod=test_rate_limit_shared_handler_accepts_exactly_limit_near_simultaneously>
+
+    def test_rate_limit_shared_handler_accepts_exactly_limit_near_simultaneously(self):
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:1709: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp1qirx8p7\\d-5.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmp1qirx8p7\\d-5.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+_ ApiRateLimitTests.test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests _
+
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpqh8yrmed'
+onexc = <function TemporaryDirectory._rmtree.<locals>.onexc at 0x00000167B465D800>
+
+    def _rmtree_unsafe(path, onexc):
+        def onerror(err):
+            if not isinstance(err, FileNotFoundError):
+                onexc(os.scandir, err.filename, err)
+        results = os.walk(path, topdown=False, onerror=onerror, followlinks=os._walk_symlinks_as_files)
+        for dirpath, dirnames, filenames in results:
+            for name in dirnames:
+                fullname = os.path.join(dirpath, name)
+                try:
+                    os.rmdir(fullname)
+                except FileNotFoundError:
+                    continue
+                except OSError as err:
+                    onexc(os.rmdir, fullname, err)
+            for name in filenames:
+                fullname = os.path.join(dirpath, name)
+                try:
+>                   os.unlink(fullname)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpqh8yrmed\\d.db'
+
+C:\Python313\Lib\shutil.py:625: PermissionError
+
+During handling of the above exception, another exception occurred:
+
+self = <test_api.ApiRateLimitTests testMethod=test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests>
+
+    def test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests(self):
+>       with tempfile.TemporaryDirectory() as td:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_api.py:1655: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Python313\Lib\tempfile.py:951: in __exit__
+    self.cleanup()
+C:\Python313\Lib\tempfile.py:955: in cleanup
+    self._rmtree(self.name, ignore_errors=self._ignore_cleanup_errors)
+C:\Python313\Lib\tempfile.py:935: in _rmtree
+    _shutil.rmtree(name, onexc=onexc)
+C:\Python313\Lib\shutil.py:790: in rmtree
+    return _rmtree_unsafe(path, onexc)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Python313\Lib\shutil.py:629: in _rmtree_unsafe
+    onexc(os.unlink, fullname, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+func = <built-in function unlink>
+path = 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpqh8yrmed\\d.db'
+exc = PermissionError(13, 'The process cannot access the file because it is being used by another process')
+
+    def onexc(func, path, exc):
+        if isinstance(exc, PermissionError):
+            if repeated and path == name:
+                if ignore_errors:
+                    return
+                raise
+    
+            try:
+                if path != name:
+                    _resetperms(_os.path.dirname(path))
+                _resetperms(path)
+    
+                try:
+>                   _os.unlink(path)
+E                   PermissionError: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\MOHITK~1\\AppData\\Local\\Temp\\tmpqh8yrmed\\d.db'
+
+C:\Python313\Lib\tempfile.py:910: PermissionError
+============================== warnings summary ===============================
+tests/test_api.py: 28 warnings
+  C:\Python313\Lib\site-packages\jwt\api_jwt.py:365: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/test_api.py::ApiRepositoryErrorTests::test_handler_does_not_mutate_repository_shared_payloads
+  C:\Python313\Lib\site-packages\jwt\api_jwt.py:365: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/test_api.py::ApiRepositoryErrorTests::test_post_returns_service_unavailable_on_transient_save_error
+tests/test_api.py::ApiRepositoryErrorTests::test_repository_conflict_is_translated_to_normal_replay_shape
+  C:\Python313\Lib\site-packages\jwt\api_jwt.py:365: InsecureKeyLengthWarning: The HMAC key is 17 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/test_api.py::ApiRateLimitTests::test_rate_limit
+tests/test_api.py::ApiRateLimitTests::test_rate_limit_shared_handler_accepts_exactly_limit_near_simultaneously
+tests/test_api.py::ApiRateLimitTests::test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests
+  C:\Python313\Lib\site-packages\jwt\api_jwt.py:365: InsecureKeyLengthWarning: The HMAC key is 1 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/test_api.py::ApiRateLimitTests::test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests
+  C:\Python313\Lib\site-packages\jwt\api_jwt.py:365: InsecureKeyLengthWarning: The HMAC key is 14 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/test_api.py::ApiRateLimitTests::test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts
+  C:\Python313\Lib\site-packages\jwt\api_jwt.py:365: InsecureKeyLengthWarning: The HMAC key is 12 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_api.py::ApiTests::test_openapi_contract_alignment_is_authoritative
+FAILED tests/test_api.py::RepositoryBehaviorTests::test_sqlite_duplicate_conflict_returns_existing_response
+FAILED tests/test_api.py::RepositoryBehaviorTests::test_sqlite_duplicate_write_race_returns_existing_response_once
+FAILED tests/test_api.py::RepositoryBehaviorTests::test_sqlite_save_decision_rolls_back_when_audit_write_fails
+FAILED tests/test_api.py::ApiRepositoryErrorTests::test_duplicate_write_race_replays_idempotently
+FAILED tests/test_api.py::ApiRateLimitTests::test_rate_limit - PermissionErro...
+FAILED tests/test_api.py::ApiRateLimitTests::test_rate_limit_same_tenant_metrics_stay_consistent_under_concurrent_requests
+FAILED tests/test_api.py::ApiRateLimitTests::test_rate_limit_same_tenant_never_exceeds_limit_across_repeated_bursts
+FAILED tests/test_api.py::ApiRateLimitTests::test_rate_limit_shared_handler_accepts_exactly_limit_near_simultaneously
+FAILED tests/test_api.py::ApiRateLimitTests::test_rate_limit_shared_handler_stays_within_limit_under_concurrent_requests
+======= 10 failed, 58 passed, 36 warnings, 9 subtests passed in 49.38s ========

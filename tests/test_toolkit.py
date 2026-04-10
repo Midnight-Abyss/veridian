@@ -66,7 +66,11 @@ class TestToolkitCommands:
         assert "Simulating" in output
 
     def test_all_commands_registered(self):
-        expected = {"evaluate", "batch", "posture", "sign", "hash", "threat", "health", "serve", "status", "help"}
+        expected = {
+            "evaluate", "batch", "posture", "sign", "hash", "threat", 
+            "health", "serve", "status", "help",
+            "federate", "chaos", "backtest", "report",
+        }
         assert expected == set(COMMANDS.keys())
 
     def test_main_with_command(self):
