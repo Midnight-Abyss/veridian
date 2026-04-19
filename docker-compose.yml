@@ -15,6 +15,27 @@ services:
       timeout: 5s
       retries: 5
 
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    environment:
+      DB_USER: deus
+      DB_PASSWORD: changeme
+      DB_HOST: database
+      DB_NAME: deus_oculus
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 1000
+      DEFAULT_POOL_SIZE: 50
+    ports:
+      - "6432:6432"
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U deus"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   deus-oculus:
     build: .
     image: deus-oculus:local
@@ -22,9 +43,9 @@ services:
       - "8080:8080"
     environment:
       - DEUS_OCULUS_JWT_SECRET=${DEUS_OCULUS_JWT_SECRET:?DEUS_OCULUS_JWT_SECRET must be set}
-      - DEUS_OCULUS_DB_URL=postgresql://deus:changeme@database:5432/deus_oculus
+      - DEUS_OCULUS_DB_URL=postgresql://deus:changeme@pgbouncer:6432/deus_oculus
     depends_on:
-      database:
+      pgbouncer:
         condition: service_healthy
     command:
       - "deus-oculus-server"
@@ -44,10 +65,11 @@ services:
       retries: 3
     restart: unless-stopped
     deploy:
+      replicas: 5
       resources:
         limits:
-          memory: 512M
-          cpus: "1.0"
+          memory: 256M
+          cpus: "0.5"
 
 volumes:
   pg-data:
