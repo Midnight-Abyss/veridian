@@ -1,5 +1,8 @@
 # ◈ Deus Oculus
 
+<p align="center">
+  <img src="assets/logo.png" width="350" alt="Deus Oculus Logo" />
+</p>
 **Fraud Intelligence Decisioning Platform** — Real-time transaction evaluation with deterministic rules, AI advisory scoring, post-quantum cryptography, and self-repairing adaptive defense.
 
 [![Tests](https://img.shields.io/badge/tests-169%20passing-brightgreen)]()
