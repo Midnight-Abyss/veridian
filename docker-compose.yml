@@ -1,21 +1,39 @@
 services:
+  database:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: deus
+      POSTGRES_PASSWORD: changeme
+      POSTGRES_DB: deus_oculus
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deus"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   deus-oculus:
     build: .
     image: deus-oculus:local
     ports:
       - "8080:8080"
     environment:
-      - DEUS_OCULUS_JWT_SECRET=${DEUS_OCULUS_JWT_SECRET:-change-me-in-production}
-    volumes:
-      - deus-data:/data
+      - DEUS_OCULUS_JWT_SECRET=${DEUS_OCULUS_JWT_SECRET:?DEUS_OCULUS_JWT_SECRET must be set}
+      - DEUS_OCULUS_DB_URL=postgresql://deus:changeme@database:5432/deus_oculus
+    depends_on:
+      database:
+        condition: service_healthy
     command:
       - "deus-oculus-server"
       - "--host"
       - "0.0.0.0"
       - "--port"
       - "8080"
-      - "--db-path"
-      - "/data/deus_oculus.db"
+      - "--db-backend"
+      - "postgres"
       - "--rate-limit-per-minute"
       - "120"
     healthcheck:
@@ -32,4 +50,4 @@ services:
           cpus: "1.0"
 
 volumes:
-  deus-data:
+  pg-data:

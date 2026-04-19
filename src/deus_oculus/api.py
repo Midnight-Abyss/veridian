@@ -533,6 +533,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                         tx_id,
                         clone_payload(payload_dict),
                         clone_payload(result),
+                        actor_sub=ctx.subject,
                     )
                 except RepositoryConflictError as exc:
                     existing = self._replay_conflict_or_respond_unavailable(
@@ -605,6 +606,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
                         tx_id,
                         clone_payload(item),
                         clone_payload(decision),
+                        actor_sub=ctx.subject,
                     )
                 except RepositoryConflictError as exc:
                     existing = self._replay_conflict_or_respond_unavailable(

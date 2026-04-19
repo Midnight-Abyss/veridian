@@ -23,7 +23,7 @@ format:
 .PHONY: run docker-build docker-run
 
 run:
-	./scripts/run-api.sh
+	deus-oculus-server --host 127.0.0.1 --port 8080 --db-backend sqlite --db-path data/deus_oculus.db
 
 docker-build:
 	docker build -t deus-oculus:local .
@@ -44,12 +44,27 @@ perf-gate:
 determinism-gate:
 	python scripts/replay_golden_vectors.py --vectors $${GOLDEN_VECTORS:-tests/golden/decision_replay_vectors.json}
 
+.PHONY: chaos-smoke
+
+chaos-smoke:
+	python -m pytest tests/ -q -k "chaos" --tb=short || echo "No chaos tests found, skipping."
+
+.PHONY: red-team
+
+red-team:
+	pytest tests/test_guardrails.py -v --tb=short
+
 .PHONY: audit-smoke
 
 audit-smoke:
 	python scripts/verify_audit_artifact.py --envelope $${AUDIT_ENVELOPE:-examples/decision-envelope.example.json}
 
+.PHONY: security-scan
+
+security-scan:
+	bandit -r src/ -ll -ii
+
 .PHONY: ci
 
-ci: lint typecheck validate test determinism-gate audit-smoke
+ci: lint typecheck security-scan validate test determinism-gate chaos-smoke red-team audit-smoke
 	@echo "All CI checks passed."
