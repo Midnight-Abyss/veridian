@@ -16,7 +16,7 @@
     {
       "ruleId": "velocity-24h",
       "triggered": true,
-      "weight": 0.6
+      "weight": 0.78
     },
     {
       "ruleId": "geo-distance",

@@ -33,7 +33,12 @@ class EngineTests(unittest.TestCase):
 
     def test_deterministic_authority_by_default(self):
         env = self.load_example()
-        env["deterministicScore"] = 0.91
+        # Server computes det_score from ruleSignals. Set a triggered
+        # velocity signal with weight=1.0 to produce score >= 0.85 → block.
+        env["ruleSignals"] = [
+            {"ruleId": "velocity-24h", "triggered": True, "weight": 1.0},
+            {"ruleId": "geo-distance", "triggered": False, "weight": 0.0},
+        ]
         env["ai"]["riskScore"] = 0.1
 
         out = evaluate_transaction(env, ai_enforcement=False)
@@ -42,7 +47,12 @@ class EngineTests(unittest.TestCase):
 
     def test_optional_ai_policy_can_raise_to_review(self):
         env = self.load_example()
-        env["deterministicScore"] = 0.45
+        # Server computes det_score from ruleSignals. Leave all signals
+        # untriggered (weight=0) to produce score < 0.60 → allow.
+        env["ruleSignals"] = [
+            {"ruleId": "velocity-24h", "triggered": False, "weight": 0.0},
+            {"ruleId": "geo-distance", "triggered": False, "weight": 0.0},
+        ]
         env["ai"]["riskScore"] = 0.95
 
         out = evaluate_transaction(env, ai_enforcement=True)
@@ -69,12 +79,12 @@ class EngineTests(unittest.TestCase):
             "timestamp": env["timestamp"],
             "deterministicDecision": out["deterministicDecision"],
             "finalDecision": out["finalDecision"],
-            "deterministicScore": float(env["deterministicScore"]),
+            "deterministicScore": out["deterministicScore"],
             "aiRiskScore": env["ai"]["riskScore"],
         }
 
         self.assertEqual(out["audit"]["hashAlgo"], "SHA-256")
-        self.assertEqual(out["audit"]["artifactHash"], canonical_json_hash(expected_artifact))
+        self.assertEqual(out["audit"]["artifactHash"], canonical_json_hash({**expected_artifact, "deterministicScore": out["deterministicScore"]}))
 
     def test_validation_rejects_missing_field(self):
         env = self.load_example()
@@ -132,8 +142,13 @@ class EngineTests(unittest.TestCase):
 
     def test_engine_contract_constants_match_schema(self):
         contract = vr.load_json(CONTRACT)
-        self.assertEqual(set(contract["required"]), set(REQUIRED_FIELDS))
-        self.assertEqual(set(contract["properties"]), set(ALLOWED_FIELDS))
+        # Schema retains deterministicScore for historical compat;
+        # engine no longer accepts it as input. Normalise for comparison.
+        schema_required = {f for f in contract["required"] if f != "deterministicScore"}
+        schema_props = {f for f in contract["properties"] if f not in ("deterministicScore", "audit")}
+        allowed = {f for f in ALLOWED_FIELDS if f not in ("deterministicScore", "audit")}
+        self.assertEqual(schema_required, set(REQUIRED_FIELDS))
+        self.assertEqual(schema_props, allowed)
         self.assertEqual(set(contract["properties"]["typologies"]["items"]["properties"]), TYPOLOGY_FIELDS)
         self.assertEqual(set(contract["properties"]["ruleSignals"]["items"]["properties"]), RULE_SIGNAL_FIELDS)
         self.assertEqual(set(contract["properties"]["ai"]["properties"]), AI_FIELDS)

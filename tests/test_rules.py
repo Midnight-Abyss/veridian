@@ -235,7 +235,13 @@ class TestEvaluateWithRulesIntegration:
     def test_high_score_produces_block(self):
         from deus_oculus.engine import evaluate_with_rules
 
-        env = _envelope(det_score=0.95)
+        env = _envelope(
+            det_score=0.95,
+            rule_signals=[
+                {"ruleId": "velocity-24h", "triggered": True, "weight": 0.6},
+                {"ruleId": "identity-mismatch", "triggered": True, "weight": 0.9},
+            ],
+        )
         result = evaluate_with_rules(env)
         assert result["deterministicDecision"] == "block"
         assert result["ruleAnalysis"]["compositeScore"] > 0.0

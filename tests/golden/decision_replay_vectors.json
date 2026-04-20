@@ -2,9 +2,9 @@
   {
     "ai_enforcement": false,
     "expected": {
-      "artifactHash": "742bfa81b1b1f01fbcfc4ace5294e67af1af48fd63f09e45bbcff9cd2b54d47a",
-      "deterministicDecision": "block",
-      "finalDecision": "block"
+      "artifactHash": "c75979a839e67066a8850c0ac46ef9e0172f028c28eeba277949496bf92087eb",
+      "deterministicDecision": "review",
+      "finalDecision": "review"
     },
     "input": {
       "ai": {
@@ -51,9 +51,9 @@
   {
     "ai_enforcement": true,
     "expected": {
-      "artifactHash": "f2d6383997c0ed32663c96c03495dad843a064e94b589d630c0d2192a70804a6",
-      "deterministicDecision": "allow",
-      "finalDecision": "review"
+      "artifactHash": "bd74768799f066a2fcb8d46d4da97d7d48e0e417b9b361b9cbee488932c51da8",
+      "deterministicDecision": "review",
+      "finalDecision": "block"
     },
     "input": {
       "ai": {
@@ -100,9 +100,9 @@
   {
     "ai_enforcement": false,
     "expected": {
-      "artifactHash": "e6ff0216928e1cd0243468ff58fa84375b3843b90d1627108ec9a1749ba106a0",
+      "artifactHash": "43a349b541c989b4b2679b1ed3db4ad502c6d5b1431d13ba6ccf9618850e9121",
       "deterministicDecision": "review",
-      "finalDecision": "review"
+      "finalDecision": "block"
     },
     "input": {
       "ai": {

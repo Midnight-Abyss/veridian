@@ -36,7 +36,7 @@ def _build_artifact(envelope: dict, decision: dict) -> dict:
         "timestamp": envelope["timestamp"],
         "deterministicDecision": decision["deterministicDecision"],
         "finalDecision": decision["finalDecision"],
-        "deterministicScore": float(envelope["deterministicScore"]),
+        "deterministicScore": decision.get("deterministicScore", 0.0),
         "aiRiskScore": (envelope.get("ai") or {}).get("riskScore"),
     }
 

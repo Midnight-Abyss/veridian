@@ -163,7 +163,8 @@ def cmd_evaluate(args: list[str]) -> None:
         "deterministicScore": opts.score,
         "typologies": typologies,
         "ruleSignals": [
-            {"ruleId": "velocity-24h", "triggered": opts.score > 0.6, "weight": 0.6},
+            {"ruleId": "velocity-24h", "triggered": opts.score > 0.6, "weight": opts.score},
+            {"ruleId": "identity-mismatch", "triggered": opts.score >= 0.85, "weight": 0.9},
             {"ruleId": "geo-distance", "triggered": False, "weight": 0.2},
         ],
     }

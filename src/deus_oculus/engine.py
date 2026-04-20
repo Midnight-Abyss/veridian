@@ -277,6 +277,7 @@ def evaluate_transaction(envelope: dict[str, Any], ai_enforcement: bool = False)
     result: dict[str, Any] = {
         "deterministicDecision": deterministic_decision,
         "finalDecision": final_decision,
+        "deterministicScore": det_score,
         "cascadeTier": cascade_tier,
         "aiInfluenced": ai_influenced,
         "aiGuardrailPassed": ai_guardrail_passed if cascade_tier == "escalate" else None,

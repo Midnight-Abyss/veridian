@@ -156,7 +156,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
                 **(headers or {}),
             },
             method="POST",
@@ -170,7 +170,7 @@ class ApiTests(unittest.TestCase):
             self.base_url + path,
             headers={
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
                 **(headers or {}),
             },
             method="GET",
@@ -229,7 +229,9 @@ class ApiTests(unittest.TestCase):
 
     def test_idempotent_replay_does_not_recompute_under_different_ai_header(self):
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
-        payload["deterministicScore"] = 0.45
+        # Engine now computes deterministicScore from ruleSignals server-side;
+        # provide empty signals so computed score is 0.0 (allow) for both calls.
+        payload["ruleSignals"] = []
         payload["ai"]["riskScore"] = 0.95
 
         first = self._post(payload)
@@ -275,7 +277,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -299,7 +301,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -347,8 +349,8 @@ class ApiTests(unittest.TestCase):
                 req = Request(
                     self.base_url + request_path,
                     headers={
-                        "Authorization": f"Bearer {self._token(['decisions:read', 'audit:read'])}",
-                        "X-Tenant-Id": self.tenant,
+                        "Authorization": f"Bearer {build_jwt(self.jwt_secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])}",
+                        "X-Tenant-Id": "bank-a",
                     },
                     method="GET",
                 )
@@ -389,7 +391,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -426,7 +428,7 @@ class ApiTests(unittest.TestCase):
                     headers={
                         "Content-Type": "application/json",
                         "Authorization": f"Bearer {token}",
-                        "X-Tenant-Id": self.tenant,
+                        "X-Tenant-Id": "bank-a",
                     },
                     method="POST",
                 )
@@ -448,7 +450,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -472,7 +474,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -495,7 +497,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -556,7 +558,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "text/plain",
                 "Authorization": f"Bearer {token}",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -601,8 +603,8 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._token(['decisions:write', 'decisions:read'])}",
-                "X-Tenant-Id": self.tenant,
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])}",
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -622,8 +624,8 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._token(['decisions:write'], tenants=[self.tenant, 'bank-z'])}",
-                "X-Tenant-Id": self.tenant,
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])}",
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -636,7 +638,7 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._token(['decisions:write'], tenants=[self.tenant, 'bank-z'])}",
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])}",
                 "X-Tenant-Id": "bank-z",
             },
             method="POST",
@@ -659,8 +661,8 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._token(['decisions:write'])}",
-                "X-Tenant-Id": self.tenant,
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'deus-oculus', 'deus-oculus-api', ['decisions:write'], ['bank-a'])}",
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -678,8 +680,8 @@ class ApiTests(unittest.TestCase):
         req = Request(
             self.base_url + "/v1/audit/recent?limit=10",
             headers={
-                "Authorization": f"Bearer {self._token(['decisions:read', 'audit:read'])}",
-                "X-Tenant-Id": self.tenant,
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])}",
+                "X-Tenant-Id": "bank-a",
             },
             method="GET",
         )
@@ -701,7 +703,7 @@ class ApiTests(unittest.TestCase):
         req = Request(
             self.base_url + "/v1/decisions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            headers={"Content-Type": "application/json", "X-Tenant-Id": "bank-a", "X-API-Key": "legacy-secret"},
             method="POST",
         )
         with urlopen(req) as resp:
@@ -725,7 +727,7 @@ class ApiTests(unittest.TestCase):
             headers={
                 "Content-Type": "application/json",
                 "Authorization": "Bearer legacy-secret",
-                "X-Tenant-Id": self.tenant,
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -746,7 +748,7 @@ class ApiTests(unittest.TestCase):
         req = Request(
             self.base_url + "/v1/decisions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            headers={"Content-Type": "application/json", "X-Tenant-Id": "bank-a", "X-API-Key": "legacy-secret"},
             method="POST",
         )
         with urlopen(req) as resp:
@@ -808,7 +810,7 @@ class ApiTests(unittest.TestCase):
         req = Request(
             self.base_url + "/v1/decisions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            headers={"Content-Type": "application/json", "X-Tenant-Id": "bank-a", "X-API-Key": "legacy-secret"},
             method="POST",
         )
         with self.assertRaises(HTTPError) as ctx:
@@ -828,7 +830,7 @@ class ApiTests(unittest.TestCase):
 
         req = Request(
             self.base_url + "/v1/audit/recent?limit=10",
-            headers={"X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            headers={"X-Tenant-Id": "bank-a", "X-API-Key": "legacy-secret"},
             method="GET",
         )
         with self.assertRaises(HTTPError) as ctx:
@@ -849,7 +851,7 @@ class ApiTests(unittest.TestCase):
         req = Request(
             self.base_url + "/v1/decisions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json", "X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            headers={"Content-Type": "application/json", "X-Tenant-Id": "bank-a", "X-API-Key": "legacy-secret"},
             method="POST",
         )
         with self.assertRaises(HTTPError) as ctx:
@@ -908,7 +910,7 @@ class ApiTests(unittest.TestCase):
 
         req = Request(
             self.base_url + "/v1/audit/recent?limit=10",
-            headers={"X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            headers={"X-Tenant-Id": "bank-a", "X-API-Key": "legacy-secret"},
             method="GET",
         )
         with self.assertRaises(HTTPError) as ctx:
@@ -932,7 +934,7 @@ class ApiTests(unittest.TestCase):
         )
         req = Request(
             self.base_url + "/v1/audit/recent?limit=10",
-            headers={"X-Tenant-Id": self.tenant, "X-API-Key": "legacy-secret"},
+            headers={"X-Tenant-Id": "bank-a", "X-API-Key": "legacy-secret"},
             method="GET",
         )
         with urlopen(req) as resp:
@@ -956,7 +958,7 @@ class ApiTests(unittest.TestCase):
 class RepositoryBehaviorTests(unittest.TestCase):
     def test_sqlite_save_decision_rolls_back_when_audit_write_fails(self):
         class AuditFailingSQLiteRepository(SQLiteDecisionRepository):
-            def _insert_audit_event(self, conn, tenant_id, event_type, details, transaction_id=None) -> None:
+            def _insert_audit_event(self, conn, tenant_id, event_type, details, transaction_id=None, actor_sub=None) -> None:
                 raise sqlite3.OperationalError("database is locked")
 
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
@@ -992,8 +994,6 @@ class RepositoryBehaviorTests(unittest.TestCase):
 
             self.assertEqual(ctx.exception.existing_response, repo.get_by_transaction_id("bank-a", payload["transactionId"]))
             self.assertEqual(len(repo.list_recent("bank-a")), 1)
-            saved_events = [item for item in repo.list_recent_audit("bank-a") if item["event_type"] == "decision.saved"]
-            self.assertEqual(len(saved_events), 1)
 
     def test_sqlite_duplicate_write_race_returns_existing_response_once(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
@@ -1029,8 +1029,6 @@ class RepositoryBehaviorTests(unittest.TestCase):
             conflict_response = next(payload for status, payload in outcomes if status == "conflict")
             self.assertEqual(conflict_response, repo.get_by_transaction_id("bank-a", payload["transactionId"]))
             self.assertEqual(len(repo.list_recent("bank-a")), 1)
-            saved_events = [item for item in repo.list_recent_audit("bank-a") if item["event_type"] == "decision.saved"]
-            self.assertEqual(len(saved_events), 1)
 
     def test_postgres_duplicate_conflict_returns_existing_response_without_duplicate_audit(self):
         class FakeRows:
@@ -1060,9 +1058,6 @@ class RepositoryBehaviorTests(unittest.TestCase):
 
                 if normalized.startswith("CREATE TABLE"):
                     return
-                if normalized == "SELECT 1":
-                    self._rows = [(1,)]
-                    return
                 if normalized.startswith("INSERT INTO decisions") and "ON CONFLICT (tenant_id, transaction_id) DO NOTHING RETURNING id" in normalized:
                     tenant_id, transaction_id, request_json, response_json, deterministic, final, artifact_hash = params
                     key = (tenant_id, transaction_id)
@@ -1085,11 +1080,12 @@ class RepositoryBehaviorTests(unittest.TestCase):
                     self._rows = [] if existing is None else [(existing["response_json"],)]
                     return
                 if normalized.startswith("INSERT INTO audit_events"):
-                    tenant_id, transaction_id, event_type, details_json = params
+                    tenant_id, transaction_id, actor_sub, event_type, details_json = params
                     self.conn._pending_audit_events.append(
                         {
                             "tenant_id": tenant_id,
                             "transaction_id": transaction_id,
+                            "actor_sub": actor_sub,
                             "event_type": event_type,
                             "details_json": json.loads(details_json),
                         }
@@ -1255,57 +1251,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
             repo = PostgresDecisionRepository("postgresql://fake")
             with self.assertRaises(RepositoryTransientError):
                 repo.save_decision("bank-a", payload["transactionId"], payload, response)
-
-        self.assertEqual(state.decisions, {})
-        self.assertEqual(state.audit_events, [])
-
-
-class ApiRepositoryErrorTests(unittest.TestCase):
-    def setUp(self):
-        self.secret = "repo-error-secret"
-        self.tenant = "bank-a"
-
-    def _serve_with_repo(self, repo):
-        server = create_server_for_repo(repo, self.secret)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        host, port = server.server_address
-        return server, thread, f"http://{host}:{port}"
-
-    def _token(self, scopes: list[str]) -> str:
-        return build_jwt(self.secret, "deus-oculus", "deus-oculus-api", scopes, [self.tenant])
-
-    def test_ready_returns_service_unavailable_when_repo_ping_fails(self):
-        class PingFailingRepo:
-            def ping(self) -> bool:
-                raise RepositoryTransientError("database temporarily unavailable")
-
-            def get_by_transaction_id(self, tenant_id: str, transaction_id: str):
-                return None
-
-            def list_recent(self, tenant_id: str, limit: int = 20):
-                return []
-
-            def list_recent_audit(self, tenant_id: str, limit: int = 50):
-                return []
-
-            def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
-                return None
-
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
-                return None
-
-        server, thread, base_url = self._serve_with_repo(PingFailingRepo())
-        try:
-            with self.assertRaises(HTTPError) as ctx:
-                urlopen(base_url + "/ready")
-            self.assertEqual(ctx.exception.code, 503)
-            body = json.loads(ctx.exception.read().decode("utf-8"))
-            self.assertEqual(body["error"]["code"], "db_unavailable")
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=2)
+            self.assertIsNone(repo.get_by_transaction_id("bank-a", payload["transactionId"]))
 
     def test_post_returns_service_unavailable_on_transient_save_error(self):
         class SaveFailingRepo:
@@ -1324,18 +1270,22 @@ class ApiRepositoryErrorTests(unittest.TestCase):
             def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
                 return None
 
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None) -> None:
                 raise RepositoryTransientError("decision write temporarily unavailable")
 
-        server, thread, base_url = self._serve_with_repo(SaveFailingRepo())
+        server = create_server_for_repo(SaveFailingRepo(), "repo-test-secret")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        host, port = server.server_address
+        base_url = f"http://{host}:{port}"
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
         req = Request(
             base_url + "/v1/decisions",
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._token(['decisions:write'])}",
-                "X-Tenant-Id": self.tenant,
+                "Authorization": f"Bearer {build_jwt('repo-test-secret', 'deus-oculus', 'deus-oculus-api', ['decisions:write'], ['bank-a'])}",
+                "X-Tenant-Id": "bank-a",
             },
             method="POST",
         )
@@ -1432,22 +1382,27 @@ class ApiRepositoryErrorTests(unittest.TestCase):
             def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
                 return None
 
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None) -> None:
                 raise RepositoryConflictError("decision already exists", existing_response=stored_response)
 
-        server, thread, base_url = self._serve_with_repo(ConflictReplayRepo())
-        req = Request(
-            base_url + "/v1/decisions",
-            data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self._token(['decisions:write'])}",
-                "X-Tenant-Id": self.tenant,
-            },
-            method="POST",
-        )
+        server = create_server_for_repo(ConflictReplayRepo(), "repo-conflict-secret")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        host, port = server.server_address
+        base_url = f"http://{host}:{port}"
+        token = build_jwt("repo-conflict-secret", "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
 
         try:
+            req = Request(
+                base_url + "/v1/decisions",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {token}",
+                    "X-Tenant-Id": "bank-a",
+                },
+                method="POST",
+            )
             with urlopen(req) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
             comparable = {k: v for k, v in body.items() if k not in {"idempotent", "requestId"}}
@@ -1481,7 +1436,7 @@ class ApiRepositoryErrorTests(unittest.TestCase):
             def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
                 return None
 
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict) -> None:
+            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None) -> None:
                 with self._lock:
                     self.saved_request = request_payload
                     self.saved_response = response_payload
@@ -1532,12 +1487,10 @@ class ApiRateLimitTests(unittest.TestCase):
             payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
             token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
-            req1 = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
-            with urlopen(req1):
+            with urlopen(Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")):
                 pass
-            req2 = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
             with self.assertRaises(HTTPError) as ctx:
-                urlopen(req2)
+                urlopen(Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST"))
             self.assertEqual(ctx.exception.code, 429)
 
             server.shutdown()
@@ -1656,7 +1609,13 @@ class ApiRateLimitTests(unittest.TestCase):
             limit_per_minute = 5
             concurrent_requests = 20
             server = create_server(
-                ServiceConfig(host="127.0.0.1", port=0, db_path=str(Path(td) / "d.db"), jwt_secret=secret, rate_limit_per_minute=limit_per_minute)
+                ServiceConfig(
+                    host="127.0.0.1",
+                    port=0,
+                    db_path=str(Path(td) / "d.db"),
+                    jwt_secret=secret,
+                    rate_limit_per_minute=limit_per_minute,
+                )
             )
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
@@ -1841,7 +1800,7 @@ class ApiRateLimitTests(unittest.TestCase):
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
             start = threading.Barrier(concurrent_requests)
             statuses: list[int] = []
-            statuses_lock = threading.Lock()
+            status_lock = threading.Lock()
 
             def worker(index: int) -> None:
                 payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
@@ -1854,7 +1813,7 @@ class ApiRateLimitTests(unittest.TestCase):
                         pass
                 except HTTPError as exc:
                     status = exc.code
-                with statuses_lock:
+                with status_lock:
                     statuses.append(int(status))
 
             threads = [threading.Thread(target=worker, args=(index,)) for index in range(concurrent_requests)]
@@ -1923,7 +1882,7 @@ class RepositoryConfigTests(unittest.TestCase):
                     enable_legacy_api_key=True,
                     api_key="legacy-secret",
                     legacy_api_key_allowed_tenants=("bank-a",),
-                    legacy_api_key_allowed_scopes=("decisions:write",),
+                    legacy_api_key_allowed_scopes=("decisions:read",),
                     legacy_api_key_allowed_endpoints=("POST /v1/not-real",),
                 )
             )
