@@ -34,6 +34,8 @@ class ServiceConfig:
     legacy_api_key_allowed_endpoints: tuple[str, ...] = ()
     max_request_bytes: int = 1_048_576
     max_batch_items: int = 100
+    onnx_model_path: str = ""  # Path to ONNX model file; if empty, uses HeuristicModelBackend
+    redis_url: str = ""  # Redis URL for distributed rate limiting; if empty, uses in-memory
 
 
 _DEV_SECRETS = frozenset({"dev-jwt-secret", "dev-api-key", ""})

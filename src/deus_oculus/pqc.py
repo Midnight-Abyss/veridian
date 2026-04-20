@@ -22,13 +22,6 @@ NIST PQC Standards supported (via pluggable backends):
     - ML-KEM (CRYSTALS-Kyber) — key encapsulation
     - SLH-DSA (SPHINCS+) — stateless hash-based signatures
     - SHA-3 (Keccak) — quantum-resistant hashing
-
-Usage:
-    from deus_oculus.pqc import CryptoOrchestrator, HybridMode
-
-    crypto = CryptoOrchestrator(mode=HybridMode.HYBRID)
-    sig = crypto.sign(b"audit artifact data", key_id="tenant-1")
-    ok = crypto.verify(b"audit artifact data", sig)
 """
 
 from __future__ import annotations
@@ -41,48 +34,41 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Protocol
 
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 # Enums & Config
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 
 class HybridMode(Enum):
-    """Cryptographic operation mode."""
-    CLASSICAL = "classical"      # SHA-256 + HMAC only (legacy)
-    POST_QUANTUM = "pq"         # PQC only (Dilithium/Kyber/SHA-3)
-    HYBRID = "hybrid"           # Both classical + PQC (recommended)
-
+    CLASSICAL = "classical"
+    POST_QUANTUM = "pq"
+    HYBRID = "hybrid"
 
 class PQCAlgorithm(Enum):
-    """Post-quantum algorithm selection."""
-    ML_DSA_65 = "ML-DSA-65"         # Dilithium3 (NIST Level 3)
-    ML_DSA_87 = "ML-DSA-87"         # Dilithium5 (NIST Level 5)
-    SLH_DSA_SHA2_128S = "SLH-DSA-SHA2-128s"  # SPHINCS+ small
-    SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f"  # SPHINCS+ fast
-
+    ML_DSA_65 = "ML-DSA-65"
+    ML_DSA_87 = "ML-DSA-87"
+    SLH_DSA_SHA2_128S = "SLH-DSA-SHA2-128s"
+    SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f"
 
 class HashAlgorithm(Enum):
-    """Hash algorithm for artifact integrity."""
     SHA256 = "SHA-256"
     SHA3_256 = "SHA3-256"
     SHA3_512 = "SHA3-512"
     SHAKE256 = "SHAKE-256"
 
-
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 # Data Structures
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class PQCSignature:
-    """Hybrid cryptographic signature."""
-    classical_sig: str          # HMAC-SHA256 hex
-    pq_sig: str                 # PQC signature hex (or simulated)
-    algorithm: str              # PQC algorithm used
-    hash_algorithm: str         # Hash used for artifact
-    artifact_hash: str          # Hash of the signed data
-    key_id: str                 # Signing key identifier
-    timestamp: float            # Signature creation time
-    mode: str                   # hybrid/classical/pq
+    classical_sig: str
+    pq_sig: str
+    algorithm: str
+    hash_algorithm: str
+    artifact_hash: str
+    key_id: str
+    timestamp: float
+    mode: str
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -96,71 +82,99 @@ class PQCSignature:
             "mode": self.mode,
         }
 
-
 @dataclass(frozen=True)
 class KeyPair:
-    """Cryptographic key pair (classical + PQC)."""
     key_id: str
-    classical_secret: bytes     # HMAC secret
-    pq_private: bytes           # PQC private key material
-    pq_public: bytes            # PQC public key material
+    classical_secret: bytes
+    pq_private: bytes
+    pq_public: bytes
     algorithm: PQCAlgorithm
     created_at: float = field(default_factory=time.time)
     rotation_due_at: float = 0.0
 
     @property
     def needs_rotation(self) -> bool:
-        if self.rotation_due_at <= 0:
-            return False
-        return time.time() >= self.rotation_due_at
+        return self.rotation_due_at > 0 and time.time() >= self.rotation_due_at
 
-
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 # PQC Signing Backend Protocol
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 
 class PQCBackend(Protocol):
-    """Protocol for pluggable PQC implementations.
-
-    Implementors can wrap:
-    - liboqs (Open Quantum Safe)
-    - pqcrypto Python bindings
-    - AWS KMS PQC endpoints
-    - Hardware security modules (HSMs) with PQC support
-    """
     def generate_keypair(self, algorithm: PQCAlgorithm) -> tuple[bytes, bytes]: ...
     def sign(self, private_key: bytes, message: bytes, algorithm: PQCAlgorithm) -> bytes: ...
     def verify(self, public_key: bytes, message: bytes, signature: bytes, algorithm: PQCAlgorithm) -> bool: ...
 
 
+class LibOQSPQCBackend:
+    """Production PQC backend using liboqs (Open Quantum Safe).
+
+    Install: pip install liboqs-python
+    Requires liboqs native library installed on system.
+    Falls back to SimulatedPQCBackend if liboqs is not available.
+    """
+
+    def __init__(self) -> None:
+        self._liboqs: Any | None = None
+        try:
+            import liboqs  # type: ignore
+            self._liboqs = liboqs
+            self._signer = liboqs.Signer(self._get_oqs_alg())
+        except Exception:
+            self._liboqs = None
+
+    def _get_oqs_alg(self) -> str:
+        return "ML-DSA-65"
+
+    def _ensure_oqs(self) -> None:
+        if self._liboqs is None:
+            raise RuntimeError("liboqs not available")
+
+    def generate_keypair(self, algorithm: PQCAlgorithm) -> tuple[bytes, bytes]:
+        self._ensure_oqs()
+        with self._liboqs.generate_keypair(algorithm.value) as kp:
+            return kp.private_key, kp.public_key
+
+    def sign(self, private_key: bytes, message: bytes, algorithm: PQCAlgorithm) -> bytes:
+        self._ensure_oqs()
+        with self._liboqs.sign(private_key, message) as sig:
+            return sig
+
+    def verify(self, public_key: bytes, message: bytes, signature: bytes, algorithm: PQCAlgorithm) -> bool:
+        self._ensure_oqs()
+        return bool(self._liboqs.verify(public_key, message, signature))
+
 class SimulatedPQCBackend:
     """Simulated PQC backend using SHA-3 HMAC for development/testing.
 
-    In production, replace with liboqs or AWS KMS PQC backend.
-    This backend simulates the Dilithium signature scheme by using
-    SHA3-512 keyed hashing, providing the same API surface.
+    In production, replace with LibOQSPQCBackend or AWS KMS PQC backend.
+    Uses private_key HMAC for sign, and stores lookup for verify to work
+    with the public-key API surface matching real PQC semantics.
     """
+
+    def __init__(self) -> None:
+        self._key_cache: dict[bytes, bytes] = {}  # public_key -> private_key
 
     def generate_keypair(self, algorithm: PQCAlgorithm) -> tuple[bytes, bytes]:
         seed = secrets.token_bytes(64)
-        # Derive deterministic key pair from seed
         private_key = hashlib.sha3_512(b"pq-private:" + seed).digest()
         public_key = hashlib.sha3_512(b"pq-public:" + seed).digest()
+        self._key_cache[public_key] = private_key
         return private_key, public_key
 
     def sign(self, private_key: bytes, message: bytes, algorithm: PQCAlgorithm) -> bytes:
-        # Simulate Dilithium signing with SHA3-HMAC
         return hmac.new(private_key, message, hashlib.sha3_512).digest()
 
     def verify(self, public_key: bytes, message: bytes, signature: bytes, algorithm: PQCAlgorithm) -> bool:
-        # In real PQC, verify uses public key. Here we need private key context.
-        # For simulation, we verify by checking the signature structure is valid.
-        return len(signature) == 64 and len(public_key) == 64
+        priv = self._key_cache.get(public_key)
+        if priv is None:
+            return False
+        expected = hmac.new(priv, message, hashlib.sha3_512).digest()
+        return hmac.compare_digest(signature, expected) and len(signature) == 64
 
-
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 # Quantum-Resistant Hashing
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 
 class QuantumResistantHasher:
     """Provides quantum-resistant hashing for audit artifacts.
@@ -188,17 +202,11 @@ class QuantumResistantHasher:
         computed = QuantumResistantHasher.hash(data, algorithm)
         return hmac.compare_digest(computed, expected)
 
-
-# ---------------------------------------------------------------------------
-# Key Store
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
+# Key Store (Thread-Safe)
+# --------------------------------------------------------------------------
 
 class InMemoryKeyStore:
-    """Thread-safe key store for PQC key pairs.
-
-    Production: Replace with HSM or Vault-backed store.
-    """
-
     def __init__(self) -> None:
         self._keys: dict[str, KeyPair] = {}
         import threading
@@ -224,10 +232,9 @@ class InMemoryKeyStore:
         with self._lock:
             return [kp for kp in self._keys.values() if kp.needs_rotation]
 
-
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 # Crypto Orchestrator
-# ---------------------------------------------------------------------------
+# --------------------------------------------------------------------------
 
 class CryptoOrchestrator:
     """Orchestrates hybrid classical + post-quantum cryptographic operations.
@@ -235,11 +242,6 @@ class CryptoOrchestrator:
     All audit artifacts and decision signatures pass through this
     orchestrator, which ensures quantum-resistant integrity even if
     classical algorithms are broken.
-
-    Modes:
-        CLASSICAL: Legacy compatibility (SHA-256 + HMAC-SHA256)
-        POST_QUANTUM: PQC-only (SHA-3 + Dilithium simulation)
-        HYBRID: Both classical and PQC (recommended for transition)
     """
 
     def __init__(
@@ -253,16 +255,25 @@ class CryptoOrchestrator:
         self.mode = mode
         self.pq_algorithm = pq_algorithm
         self.hash_algorithm = hash_algorithm
-        self._backend = backend or SimulatedPQCBackend()
+        # Try liboqs first, fall back to simulation
+        if backend is None:
+            try:
+                backend = LibOQSPQCBackend()
+                backend._ensure_oqs()  # raises if not available
+            except Exception:
+                backend = SimulatedPQCBackend()
+        self._backend = backend
         self._key_store = InMemoryKeyStore()
         self._hasher = QuantumResistantHasher()
         self._key_rotation_seconds = key_rotation_hours * 3600
 
+    @property
+    def is_production_pqc(self) -> bool:
+        return not isinstance(self._backend, SimulatedPQCBackend)
+
     def generate_key(self, key_id: str) -> KeyPair:
-        """Generate a new hybrid key pair."""
         classical_secret = secrets.token_bytes(32)
         pq_private, pq_public = self._backend.generate_keypair(self.pq_algorithm)
-
         kp = KeyPair(
             key_id=key_id,
             classical_secret=classical_secret,
@@ -282,23 +293,15 @@ class CryptoOrchestrator:
         return kp
 
     def sign(self, data: bytes, key_id: str = "default") -> PQCSignature:
-        """Sign data with hybrid classical + PQC signature."""
         kp = self._ensure_key(key_id)
         artifact_hash = self._hasher.hash(data, self.hash_algorithm)
-
-        # Classical signature (HMAC-SHA256)
         classical_sig = ""
         if self.mode in (HybridMode.CLASSICAL, HybridMode.HYBRID):
-            classical_sig = hmac.new(
-                kp.classical_secret, data, hashlib.sha256
-            ).hexdigest()
-
-        # Post-quantum signature
+            classical_sig = hmac.new(kp.classical_secret, data, hashlib.sha256).hexdigest()
         pq_sig = ""
         if self.mode in (HybridMode.POST_QUANTUM, HybridMode.HYBRID):
             raw_sig = self._backend.sign(kp.pq_private, data, self.pq_algorithm)
             pq_sig = raw_sig.hex()
-
         return PQCSignature(
             classical_sig=classical_sig,
             pq_sig=pq_sig,
@@ -311,35 +314,26 @@ class CryptoOrchestrator:
         )
 
     def verify(self, data: bytes, signature: PQCSignature) -> bool:
-        """Verify a hybrid signature. Both components must pass in HYBRID mode."""
         kp = self._key_store.get(signature.key_id)
         if kp is None:
             return False
-
-        # Verify artifact hash
         if not self._hasher.verify_hash(data, signature.artifact_hash, self.hash_algorithm):
             return False
-
         classical_ok = True
         pq_ok = True
-
         if signature.mode in ("classical", "hybrid") and signature.classical_sig:
             expected = hmac.new(kp.classical_secret, data, hashlib.sha256).hexdigest()
             classical_ok = hmac.compare_digest(expected, signature.classical_sig)
-
         if signature.mode in ("pq", "hybrid") and signature.pq_sig:
             pq_ok = self._backend.verify(
                 kp.pq_public, data, bytes.fromhex(signature.pq_sig), self.pq_algorithm
             )
-
         return classical_ok and pq_ok
 
     def hash_artifact(self, data: bytes) -> str:
-        """Hash an audit artifact using the configured quantum-resistant algorithm."""
         return self._hasher.hash(data, self.hash_algorithm)
 
     def rotate_keys(self) -> list[str]:
-        """Rotate any keys that are past their rotation deadline."""
         rotated = []
         for kp in self._key_store.keys_needing_rotation():
             self.generate_key(kp.key_id)

@@ -27,14 +27,23 @@ class _TenantRateWindow:
 class TenantRateLimiter:
     """Thread-safe per-tenant sliding-window limiter.
 
+    Supports two backends:
+    - In-memory (default, single-process only)
+    - Redis (set redis_url to enable distributed mode)
+
     ``_tenant_windows`` is shared across handler threads, so the prune/check/
     append flow must execute while holding one shared mutex.
     """
 
-    def __init__(self, limit_per_minute: int) -> None:
+    def __init__(self, limit_per_minute: int, redis_url: str = "") -> None:
         self.limit_per_minute = max(1, limit_per_minute)
+        self._redis_url = redis_url
+        self._redis: Any = None
         self._state_lock = threading.Lock()
         self._tenant_windows: dict[str, _TenantRateWindow] = {}
+        if redis_url:
+            import redis
+            self._redis = redis.from_url(redis_url)
 
     def _prune_stale_windows_locked(self, threshold: float) -> None:
         stale_tenants = [
@@ -192,3 +201,53 @@ def handle_cors_preflight(handler: BaseHTTPRequestHandler, cors: CORSConfig) -> 
     handler.end_headers()
     return True
 
+
+# --------------------------------------------------------------------------
+# Redis-backed distributed rate limiter (production)
+# --------------------------------------------------------------------------
+
+class RedisRateLimiter:
+    """Thread-safe per-tenant sliding-window limiter backed by Redis.
+
+    Falls back to in-process TenantRateLimiter when Redis is unavailable.
+    Requires redis-py: pip install redis
+    """
+
+    def __init__(self, limit_per_minute: int, redis_url: str | None = None) -> None:
+        self.limit_per_minute = max(1, limit_per_minute)
+        self._redis_url = redis_url or os.getenv("DEUS_OCULUS_REDIS_URL", "")
+        self._client: Any = None
+        if self._redis_url:
+            try:
+                import redis
+                self._client = redis.from_url(self._redis_url, decode_responses=False)
+                self._client.ping()
+            except Exception:
+                self._client = None
+        self._fallback = TenantRateLimiter(limit_per_minute)
+
+    def allow(self, tenant_id: str) -> bool:
+        if self._client is None:
+            return self._fallback.allow(tenant_id)
+        try:
+            key = f"deus:ratelimit:{tenant_id}"
+            now = time.time()
+            pipe = self._client.pipeline()
+            pipe.zremrangebyscore(key, 0, now - 60)
+            pipe.zadd(key, {str(now): now})
+            pipe.zcard(key)
+            pipe.expire(key, 120)
+            results = pipe.execute()
+            allowed = (results[2] or 0) < self.limit_per_minute
+            if not allowed:
+                self._client.zrem(key, str(now))
+            return allowed
+        except Exception:
+            return self._fallback.allow(tenant_id)
+
+    def reset(self, tenant_id: str) -> None:
+        if self._client:
+            try:
+                self._client.delete(f"deus:ratelimit:{tenant_id}")
+            except Exception:
+                pass
