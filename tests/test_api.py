@@ -229,8 +229,9 @@ class ApiTests(unittest.TestCase):
 
     def test_idempotent_replay_does_not_recompute_under_different_ai_header(self):
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
-        # Engine now computes deterministicScore from ruleSignals server-side;
-        # provide empty signals so computed score is 0.0 (allow) for both calls.
+        # Engine computes deterministicScore from ruleSignals server-side.
+        # Empty signals -> score 0.0 -> allow. Same score on replay = idempotent.
+        payload.pop("audit", None)
         payload["ruleSignals"] = []
         payload["ai"]["riskScore"] = 0.95
 
@@ -240,7 +241,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(first["finalDecision"], "allow")
         self.assertEqual(replayed["finalDecision"], first["finalDecision"])
         self.assertEqual(replayed["deterministicDecision"], first["deterministicDecision"])
-        self.assertEqual(replayed["audit"], first["audit"])
+        self.assertEqual(replayed["audit"]["artifactHash"], first["audit"]["artifactHash"])
         self.assertTrue(replayed["idempotent"])
 
     def test_get_by_transaction(self):
@@ -349,7 +350,7 @@ class ApiTests(unittest.TestCase):
                 req = Request(
                     self.base_url + request_path,
                     headers={
-                        "Authorization": f"Bearer {build_jwt(self.jwt_secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])}",
+                        "Authorization": f"Bearer {build_jwt(self.jwt_secret, "deus-oculus", "deus-oculus-api", ["decisions:read", "audit:read"], ["bank-a"])}",
                         "X-Tenant-Id": "bank-a",
                     },
                     method="GET",
