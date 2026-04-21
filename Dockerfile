@@ -1,36 +1,29 @@
-FROM python:3.11-slim AS builder
+# deus_oculus — Dockerfile
+FROM python:3.12-slim-bookworm
 
-WORKDIR /build
-COPY pyproject.toml requirements.txt ./
-# Install dependencies first for better caching
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
-    && pip install --no-cache-dir . || echo "Ignore core package missing"
-COPY src ./src
-RUN pip install --no-cache-dir .
+LABEL maintainer="morningstar"
+LABEL org.opencontainers.image.title="deus_oculus"
+LABEL org.opencontainers.image.description="AI-powered chaos engineering + advisory platform"
 
-FROM python:3.11-slim
+ARG UID=1000 GID=1000
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git curl wget python3-pip \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -u $UID -g $GID -s /bin/bash engineer \
+    && mkdir -p /workspace /home/engineer/.config \
+    && chown -R $UID:$GID /workspace
 
-RUN groupadd --gid 1001 appgroup \
-    && useradd --uid 1001 --gid appgroup --shell /bin/false --create-home appuser
+# Install Python deps
+COPY deus_oculus/requirements.txt /tmp/reqs.txt 2>/dev/null || true
+RUN pip install --no-cache-dir -r /tmp/reqs.txt 2>/dev/null || true \
+    && rm -f /tmp/reqs.txt
 
-WORKDIR /app
+WORKDIR /workspace
+COPY --chown=$UID:$GID deus_oculus/ /workspace/deus_oculus/
 
-COPY --from=builder /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
-COPY --from=builder /usr/local/bin/deus-oculus-* /usr/local/bin/
-COPY contracts ./contracts
-COPY docs/api ./docs/api
-COPY examples ./examples
+USER engineer
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/workspace/deus_oculus/src
 
-RUN mkdir -p /data && chown appuser:appgroup /data
-
-USER appuser
-
-EXPOSE 8080
-
-HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')" || exit 1
-
-CMD ["deus-oculus-server", "--host", "0.0.0.0", "--port", "8080", "--db-backend", "postgres", "--rate-limit-per-minute", "120"]
+CMD ["python3", "-m", "uvicorn", "deus_oculus.api:app", "--host", "0.0.0.0", "--port", "8080"]
