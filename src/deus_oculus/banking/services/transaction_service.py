@@ -1,0 +1,301 @@
+"""Transaction processing service with idempotency and concurrency control."""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Optional
+
+from ..enums import TransactionStatus, TransactionType, EntryType
+from ..transaction import Transaction, TransactionError, IdempotencyConflictError, InvalidTransactionError
+from .account_service import AccountService
+from .ledger_service import LedgerService
+
+
+class TransactionService:
+    def __init__(self, account_service: AccountService, ledger_service: LedgerService) -> None:
+        self._account_service = account_service
+        self._ledger_service = ledger_service
+        self._transactions: dict[str, Transaction] = {}
+        self._idempotency_keys: dict[str, str] = {}
+        self._locks: dict[str, threading.Lock] = {}
+        self._global_lock = threading.Lock()
+
+    def _get_lock(self, key: str) -> threading.Lock:
+        if key not in self._locks:
+            self._locks[key] = threading.Lock()
+        return self._locks[key]
+
+    def get_transaction(self, transaction_id: str) -> Transaction:
+        if transaction_id not in self._transactions:
+            raise TransactionError(f"Transaction {transaction_id} not found")
+        return self._transactions[transaction_id]
+
+    def get_transaction_by_idempotency_key(self, idempotency_key: str) -> Optional[Transaction]:
+        if idempotency_key in self._idempotency_keys:
+            return self._transactions[self._idempotency_keys[idempotency_key]]
+        return None
+
+    def list_transactions(self, account_id: str, limit: int = 50) -> list[Transaction]:
+        txs = [
+            t for t in self._transactions.values()
+            if t.source_account_id == account_id or t.dest_account_id == account_id
+        ]
+        txs.sort(key=lambda t: t.created_at, reverse=True)
+        return txs[:limit]
+
+    def create_transaction(
+        self,
+        tx_type: TransactionType,
+        amount: Decimal,
+        idempotency_key: str,
+        source_account_id: Optional[str] = None,
+        dest_account_id: Optional[str] = None,
+        currency: str = "USD",
+        description: str = "",
+        metadata: Optional[dict] = None,
+        originating_ip: Optional[str] = None,
+    ) -> Transaction:
+        with self._global_lock:
+            if idempotency_key in self._idempotency_keys:
+                existing = self._transactions[self._idempotency_keys[idempotency_key]]
+                if existing.status == TransactionStatus.PENDING:
+                    raise IdempotencyConflictError(
+                        f"Idempotency key {idempotency_key} already in use by pending transaction"
+                    )
+                return existing
+
+        transaction = Transaction(
+            id=str(uuid.uuid4()),
+            idempotency_key=idempotency_key,
+            type=tx_type,
+            source_account_id=source_account_id,
+            dest_account_id=dest_account_id,
+            amount=amount,
+            currency=currency,
+            description=description,
+            metadata=metadata or {},
+            originating_ip=originating_ip,
+        )
+        transaction.validate()
+
+        with self._global_lock:
+            self._transactions[transaction.id] = transaction
+            self._idempotency_keys[idempotency_key] = transaction.id
+
+        return transaction
+
+    def process_internal_transfer(
+        self,
+        transaction: Transaction,
+    ) -> Transaction:
+        if not transaction.source_account_id or not transaction.dest_account_id:
+            raise InvalidTransactionError("Internal transfer requires source and destination accounts")
+
+        source_lock = self._get_lock(transaction.source_account_id)
+        dest_lock = self._get_lock(transaction.dest_account_id)
+
+        locks = sorted([source_lock, dest_lock], key=id)
+
+        with locks[0]:
+            with locks[1]:
+                source = self._account_service.get_account(transaction.source_account_id)
+                dest = self._account_service.get_account(transaction.dest_account_id)
+
+                if source.currency != dest.currency:
+                    raise InvalidTransactionError("Currency mismatch between accounts")
+
+                source_balance_before = source.balance
+                dest_balance_before = dest.balance
+
+                source.debit(transaction.amount)
+                dest.credit(transaction.amount)
+
+                source_balance_after = source.balance
+                dest_balance_after = dest.balance
+
+                self._ledger_service.create_double_entry(
+                    transaction_id=transaction.id,
+                    debit_account_id=transaction.source_account_id,
+                    credit_account_id=transaction.dest_account_id,
+                    amount=transaction.amount,
+                    currency=transaction.currency,
+                    debit_balance_before=source_balance_before,
+                    debit_balance_after=source_balance_after,
+                    credit_balance_before=dest_balance_before,
+                    credit_balance_after=dest_balance_after,
+                    description=transaction.description,
+                    metadata=transaction.metadata,
+                )
+
+                transaction.complete()
+                return transaction
+
+    def process_deposit(
+        self,
+        transaction: Transaction,
+    ) -> Transaction:
+        if not transaction.dest_account_id:
+            raise InvalidTransactionError("Deposit requires destination account")
+
+        account_lock = self._get_lock(transaction.dest_account_id)
+
+        with account_lock:
+            dest = self._account_service.get_account(transaction.dest_account_id)
+            balance_before = dest.balance
+
+            dest.credit(transaction.amount)
+            balance_after = dest.balance
+
+            self._ledger_service.create_entry(
+                transaction_id=transaction.id,
+                account_id=transaction.dest_account_id,
+                entry_type=EntryType.CREDIT,
+                amount=transaction.amount,
+                currency=transaction.currency,
+                balance_before=balance_before,
+                balance_after=balance_after,
+                description=transaction.description,
+                metadata=transaction.metadata,
+            )
+
+            transaction.complete()
+            return transaction
+
+    def process_withdrawal(
+        self,
+        transaction: Transaction,
+    ) -> Transaction:
+        if not transaction.source_account_id:
+            raise InvalidTransactionError("Withdrawal requires source account")
+
+        account_lock = self._get_lock(transaction.source_account_id)
+
+        with account_lock:
+            source = self._account_service.get_account(transaction.source_account_id)
+            balance_before = source.balance
+
+            source.debit(transaction.amount)
+            balance_after = source.balance
+
+            self._ledger_service.create_entry(
+                transaction_id=transaction.id,
+                account_id=transaction.source_account_id,
+                entry_type=EntryType.DEBIT,
+                amount=transaction.amount,
+                currency=transaction.currency,
+                balance_before=balance_before,
+                balance_after=balance_after,
+                description=transaction.description,
+                metadata=transaction.metadata,
+            )
+
+            transaction.complete()
+            return transaction
+
+    def process_transaction(
+        self,
+        transaction: Transaction,
+    ) -> Transaction:
+        transaction.start_processing()
+
+        try:
+            if transaction.type in (TransactionType.TRANSFER, TransactionType.INTERNAL_TRANSFER):
+                return self.process_internal_transfer(transaction)
+            elif transaction.type in (TransactionType.DEPOSIT, TransactionType.WIRE_IN, TransactionType.ACH_CREDIT):
+                return self.process_deposit(transaction)
+            elif transaction.type in (TransactionType.WITHDRAWAL, TransactionType.WIRE_OUT, TransactionType.ACH_DEBIT):
+                return self.process_withdrawal(transaction)
+            elif transaction.type == TransactionType.FEE:
+                return self._process_fee(transaction)
+            elif transaction.type == TransactionType.INTEREST:
+                return self._process_interest(transaction)
+            else:
+                raise InvalidTransactionError(f"Unsupported transaction type: {transaction.type.value}")
+        except Exception as e:
+            transaction.fail(str(e))
+            raise
+
+    def _process_fee(self, transaction: Transaction) -> Transaction:
+        if not transaction.source_account_id:
+            raise InvalidTransactionError("Fee requires source account")
+
+        account_lock = self._get_lock(transaction.source_account_id)
+
+        with account_lock:
+            source = self._account_service.get_account(transaction.source_account_id)
+            balance_before = source.balance
+
+            source.debit(transaction.amount)
+            balance_after = source.balance
+
+            self._ledger_service.create_entry(
+                transaction_id=transaction.id,
+                account_id=transaction.source_account_id,
+                entry_type=EntryType.DEBIT,
+                amount=transaction.amount,
+                currency=transaction.currency,
+                balance_before=balance_before,
+                balance_after=balance_after,
+                description=transaction.description or "Fee",
+                metadata=transaction.metadata,
+            )
+
+            transaction.complete()
+            return transaction
+
+    def _process_interest(self, transaction: Transaction) -> Transaction:
+        if not transaction.dest_account_id:
+            raise InvalidTransactionError("Interest requires destination account")
+
+        account_lock = self._get_lock(transaction.dest_account_id)
+
+        with account_lock:
+            dest = self._account_service.get_account(transaction.dest_account_id)
+            balance_before = dest.balance
+
+            dest.credit(transaction.amount)
+            balance_after = dest.balance
+
+            self._ledger_service.create_entry(
+                transaction_id=transaction.id,
+                account_id=transaction.dest_account_id,
+                entry_type=EntryType.CREDIT,
+                amount=transaction.amount,
+                currency=transaction.currency,
+                balance_before=balance_before,
+                balance_after=balance_after,
+                description=transaction.description or "Interest",
+                metadata=transaction.metadata,
+            )
+
+            transaction.complete()
+            return transaction
+
+    def reverse_transaction(
+        self,
+        transaction_id: str,
+        idempotency_key: str,
+        reason: str = "",
+    ) -> Transaction:
+        original = self.get_transaction(transaction_id)
+        original.reverse(transaction_id)
+
+        reversal = self.create_transaction(
+            tx_type=TransactionType.REVERSAL,
+            amount=original.amount,
+            idempotency_key=idempotency_key,
+            source_account_id=original.dest_account_id,
+            dest_account_id=original.source_account_id,
+            currency=original.currency,
+            description=f"Reversal of {transaction_id}: {reason}",
+            metadata={"original_transaction_id": transaction_id, "reason": reason},
+        )
+
+        return self.process_transaction(reversal)
+
+    @property
+    def total_transactions(self) -> int:
+        return len(self._transactions)

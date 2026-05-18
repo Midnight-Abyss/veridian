@@ -1,0 +1,117 @@
+"""Ledger repository for database access."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from ..enums import EntryType
+from ..ledger import LedgerEntry
+from .models import LedgerEntryModel
+
+
+class LedgerRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, entry: LedgerEntry) -> LedgerEntry:
+        model = LedgerEntryModel(
+            id=entry.id,
+            transaction_id=entry.transaction_id,
+            account_id=entry.account_id,
+            entry_type=entry.entry_type.value,
+            amount=entry.amount,
+            currency=entry.currency,
+            balance_before=entry.balance_before,
+            balance_after=entry.balance_after,
+            timestamp=entry.timestamp,
+            hash=entry.hash,
+            previous_hash=entry.previous_hash,
+            description=entry.description,
+            metadata=entry.metadata,
+        )
+        self._session.add(model)
+        return entry
+
+    def get_by_id(self, entry_id: str) -> Optional[LedgerEntry]:
+        model = self._session.query(LedgerEntryModel).filter_by(id=entry_id).first()
+        if not model:
+            return None
+        return self._to_domain(model)
+
+    def get_by_account(self, account_id: str, limit: int = 100) -> list[LedgerEntry]:
+        models = (
+            self._session.query(LedgerEntryModel)
+            .filter_by(account_id=account_id)
+            .order_by(LedgerEntryModel.timestamp.desc())
+            .limit(limit)
+            .all()
+        )
+        return [self._to_domain(m) for m in models]
+
+    def get_by_transaction(self, transaction_id: str) -> list[LedgerEntry]:
+        models = (
+            self._session.query(LedgerEntryModel)
+            .filter_by(transaction_id=transaction_id)
+            .all()
+        )
+        return [self._to_domain(m) for m in models]
+
+    def get_by_date_range(
+        self,
+        account_id: str,
+        from_date: datetime,
+        to_date: datetime,
+    ) -> list[LedgerEntry]:
+        models = (
+            self._session.query(LedgerEntryModel)
+            .filter(
+                LedgerEntryModel.account_id == account_id,
+                LedgerEntryModel.timestamp >= from_date,
+                LedgerEntryModel.timestamp <= to_date,
+            )
+            .order_by(LedgerEntryModel.timestamp.asc())
+            .all()
+        )
+        return [self._to_domain(m) for m in models]
+
+    def get_latest_entry(self, account_id: str) -> Optional[LedgerEntry]:
+        model = (
+            self._session.query(LedgerEntryModel)
+            .filter_by(account_id=account_id)
+            .order_by(LedgerEntryModel.timestamp.desc())
+            .first()
+        )
+        if not model:
+            return None
+        return self._to_domain(model)
+
+    def get_head_hash(self, account_id: str) -> str:
+        entry = self.get_latest_entry(account_id)
+        return entry.hash if entry else "0" * 64
+
+    def count(self) -> int:
+        return self._session.query(LedgerEntryModel).count()
+
+    def count_by_account(self, account_id: str) -> int:
+        return self._session.query(LedgerEntryModel).filter_by(account_id=account_id).count()
+
+    def _to_domain(self, model: LedgerEntryModel) -> LedgerEntry:
+        return LedgerEntry(
+            id=model.id,
+            transaction_id=model.transaction_id,
+            account_id=model.account_id,
+            entry_type=EntryType(model.entry_type),
+            amount=Decimal(str(model.amount)),
+            currency=model.currency,
+            balance_before=Decimal(str(model.balance_before)),
+            balance_after=Decimal(str(model.balance_after)),
+            timestamp=model.timestamp,
+            hash=model.hash,
+            previous_hash=model.previous_hash,
+            description=model.description or "",
+            metadata=model.metadata or {},
+        )

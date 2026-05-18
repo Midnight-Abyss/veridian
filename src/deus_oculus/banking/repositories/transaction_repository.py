@@ -1,0 +1,172 @@
+"""Transaction repository for database access."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Optional
+
+from sqlalchemy.orm import Session
+
+from ..enums import TransactionStatus, TransactionType
+from ..transaction import Transaction
+from .models import TransactionModel
+
+
+class TransactionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, transaction: Transaction) -> Transaction:
+        model = TransactionModel(
+            id=transaction.id,
+            idempotency_key=transaction.idempotency_key,
+            type=transaction.type.value,
+            status=transaction.status.value,
+            source_account_id=transaction.source_account_id,
+            dest_account_id=transaction.dest_account_id,
+            amount=transaction.amount,
+            currency=transaction.currency,
+            description=transaction.description,
+            metadata=transaction.metadata,
+            fraud_score=transaction.fraud_score,
+            fraud_decision=transaction.fraud_decision,
+            fraud_reason=transaction.fraud_reason,
+            reference_number=transaction.reference_number,
+            fee_amount=transaction.fee_amount,
+            exchange_rate=transaction.exchange_rate,
+            originating_ip=transaction.originating_ip,
+            user_agent=transaction.user_agent,
+            created_at=transaction.created_at,
+            processed_at=transaction.processed_at,
+            completed_at=transaction.completed_at,
+            failed_at=transaction.failed_at,
+            reversed_at=transaction.reversed_at,
+            reversal_transaction_id=transaction.reversal_transaction_id,
+        )
+        self._session.add(model)
+        return transaction
+
+    def get_by_id(self, transaction_id: str) -> Optional[Transaction]:
+        model = self._session.query(TransactionModel).filter_by(id=transaction_id).first()
+        if not model:
+            return None
+        return self._to_domain(model)
+
+    def get_by_idempotency_key(self, idempotency_key: str) -> Optional[Transaction]:
+        model = self._session.query(TransactionModel).filter_by(idempotency_key=idempotency_key).first()
+        if not model:
+            return None
+        return self._to_domain(model)
+
+    def list_by_account(
+        self,
+        account_id: str,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[Transaction]:
+        models = (
+            self._session.query(TransactionModel)
+            .filter(
+                (TransactionModel.source_account_id == account_id)
+                | (TransactionModel.dest_account_id == account_id)
+            )
+            .order_by(TransactionModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+            .all()
+        )
+        return [self._to_domain(m) for m in models]
+
+    def list_by_status(
+        self,
+        status: TransactionStatus,
+        limit: int = 100,
+    ) -> list[Transaction]:
+        models = (
+            self._session.query(TransactionModel)
+            .filter_by(status=status.value)
+            .order_by(TransactionModel.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return [self._to_domain(m) for m in models]
+
+    def list_by_date_range(
+        self,
+        from_date: datetime,
+        to_date: datetime,
+        limit: int = 100,
+    ) -> list[Transaction]:
+        models = (
+            self._session.query(TransactionModel)
+            .filter(
+                TransactionModel.created_at >= from_date,
+                TransactionModel.created_at <= to_date,
+            )
+            .order_by(TransactionModel.created_at.desc())
+            .limit(limit)
+            .all()
+        )
+        return [self._to_domain(m) for m in models]
+
+    def update(self, transaction: Transaction) -> Transaction:
+        model = self._session.query(TransactionModel).filter_by(id=transaction.id).first()
+        if not model:
+            raise ValueError(f"Transaction {transaction.id} not found")
+
+        model.status = transaction.status.value
+        model.processed_at = transaction.processed_at
+        model.completed_at = transaction.completed_at
+        model.failed_at = transaction.failed_at
+        model.reversed_at = transaction.reversed_at
+        model.reversal_transaction_id = transaction.reversal_transaction_id
+        model.fraud_score = transaction.fraud_score
+        model.fraud_decision = transaction.fraud_decision
+        model.fraud_reason = transaction.fraud_reason
+        model.reference_number = transaction.reference_number
+        model.metadata = transaction.metadata
+
+        return model
+
+    def count(self) -> int:
+        return self._session.query(TransactionModel).count()
+
+    def count_by_status(self, status: TransactionStatus) -> int:
+        return self._session.query(TransactionModel).filter_by(status=status.value).count()
+
+    def sum_amount_by_status(self, status: TransactionStatus) -> Decimal:
+        result = (
+            self._session.query(TransactionModel.amount)
+            .filter_by(status=status.value)
+            .all()
+        )
+        return sum(Decimal(str(r[0])) for r in result)
+
+    def _to_domain(self, model: TransactionModel) -> Transaction:
+        return Transaction(
+            id=model.id,
+            idempotency_key=model.idempotency_key,
+            type=TransactionType(model.type),
+            status=TransactionStatus(model.status),
+            source_account_id=model.source_account_id,
+            dest_account_id=model.dest_account_id,
+            amount=Decimal(str(model.amount)),
+            currency=model.currency,
+            description=model.description or "",
+            metadata=model.metadata or {},
+            fraud_score=model.fraud_score,
+            fraud_decision=model.fraud_decision,
+            fraud_reason=model.fraud_reason,
+            reference_number=model.reference_number or "",
+            fee_amount=Decimal(str(model.fee_amount)),
+            exchange_rate=Decimal(str(model.exchange_rate)) if model.exchange_rate else None,
+            originating_ip=model.originating_ip,
+            user_agent=model.user_agent,
+            created_at=model.created_at,
+            processed_at=model.processed_at,
+            completed_at=model.completed_at,
+            failed_at=model.failed_at,
+            reversed_at=model.reversed_at,
+            reversal_transaction_id=model.reversal_transaction_id,
+        )

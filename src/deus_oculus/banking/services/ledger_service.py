@@ -1,0 +1,132 @@
+"""Ledger service managing double-entry bookkeeping with hash chain integrity."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Optional
+
+from ..enums import EntryType
+from ..ledger import LedgerChain, LedgerEntry, ChainIntegrityError, DoubleEntryViolationError
+
+
+class LedgerService:
+    def __init__(self) -> None:
+        self._chains: dict[str, LedgerChain] = {}
+        self._global_chain = LedgerChain()
+
+    def get_chain(self, account_id: str) -> LedgerChain:
+        if account_id not in self._chains:
+            self._chains[account_id] = LedgerChain()
+        return self._chains[account_id]
+
+    @property
+    def global_chain(self) -> LedgerChain:
+        return self._global_chain
+
+    def create_entry(
+        self,
+        transaction_id: str,
+        account_id: str,
+        entry_type: EntryType,
+        amount: Decimal,
+        currency: str,
+        balance_before: Decimal,
+        balance_after: Decimal,
+        description: str = "",
+        metadata: Optional[dict] = None,
+    ) -> LedgerEntry:
+        entry = LedgerEntry(
+            id=str(uuid.uuid4()),
+            transaction_id=transaction_id,
+            account_id=account_id,
+            entry_type=entry_type,
+            amount=amount,
+            currency=currency,
+            balance_before=balance_before,
+            balance_after=balance_after,
+            description=description,
+            metadata=metadata or {},
+        )
+
+        account_chain = self.get_chain(account_id)
+        account_chain.append(entry)
+        self._global_chain.append(entry)
+        return entry
+
+    def create_double_entry(
+        self,
+        transaction_id: str,
+        debit_account_id: str,
+        credit_account_id: str,
+        amount: Decimal,
+        currency: str,
+        debit_balance_before: Decimal,
+        debit_balance_after: Decimal,
+        credit_balance_before: Decimal,
+        credit_balance_after: Decimal,
+        description: str = "",
+        metadata: Optional[dict] = None,
+    ) -> tuple[LedgerEntry, LedgerEntry]:
+        if debit_account_id == credit_account_id:
+            raise DoubleEntryViolationError("Debit and credit accounts must be different")
+
+        debit_entry = self.create_entry(
+            transaction_id=transaction_id,
+            account_id=debit_account_id,
+            entry_type=EntryType.DEBIT,
+            amount=amount,
+            currency=currency,
+            balance_before=debit_balance_before,
+            balance_after=debit_balance_after,
+            description=description,
+            metadata=metadata,
+        )
+
+        credit_entry = self.create_entry(
+            transaction_id=transaction_id,
+            account_id=credit_account_id,
+            entry_type=EntryType.CREDIT,
+            amount=amount,
+            currency=currency,
+            balance_before=credit_balance_before,
+            balance_after=credit_balance_after,
+            description=description,
+            metadata=metadata,
+        )
+
+        return debit_entry, credit_entry
+
+    def get_balance(self, account_id: str) -> Decimal:
+        chain = self.get_chain(account_id)
+        return chain.get_account_balance(account_id)
+
+    def get_entries(self, account_id: str) -> list[LedgerEntry]:
+        chain = self.get_chain(account_id)
+        return chain.get_account_entries(account_id)
+
+    def get_transaction_entries(self, transaction_id: str) -> list[LedgerEntry]:
+        return self._global_chain.get_entries_for_transaction(transaction_id)
+
+    def verify_integrity(self, account_id: Optional[str] = None) -> bool:
+        if account_id:
+            return self.get_chain(account_id).verify_integrity()
+        return self._global_chain.verify_integrity()
+
+    def verify_double_entry(self, transaction_id: str) -> bool:
+        return self._global_chain.verify_double_entry(transaction_id)
+
+    def get_statement(
+        self,
+        account_id: str,
+        from_date: Optional[datetime] = None,
+        to_date: Optional[datetime] = None,
+        limit: int = 100,
+    ) -> list[LedgerEntry]:
+        entries = self.get_entries(account_id)
+        if from_date:
+            entries = [e for e in entries if e.timestamp >= from_date]
+        if to_date:
+            entries = [e for e in entries if e.timestamp <= to_date]
+        return entries[-limit:]

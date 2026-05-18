@@ -1,70 +1,47 @@
-.PHONY: validate test run lint typecheck coverage format
+.PHONY: all build test clean run-bank run-cli lint fmt
 
-validate:
-	python scripts/validate_repo.py
-	python -m json.tool contracts/decision-envelope.schema.json > /dev/null
-	python -m json.tool examples/decision-envelope.example.json > /dev/null
+BINARY_BANK=bin/deus-oculus-bank
+BINARY_CLI=bin/deus-oculus
+
+all: build
+
+build: build-bank build-cli
+
+build-bank:
+	@mkdir -p bin
+	go build -o $(BINARY_BANK) ./cmd/bank
+
+build-cli:
+	@mkdir -p bin
+	go build -o $(BINARY_CLI) ./cmd/deus-oculus
 
 test:
-	pytest -q
+	go test ./internal/... -v -cover
+
+test-banking:
+	go test ./internal/banking/... -v -cover
 
 lint:
-	ruff check src/ tests/ scripts/
+	golangci-lint run ./...
 
-typecheck:
-	mypy src/deus_oculus/
+fmt:
+	go fmt ./...
 
-coverage:
-	pytest --cov=deus_oculus --cov-report=term-missing --cov-report=html -q
+run-bank: build-bank
+	$(BINARY_BANK)
 
-format:
-	ruff format src/ tests/ scripts/
+run-cli: build-cli
+	$(BINARY_CLI) --help
 
-.PHONY: run docker-build docker-run
+clean:
+	rm -rf bin/
 
-run:
-	deus-oculus-server --host 127.0.0.1 --port 8080 --db-backend sqlite --db-path data/deus_oculus.db
+install-deps:
+	go mod download
+	go mod tidy
 
 docker-build:
-	docker build -t deus-oculus:local .
+	docker build -t deus-oculus-bank:latest .
 
 docker-run:
-	docker run --rm -p 8080:8080 -v $$(pwd)/data:/data deus-oculus:local
-
-.PHONY: perf perf-gate
-
-perf:
-	python scripts/load_test.py --help
-
-perf-gate:
-	python scripts/check_perf_budget.py --input $${PERF_RESULT:-perf-result.json} --max-p95-ms $${MAX_P95_MS:-250} --min-success-rate $${MIN_SUCCESS_RATE:-0.995} --min-rps $${MIN_RPS:-20} --success-statuses "$${SUCCESS_STATUSES:-200}"
-
-.PHONY: determinism-gate
-
-determinism-gate:
-	python scripts/replay_golden_vectors.py --vectors $${GOLDEN_VECTORS:-tests/golden/decision_replay_vectors.json}
-
-.PHONY: chaos-smoke
-
-chaos-smoke:
-	python -m pytest tests/ -q -k "chaos" --tb=short || echo "No chaos tests found, skipping."
-
-.PHONY: red-team
-
-red-team:
-	pytest tests/test_guardrails.py -v --tb=short
-
-.PHONY: audit-smoke
-
-audit-smoke:
-	python scripts/verify_audit_artifact.py --envelope $${AUDIT_ENVELOPE:-examples/decision-envelope.example.json}
-
-.PHONY: security-scan
-
-security-scan:
-	bandit -r src/ -ll -ii
-
-.PHONY: ci
-
-ci: lint typecheck security-scan validate test determinism-gate chaos-smoke red-team audit-smoke
-	@echo "All CI checks passed."
+	docker run -p 8080:8080 deus-oculus-bank:latest

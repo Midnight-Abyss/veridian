@@ -1,0 +1,447 @@
+"""Tests for banking domain models."""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from unittest.mock import MagicMock
+
+import pytest
+
+from deus_oculus.banking.account import (
+    Account,
+    AccountClosedError,
+    AccountError,
+    AccountFrozenError,
+    InsufficientFundsError,
+    InvalidAccountOperationError,
+)
+from deus_oculus.banking.customer import Address, Customer, KYCStatus, RiskRating
+from deus_oculus.banking.enums import AccountStatus, AccountType, EntryType, TransactionStatus, TransactionType
+from deus_oculus.banking.ledger import ChainIntegrityError, DoubleEntryViolationError, LedgerChain, LedgerEntry
+from deus_oculus.banking.transaction import IdempotencyConflictError, InvalidTransactionError, Transaction, TransactionError
+
+
+class TestAccount:
+    def test_create_account(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        assert account.balance == Decimal("0.00")
+        assert account.available_balance == Decimal("0.00")
+        assert account.status == AccountStatus.ACTIVE
+
+    def test_generate_account_number(self):
+        number = Account.generate_account_number()
+        assert len(number) == 10
+        assert number.isdigit()
+
+    def test_credit(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        account.credit(Decimal("100.00"))
+        assert account.balance == Decimal("100.00")
+        assert account.available_balance == Decimal("100.00")
+
+    def test_debit(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        account.credit(Decimal("100.00"))
+        account.debit(Decimal("50.00"))
+        assert account.balance == Decimal("50.00")
+        assert account.available_balance == Decimal("50.00")
+
+    def test_debit_insufficient_funds(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        with pytest.raises(InsufficientFundsError):
+            account.debit(Decimal("50.00"))
+
+    def test_debit_with_overdraft(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+            overdraft_limit=Decimal("500.00"),
+        )
+        account.debit(Decimal("100.00"))
+        assert account.balance == Decimal("-100.00")
+
+    def test_frozen_account_rejects_debit(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.FROZEN,
+        )
+        with pytest.raises(AccountFrozenError):
+            account.debit(Decimal("10.00"))
+
+    def test_frozen_account_rejects_credit(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.FROZEN,
+        )
+        with pytest.raises(AccountFrozenError):
+            account.credit(Decimal("10.00"))
+
+    def test_freeze_and_unfreeze(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        account.freeze("suspicious activity")
+        assert account.status == AccountStatus.FROZEN
+        assert account.frozen_at is not None
+
+        account.unfreeze()
+        assert account.status == AccountStatus.ACTIVE
+        assert account.frozen_at is None
+
+    def test_close_account_with_balance(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        account.credit(Decimal("100.00"))
+        with pytest.raises(InvalidAccountOperationError):
+            account.close()
+
+    def test_close_account_zero_balance(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        account.close()
+        assert account.status == AccountStatus.CLOSED
+        assert account.closed_at is not None
+
+    def test_closed_account_rejects_operations(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.CLOSED,
+            closed_at=datetime.now(timezone.utc),
+        )
+        with pytest.raises(AccountClosedError):
+            account.credit(Decimal("10.00"))
+
+    def test_apply_interest(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.SAVINGS,
+            status=AccountStatus.ACTIVE,
+            interest_rate=Decimal("5.00"),
+        )
+        account.credit(Decimal("1000.00"))
+        interest = account.apply_interest()
+        assert interest == Decimal("50.00")
+        assert account.balance == Decimal("1050.00")
+
+    def test_invalid_amount(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        with pytest.raises(InvalidAccountOperationError):
+            account.credit(Decimal("-10.00"))
+
+    def test_to_dict(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        d = account.to_dict()
+        assert d["id"] == "test-id"
+        assert d["type"] == "checking"
+        assert d["status"] == "active"
+
+
+class TestCustomer:
+    def test_create_customer(self):
+        customer = Customer(
+            id="cust-1",
+            first_name="John",
+            last_name="Doe",
+            email="john@example.com",
+        )
+        assert customer.kyc_status == KYCStatus.NOT_STARTED
+        assert customer.risk_rating == RiskRating.LOW
+
+    def test_validate_customer(self):
+        customer = Customer(
+            id="cust-1",
+            first_name="John",
+            last_name="Doe",
+            email="john@example.com",
+        )
+        customer.validate()
+
+    def test_invalid_email(self):
+        customer = Customer(
+            id="cust-1",
+            first_name="John",
+            last_name="Doe",
+            email="invalid",
+        )
+        with pytest.raises(Exception):
+            customer.validate()
+
+    def test_complete_kyc(self):
+        customer = Customer(
+            id="cust-1",
+            first_name="John",
+            last_name="Doe",
+            email="john@example.com",
+        )
+        customer.complete_kyc(verified=True)
+        assert customer.kyc_status == KYCStatus.VERIFIED
+        assert customer.is_kyc_verified()
+
+    def test_can_open_account(self):
+        customer = Customer(
+            id="cust-1",
+            first_name="John",
+            last_name="Doe",
+            email="john@example.com",
+        )
+        assert not customer.can_open_account()
+
+        customer.complete_kyc(verified=True)
+        assert customer.can_open_account()
+
+    def test_sanctions_screening(self):
+        customer = Customer(
+            id="cust-1",
+            first_name="John",
+            last_name="Doe",
+            email="john@example.com",
+        )
+        customer.screen_sanctions(match_found=True)
+        assert customer.sanctions_screened
+        assert customer.sanctions_match
+        assert customer.risk_rating == RiskRating.CRITICAL
+
+    def test_requires_edd(self):
+        customer = Customer(
+            id="cust-1",
+            first_name="John",
+            last_name="Doe",
+            email="john@example.com",
+        )
+        customer.pep_status = True
+        assert customer.requires_enhanced_due_diligence()
+
+    def test_update_risk_rating(self):
+        customer = Customer(
+            id="cust-1",
+            first_name="John",
+            last_name="Doe",
+            email="john@example.com",
+        )
+        customer.update_risk_rating(0.85)
+        assert customer.risk_rating == RiskRating.CRITICAL
+        assert customer.risk_score == 0.85
+
+
+class TestLedger:
+    def test_create_entry(self):
+        entry = LedgerEntry(
+            id="entry-1",
+            transaction_id="tx-1",
+            account_id="acc-1",
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("100.00"),
+            currency="USD",
+            balance_before=Decimal("0.00"),
+            balance_after=Decimal("100.00"),
+        )
+        entry.seal("0" * 64)
+        assert entry.hash != ""
+        assert entry.previous_hash == "0" * 64
+
+    def test_verify_entry(self):
+        entry = LedgerEntry(
+            id="entry-1",
+            transaction_id="tx-1",
+            account_id="acc-1",
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("100.00"),
+            currency="USD",
+            balance_before=Decimal("0.00"),
+            balance_after=Decimal("100.00"),
+        )
+        entry.seal("0" * 64)
+        assert entry.verify()
+
+    def test_chain_integrity(self):
+        chain = LedgerChain()
+
+        entry1 = LedgerEntry(
+            id="e1", transaction_id="tx-1", account_id="acc-1",
+            entry_type=EntryType.CREDIT, amount=Decimal("100.00"),
+            currency="USD", balance_before=Decimal("0.00"), balance_after=Decimal("100.00"),
+        )
+        chain.append(entry1)
+
+        entry2 = LedgerEntry(
+            id="e2", transaction_id="tx-2", account_id="acc-1",
+            entry_type=EntryType.DEBIT, amount=Decimal("50.00"),
+            currency="USD", balance_before=Decimal("100.00"), balance_after=Decimal("50.00"),
+        )
+        chain.append(entry2)
+
+        assert chain.verify_integrity()
+
+    def test_get_balance(self):
+        chain = LedgerChain()
+
+        chain.append(LedgerEntry(
+            id="e1", transaction_id="tx-1", account_id="acc-1",
+            entry_type=EntryType.CREDIT, amount=Decimal("100.00"),
+            currency="USD", balance_before=Decimal("0.00"), balance_after=Decimal("100.00"),
+        ))
+        chain.append(LedgerEntry(
+            id="e2", transaction_id="tx-2", account_id="acc-1",
+            entry_type=EntryType.DEBIT, amount=Decimal("30.00"),
+            currency="USD", balance_before=Decimal("100.00"), balance_after=Decimal("70.00"),
+        ))
+
+        assert chain.get_account_balance("acc-1") == Decimal("70.00")
+
+
+class TestTransaction:
+    def test_create_transaction(self):
+        tx = Transaction(
+            id="tx-1",
+            idempotency_key="idem-1",
+            type=TransactionType.TRANSFER,
+            source_account_id="acc-1",
+            dest_account_id="acc-2",
+            amount=Decimal("100.00"),
+        )
+        tx.validate()
+        assert tx.status == TransactionStatus.PENDING
+
+    def test_complete_transaction(self):
+        tx = Transaction(
+            id="tx-1",
+            idempotency_key="idem-1",
+            type=TransactionType.TRANSFER,
+            source_account_id="acc-1",
+            dest_account_id="acc-2",
+            amount=Decimal("100.00"),
+        )
+        tx.complete()
+        assert tx.status == TransactionStatus.COMPLETED
+        assert tx.completed_at is not None
+
+    def test_fail_transaction(self):
+        tx = Transaction(
+            id="tx-1",
+            idempotency_key="idem-1",
+            type=TransactionType.TRANSFER,
+            source_account_id="acc-1",
+            dest_account_id="acc-2",
+            amount=Decimal("100.00"),
+        )
+        tx.fail("insufficient funds")
+        assert tx.status == TransactionStatus.FAILED
+        assert tx.failed_at is not None
+
+    def test_invalid_amount(self):
+        with pytest.raises(InvalidTransactionError):
+            Transaction(
+                id="tx-1",
+                idempotency_key="idem-1",
+                type=TransactionType.TRANSFER,
+                source_account_id="acc-1",
+                dest_account_id="acc-2",
+                amount=Decimal("-100.00"),
+            ).validate()
+
+    def test_flag_fraud(self):
+        tx = Transaction(
+            id="tx-1",
+            idempotency_key="idem-1",
+            type=TransactionType.TRANSFER,
+            source_account_id="acc-1",
+            dest_account_id="acc-2",
+            amount=Decimal("100.00"),
+        )
+        tx.flag_fraud(score=0.95, decision="block", reason="high risk")
+        assert tx.status == TransactionStatus.FLAGGED_FRAUD
+        assert tx.fraud_score == 0.95
+
+    def test_reverse_completed_transaction(self):
+        tx = Transaction(
+            id="tx-1",
+            idempotency_key="idem-1",
+            type=TransactionType.TRANSFER,
+            source_account_id="acc-1",
+            dest_account_id="acc-2",
+            amount=Decimal("100.00"),
+        )
+        tx.complete()
+        tx.reverse("tx-reversal")
+        assert tx.status == TransactionStatus.REVERSED
+        assert tx.reversal_transaction_id == "tx-reversal"
+
+    def test_cannot_reverse_pending(self):
+        tx = Transaction(
+            id="tx-1",
+            idempotency_key="idem-1",
+            type=TransactionType.TRANSFER,
+            source_account_id="acc-1",
+            dest_account_id="acc-2",
+            amount=Decimal("100.00"),
+        )
+        with pytest.raises(InvalidTransactionError):
+            tx.reverse("tx-reversal")
+
+    def test_generate_reference(self):
+        ref = Transaction.generate_reference()
+        assert ref.startswith("TXN-")
+        assert len(ref) > 10

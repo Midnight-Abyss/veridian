@@ -1,75 +1,38 @@
+version: "3.8"
+
 services:
-  database:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: deus
-      POSTGRES_PASSWORD: changeme
-      POSTGRES_DB: deus_oculus
-    ports:
-      - "5432:5432"
-    volumes:
-      - pg-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U deus"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  pgbouncer:
-    image: edoburu/pgbouncer:latest
-    environment:
-      DB_USER: deus
-      DB_PASSWORD: changeme
-      DB_HOST: database
-      DB_NAME: deus_oculus
-      POOL_MODE: transaction
-      MAX_CLIENT_CONN: 1000
-      DEFAULT_POOL_SIZE: 50
-    ports:
-      - "6432:6432"
-    depends_on:
-      database:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432 -U deus"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  deus-oculus:
+  bank:
     build: .
-    image: deus-oculus:local
     ports:
       - "8080:8080"
     environment:
-      - DEUS_OCULUS_JWT_SECRET=${DEUS_OCULUS_JWT_SECRET:?DEUS_OCULUS_JWT_SECRET must be set}
-      - DEUS_OCULUS_DB_URL=postgresql://deus:changeme@pgbouncer:6432/deus_oculus
+      - BANK_HOST=0.0.0.0
+      - BANK_PORT=8080
+      - BANK_DB_URL=postgres://postgres:postgres@db:5432/banking?sslmode=disable
+      - BANK_JWT_SECRET=${BANK_JWT_SECRET:-change-me-in-production}
+      - BANK_FRAUD_BLOCK_THRESHOLD=0.8
+      - BANK_FRAUD_REVIEW_THRESHOLD=0.5
     depends_on:
-      pgbouncer:
+      db:
         condition: service_healthy
-    command:
-      - "deus-oculus-server"
-      - "--host"
-      - "0.0.0.0"
-      - "--port"
-      - "8080"
-      - "--db-backend"
-      - "postgres"
-      - "--rate-limit-per-minute"
-      - "120"
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
-      interval: 15s
-      timeout: 5s
-      start_period: 10s
-      retries: 3
     restart: unless-stopped
-    deploy:
-      replicas: 5
-      resources:
-        limits:
-          memory: 256M
-          cpus: "0.5"
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_DB=banking
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
 
 volumes:
-  pg-data:
+  pgdata:

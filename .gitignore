@@ -1,14 +1,35 @@
-__pycache__/
-*.py[cod]
-*.pyc
+# Binaries
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary
+*.test
+
+# Output of the go coverage tool
+*.out
+
+# Dependency directories
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# TLA+ model checker output
+*.tla~
+*.tla.bak
+*.cfg~
+
+# Database
 *.db
 *.sqlite
-*.egg-info/
-build/
-dist/
-.env
-*.log
-node_modules/
-.DS_Store
-*.pem
-*.key

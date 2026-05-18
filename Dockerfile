@@ -1,29 +1,28 @@
-# deus_oculus — Dockerfile
-FROM python:3.12-slim-bookworm
+FROM golang:1.22-alpine AS builder
 
-LABEL maintainer="morningstar"
-LABEL org.opencontainers.image.title="deus_oculus"
-LABEL org.opencontainers.image.description="AI-powered chaos engineering + advisory platform"
+WORKDIR /app
 
-ARG UID=1000 GID=1000
+COPY go.mod go.sum ./
+RUN go mod download
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git curl wget python3-pip \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd -m -u $UID -g $GID -s /bin/bash engineer \
-    && mkdir -p /workspace /home/engineer/.config \
-    && chown -R $UID:$GID /workspace
+COPY . .
 
-# Install Python deps
-COPY deus_oculus/requirements.txt /tmp/reqs.txt 2>/dev/null || true
-RUN pip install --no-cache-dir -r /tmp/reqs.txt 2>/dev/null || true \
-    && rm -f /tmp/reqs.txt
+RUN CGO_ENABLED=0 GOOS=linux go build -o /deus-oculus-bank ./cmd/bank
+RUN CGO_ENABLED=0 GOOS=linux go build -o /deus-oculus-cli ./cmd/deus-oculus
 
-WORKDIR /workspace
-COPY --chown=$UID:$GID deus_oculus/ /workspace/deus_oculus/
+FROM alpine:3.19
 
-USER engineer
-ENV PYTHONUNBUFFERED=1
-ENV PYTHONPATH=/workspace/deus_oculus/src
+RUN apk --no-cache add ca-certificates
 
-CMD ["python3", "-m", "uvicorn", "deus_oculus.api:app", "--host", "0.0.0.0", "--port", "8080"]
+WORKDIR /app
+
+COPY --from=builder /deus-oculus-bank .
+COPY --from=builder /deus-oculus-cli .
+
+EXPOSE 8080
+
+ENV BANK_HOST=0.0.0.0
+ENV BANK_PORT=8080
+ENV BANK_DB_URL=postgres://postgres:postgres@db:5432/banking?sslmode=disable
+
+ENTRYPOINT ["/deus-oculus-bank"]
