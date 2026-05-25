@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 class WebhookFormat(Enum):
     """Payload format for outbound webhooks."""
+
     GENERIC_JSON = "generic"
     JIRA = "jira"
     SERVICENOW = "servicenow"
@@ -38,6 +39,7 @@ class WebhookFormat(Enum):
 @dataclass(frozen=True)
 class WebhookConfig:
     """Configuration for a case management webhook endpoint."""
+
     url: str
     events: set[str] = field(default_factory=lambda: {"block", "review"})
     format: WebhookFormat = WebhookFormat.GENERIC_JSON
@@ -51,6 +53,7 @@ class WebhookConfig:
 @dataclass
 class DecisionEvent:
     """Represents a decision that may trigger a case management alert."""
+
     tenant_id: str
     transaction_id: str
     deterministic_decision: str
@@ -95,10 +98,7 @@ class PayloadFormatter:
 
     @staticmethod
     def _jira_payload(event: DecisionEvent) -> dict[str, Any]:
-        summary = (
-            f"[{event.final_decision.upper()}] Fraud alert — "
-            f"txn {event.transaction_id} (tenant: {event.tenant_id})"
-        )
+        summary = f"[{event.final_decision.upper()}] Fraud alert — txn {event.transaction_id} (tenant: {event.tenant_id})"
         description = (
             f"*Decision:* {event.final_decision}\n"
             f"*Deterministic Decision:* {event.deterministic_decision}\n"
@@ -122,9 +122,7 @@ class PayloadFormatter:
     @staticmethod
     def _servicenow_payload(event: DecisionEvent) -> dict[str, Any]:
         return {
-            "short_description": (
-                f"Fraud alert: {event.final_decision} on txn {event.transaction_id}"
-            ),
+            "short_description": (f"Fraud alert: {event.final_decision} on txn {event.transaction_id}"),
             "description": (
                 f"Tenant: {event.tenant_id}\n"
                 f"Decision: {event.final_decision}\n"
@@ -159,8 +157,8 @@ class PayloadFormatter:
                     "score": event.composite_score,
                     "reasons": event.reasons,
                     "pqc_hash": event.artifact_hash,
-                }
-            }
+                },
+            },
         }
 
     @staticmethod
@@ -177,7 +175,7 @@ class PayloadFormatter:
                 "transaction_id": event.transaction_id,
                 "triggered_rules": event.triggered_rules,
                 "pqc_hash": event.artifact_hash,
-            }
+            },
         }
 
 
@@ -221,9 +219,8 @@ class WebhookDispatcher:
         if self.config.secret:
             import hashlib
             import hmac
-            signature = hmac.new(
-                self.config.secret.encode(), body, hashlib.sha256
-            ).hexdigest()
+
+            signature = hmac.new(self.config.secret.encode(), body, hashlib.sha256).hexdigest()
             headers["X-Webhook-Signature"] = f"sha256={signature}"
 
         for attempt in range(self.config.max_retries):
@@ -258,7 +255,7 @@ class WebhookDispatcher:
                     },
                 )
             if attempt < self.config.max_retries - 1:
-                backoff = self.config.retry_backoff_seconds * (2 ** attempt)
+                backoff = self.config.retry_backoff_seconds * (2**attempt)
                 time.sleep(backoff)
 
         logger.error(

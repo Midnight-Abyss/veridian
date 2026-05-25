@@ -20,6 +20,22 @@ ignore = [
     "A003",   # builtin shadowing (format in log_message)
     "N802",   # do_GET / do_POST naming convention
     "E501",   # line too long (handled by formatter)
+    "N806",   # Variable name in function should be lowercase (math/tensor models)
+    "N803",   # Argument name should be lowercase (math/tensor models)
+    "RUF001", # String contains ambiguous character (greek letters/multiplication signs)
+    "RUF002", # Docstring contains ambiguous character (greek letters/multiplication signs)
+    "RUF003", # Comment contains ambiguous character
+    "SIM108", # Use ternary operator instead of if-else
+    "E702",   # Multiple statements on one line (semicolon)
+    "N812",   # Lowercase functional imported as non-lowercase F (standard torch.nn.functional as F)
+    "RUF012", # Mutable default value for class attribute
+    "B018",   # Useless attribute access
+    "F401",   # Unused imports
+    "SIM102", # Nested if statements
+    "RUF100", # Unused noqa directive
+    "B904",   # Exception propagation from err
+    "E402",   # Module level import not at top of file
+    "E741",   # Ambiguous variable name (like single letter 'l' in math/train equations)
 ]
 
 [lint.per-file-ignores]

@@ -45,6 +45,7 @@ class TestSecurityPolicy:
 
     def test_weak_password_policy_validation(self):
         from deus_oculus.banking.policies.security_policy import PasswordPolicy
+
         policy = SecurityPolicy(
             password=PasswordPolicy(min_length=6, mfa_required=False),
         )

@@ -44,8 +44,16 @@ class CreateAccountRequest(BaseModel):
     @field_validator("account_type")
     @classmethod
     def validate_account_type(cls, v: str) -> str:
-        valid = {"checking", "savings", "money_market", "certificate_of_deposit",
-                 "business_checking", "business_savings", "escrow", "trust"}
+        valid = {
+            "checking",
+            "savings",
+            "money_market",
+            "certificate_of_deposit",
+            "business_checking",
+            "business_savings",
+            "escrow",
+            "trust",
+        }
         if v not in valid:
             raise ValueError(f"Invalid account type. Must be one of: {valid}")
         return v

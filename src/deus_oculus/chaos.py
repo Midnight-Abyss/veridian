@@ -34,7 +34,7 @@ class ChaosMonkey:
         self.probability = probability
         self.active_experiment = experiment
         self._is_enabled = True
-        logger.warning(f"ChaosMonkey ENABLED: {experiment.value} @ {probability*100}% probability")
+        logger.warning(f"ChaosMonkey ENABLED: {experiment.value} @ {probability * 100}% probability")
 
     def disable(self) -> None:
         self._is_enabled = False
@@ -62,4 +62,5 @@ class ChaosMonkey:
         elif exp == ChaosExperiment.REDIS_TIMEOUT:
             # Simulate a read timeout
             from redis.exceptions import TimeoutError as RedisTimeoutError
+
             raise RedisTimeoutError("ChaosMonkey: Redis read timeout.")

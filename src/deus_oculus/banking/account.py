@@ -86,9 +86,7 @@ class Account:
         self._assert_active()
         self._validate_amount(amount)
         if not self.can_debit(amount):
-            raise InsufficientFundsError(
-                f"Insufficient funds: available {self.balance + self.overdraft_limit}, requested {amount}"
-            )
+            raise InsufficientFundsError(f"Insufficient funds: available {self.balance + self.overdraft_limit}, requested {amount}")
         self.balance -= amount
         self.available_balance -= amount
         self.daily_withdrawn += amount
@@ -127,9 +125,7 @@ class Account:
     def close(self) -> None:
         self._assert_active()
         if self.balance != Decimal("0.00"):
-            raise InvalidAccountOperationError(
-                f"Cannot close account with non-zero balance: {self.balance}"
-            )
+            raise InvalidAccountOperationError(f"Cannot close account with non-zero balance: {self.balance}")
         self.status = AccountStatus.CLOSED
         self.closed_at = datetime.now(timezone.utc)
         self.updated_at = datetime.now(timezone.utc)

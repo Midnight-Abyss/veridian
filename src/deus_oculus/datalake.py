@@ -62,6 +62,7 @@ class DataLakeExporter:
         # Attempt to write Parquet if pyarrow/pandas is installed
         try:
             import pandas as pd
+
             parquet_path = self._get_filename("parquet")
             df = pd.DataFrame(self._buffer)
             # Append if exists, otherwise write new

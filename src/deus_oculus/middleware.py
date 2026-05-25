@@ -45,13 +45,12 @@ class TenantRateLimiter:
         self._tenant_windows: dict[str, _TenantRateWindow] = {}
         if redis_url:
             import redis
+
             self._redis = redis.from_url(redis_url)
 
     def _prune_stale_windows_locked(self, threshold: float) -> None:
         stale_tenants = [
-            tenant_id
-            for tenant_id, window in self._tenant_windows.items()
-            if not window.events and window.last_seen_at < threshold
+            tenant_id for tenant_id, window in self._tenant_windows.items() if not window.events and window.last_seen_at < threshold
         ]
         for tenant_id in stale_tenants:
             del self._tenant_windows[tenant_id]
@@ -131,6 +130,7 @@ class InMemoryMetrics:
 @dataclass(frozen=True)
 class HandlerSharedState:
     """Shared mutable server state for threaded handlers."""
+
     rate_limiter: TenantRateLimiter
     metrics: InMemoryMetrics
     defense_orchestrator: Any | None = None  # Optional DefenseOrchestrator
@@ -161,6 +161,7 @@ class CORSConfig:
     Defaults are permissive for development. In production, restrict
     allowed_origins to your specific frontend domain(s).
     """
+
     enabled: bool = False
     allowed_origins: tuple[str, ...] = ("*",)
     allowed_methods: tuple[str, ...] = ("GET", "POST", "OPTIONS")
@@ -208,6 +209,7 @@ def handle_cors_preflight(handler: BaseHTTPRequestHandler, cors: CORSConfig) -> 
 # Redis-backed distributed rate limiter (production)
 # --------------------------------------------------------------------------
 
+
 class RedisRateLimiter:
     """Thread-safe per-tenant sliding-window limiter backed by Redis.
 
@@ -222,6 +224,7 @@ class RedisRateLimiter:
         if self._redis_url:
             try:
                 import redis
+
                 self._client = redis.from_url(self._redis_url, decode_responses=False)
                 self._client.ping()
             except Exception:

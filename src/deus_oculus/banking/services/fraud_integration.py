@@ -34,11 +34,13 @@ class FraudIntegrationService:
 
         if self._fraud_engine:
             try:
-                engine_result = self._fraud_engine.evaluate({
-                    "transaction_id": transaction.id,
-                    "amount": float(transaction.amount),
-                    "type": transaction.type.value,
-                })
+                engine_result = self._fraud_engine.evaluate(
+                    {
+                        "transaction_id": transaction.id,
+                        "amount": float(transaction.amount),
+                        "type": transaction.type.value,
+                    }
+                )
                 result.update(engine_result)
             except Exception:
                 pass

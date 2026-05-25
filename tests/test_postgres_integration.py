@@ -23,11 +23,13 @@ pytestmark = pytest.mark.skipif(
 def repo():
     """Create a fresh PostgresDecisionRepository for the test module."""
     from deus_oculus.repositories import PostgresDecisionRepository
+
     r = PostgresDecisionRepository(DB_URL)
     yield r
     # Cleanup tables after tests
     try:
         import psycopg
+
         with psycopg.connect(DB_URL) as conn:
             with conn.cursor() as cur:
                 cur.execute("DROP TABLE IF EXISTS audit_events")
@@ -76,6 +78,7 @@ class TestPostgresRepositoryBasics:
 
     def test_idempotent_conflict(self, repo):
         from deus_oculus.repositories import RepositoryConflictError
+
         with pytest.raises(RepositoryConflictError):
             repo.save_decision(TENANT, "pg-txn-001", SAMPLE_REQUEST, SAMPLE_RESPONSE)
 

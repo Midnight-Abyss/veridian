@@ -60,20 +60,12 @@ class AuditRepository:
 
     def get_by_action(self, action: str, limit: int = 100) -> list[AuditLogModel]:
         return (  # type: ignore[no-any-return]
-            self._session.query(AuditLogModel)
-            .filter_by(action=action)
-            .order_by(AuditLogModel.timestamp.desc())
-            .limit(limit)
-            .all()
+            self._session.query(AuditLogModel).filter_by(action=action).order_by(AuditLogModel.timestamp.desc()).limit(limit).all()
         )
 
     def get_by_user(self, user_id: str, limit: int = 100) -> list[AuditLogModel]:
         return (  # type: ignore[no-any-return]
-            self._session.query(AuditLogModel)
-            .filter_by(user_id=user_id)
-            .order_by(AuditLogModel.timestamp.desc())
-            .limit(limit)
-            .all()
+            self._session.query(AuditLogModel).filter_by(user_id=user_id).order_by(AuditLogModel.timestamp.desc()).limit(limit).all()
         )
 
     def get_by_date_range(
@@ -94,19 +86,11 @@ class AuditRepository:
         )
 
     def get_head_hash(self) -> str:
-        latest = (
-            self._session.query(AuditLogModel)
-            .order_by(AuditLogModel.timestamp.desc())
-            .first()
-        )
+        latest = self._session.query(AuditLogModel).order_by(AuditLogModel.timestamp.desc()).first()
         return latest.hash if latest else "0" * 64
 
     def verify_integrity(self) -> bool:
-        entries = (
-            self._session.query(AuditLogModel)
-            .order_by(AuditLogModel.timestamp.asc())
-            .all()
-        )
+        entries = self._session.query(AuditLogModel).order_by(AuditLogModel.timestamp.asc()).all()
         if not entries:
             return True
 

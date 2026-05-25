@@ -44,24 +44,28 @@ try:
         TypologyAggregator,
         VelocityRule,
     )
+
     HAS_ENGINE = True
 except ImportError:
     HAS_ENGINE = False
 
 try:
     from deus_oculus.pqc import CryptoOrchestrator, HashAlgorithm, HybridMode
+
     HAS_PQC = True
 except ImportError:
     HAS_PQC = False
 
 try:
     from deus_oculus.defense import DefenseOrchestrator, ThreatEvent, ThreatType
+
     HAS_DEFENSE = True
 except ImportError:
     HAS_DEFENSE = False
 
 try:
     from deus_oculus.health import HealthChecker  # noqa: F401
+
     HAS_HEALTH = True
 except ImportError:
     HAS_HEALTH = False
@@ -135,6 +139,7 @@ def _decision_color(decision: str) -> str:
 
 
 # ── Commands ──
+
 
 def cmd_evaluate(args: list[str]) -> None:
     """Evaluate a transaction against fraud rules."""
@@ -289,10 +294,13 @@ def cmd_hash(args: list[str]) -> None:
     opts = parser.parse_args(args)
 
     algo_map = {
-        "SHA3-256": HashAlgorithm.SHA3_256, "SHA3-512": HashAlgorithm.SHA3_512,
-        "SHAKE-256": HashAlgorithm.SHAKE256, "SHA-256": HashAlgorithm.SHA256,
+        "SHA3-256": HashAlgorithm.SHA3_256,
+        "SHA3-512": HashAlgorithm.SHA3_512,
+        "SHAKE-256": HashAlgorithm.SHAKE256,
+        "SHA-256": HashAlgorithm.SHA256,
     }
     from deus_oculus.pqc import QuantumResistantHasher
+
     h = QuantumResistantHasher.hash(opts.data.encode(), algo_map[opts.algo])
 
     _print_header("Quantum-Resistant Hash")
@@ -321,9 +329,13 @@ def cmd_threat(args: list[str]) -> None:
     _print_header(f"Simulating {opts.count}x {opts.type}")
     mutations_generated = []
     for _i in range(opts.count):
-        mutations = defense.record_event(ThreatEvent(
-            event_type=threat_type, source_ip=opts.ip, tenant_id=opts.tenant,
-        ))
+        mutations = defense.record_event(
+            ThreatEvent(
+                event_type=threat_type,
+                source_ip=opts.ip,
+                tenant_id=opts.tenant,
+            )
+        )
         if mutations:
             mutations_generated.extend(mutations)
             for m in mutations:
@@ -367,12 +379,20 @@ def cmd_serve(args: list[str]) -> None:
     opts = parser.parse_args(args)
 
     print(f"{C.GREEN}Starting Deus Oculus server on {opts.host}:{opts.port}...{C.RESET}")
-    os.execvp(sys.executable, [
-        sys.executable, "-m", "deus_oculus.api",
-        "--host", opts.host,
-        "--port", str(opts.port),
-        "--jwt-secret", opts.jwt_secret,
-    ])
+    os.execvp(
+        sys.executable,
+        [
+            sys.executable,
+            "-m",
+            "deus_oculus.api",
+            "--host",
+            opts.host,
+            "--port",
+            str(opts.port),
+            "--jwt-secret",
+            opts.jwt_secret,
+        ],
+    )
 
 
 def cmd_status(_args: list[str]) -> None:
@@ -390,6 +410,7 @@ def cmd_status(_args: list[str]) -> None:
 
     print(f"\n  {C.DIM}Python {sys.version.split()[0]} on {sys.platform}{C.RESET}")
     print(f"  {C.DIM}Toolkit v0.3.0{C.RESET}\n")
+
 
 def cmd_chaos(args: list[str]) -> None:
     """Toggle chaos injection."""
@@ -423,6 +444,7 @@ def cmd_chaos(args: list[str]) -> None:
         except Exception as e:
             print(f"  {C.RED}Application threw exception: {e}{C.RESET}\n")
 
+
 def cmd_federate(args: list[str]) -> None:
     """Export to federated signal protocol."""
     from deus_oculus.defense import ThreatEvent, ThreatType
@@ -446,6 +468,7 @@ def cmd_federate(args: list[str]) -> None:
             print(f"    - {h[:32]}...")
     print()
 
+
 def cmd_report(args: list[str]) -> None:
     """Generate compliance reports."""
     from deus_oculus.compliance import ComplianceReportGenerator
@@ -461,6 +484,7 @@ def cmd_report(args: list[str]) -> None:
     _print_header(f"{opts.type.upper()} Document Generation")
     print(report)
     print()
+
 
 def cmd_backtest(args: list[str]) -> None:
     """Replay historical JSONL payloads offline."""

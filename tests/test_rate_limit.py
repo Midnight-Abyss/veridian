@@ -123,6 +123,7 @@ class TestCreateRateLimiter:
     def test_no_redis_url_returns_inmemory(self):
         limiter = create_rate_limiter(limit_per_minute=100, redis_url="")
         from deus_oculus.middleware import TenantRateLimiter
+
         assert isinstance(limiter, TenantRateLimiter)
 
     def test_invalid_redis_url_falls_back(self):
@@ -132,4 +133,5 @@ class TestCreateRateLimiter:
             redis_url="redis://nonexistent:6379/0",
         )
         from deus_oculus.middleware import TenantRateLimiter
+
         assert isinstance(limiter, TenantRateLimiter)

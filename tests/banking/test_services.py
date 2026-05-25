@@ -335,23 +335,30 @@ class TestComplianceService:
         assert any(a.alert_type == "sanctions_match" for a in alerts)
 
     def test_resolve_alert(self, compliance_service):
-        compliance_service._alerts.append(type("Alert", (), {
-            "id": "alert-1",
-            "alert_type": "test",
-            "severity": "high",
-            "description": "Test alert",
-            "entity_id": "entity-1",
-            "entity_type": "customer",
-            "metadata": {},
-            "status": "open",
-            "created_at": None,
-        })())
+        compliance_service._alerts.append(
+            type(
+                "Alert",
+                (),
+                {
+                    "id": "alert-1",
+                    "alert_type": "test",
+                    "severity": "high",
+                    "description": "Test alert",
+                    "entity_id": "entity-1",
+                    "entity_type": "customer",
+                    "metadata": {},
+                    "status": "open",
+                    "created_at": None,
+                },
+            )()
+        )
 
         resolved = compliance_service.resolve_alert("alert-1", "False positive")
         assert resolved.status == "resolved"
 
     def test_ctr_alert(self, compliance_service, transaction_service):
         from deus_oculus.banking.transaction import Transaction
+
         tx = Transaction(
             id="tx-1",
             idempotency_key="idem-1",

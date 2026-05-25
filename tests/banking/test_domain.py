@@ -318,16 +318,26 @@ class TestLedger:
         chain = LedgerChain()
 
         entry1 = LedgerEntry(
-            id="e1", transaction_id="tx-1", account_id="acc-1",
-            entry_type=EntryType.CREDIT, amount=Decimal("100.00"),
-            currency="USD", balance_before=Decimal("0.00"), balance_after=Decimal("100.00"),
+            id="e1",
+            transaction_id="tx-1",
+            account_id="acc-1",
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("100.00"),
+            currency="USD",
+            balance_before=Decimal("0.00"),
+            balance_after=Decimal("100.00"),
         )
         chain.append(entry1)
 
         entry2 = LedgerEntry(
-            id="e2", transaction_id="tx-2", account_id="acc-1",
-            entry_type=EntryType.DEBIT, amount=Decimal("50.00"),
-            currency="USD", balance_before=Decimal("100.00"), balance_after=Decimal("50.00"),
+            id="e2",
+            transaction_id="tx-2",
+            account_id="acc-1",
+            entry_type=EntryType.DEBIT,
+            amount=Decimal("50.00"),
+            currency="USD",
+            balance_before=Decimal("100.00"),
+            balance_after=Decimal("50.00"),
         )
         chain.append(entry2)
 
@@ -336,16 +346,30 @@ class TestLedger:
     def test_get_balance(self):
         chain = LedgerChain()
 
-        chain.append(LedgerEntry(
-            id="e1", transaction_id="tx-1", account_id="acc-1",
-            entry_type=EntryType.CREDIT, amount=Decimal("100.00"),
-            currency="USD", balance_before=Decimal("0.00"), balance_after=Decimal("100.00"),
-        ))
-        chain.append(LedgerEntry(
-            id="e2", transaction_id="tx-2", account_id="acc-1",
-            entry_type=EntryType.DEBIT, amount=Decimal("30.00"),
-            currency="USD", balance_before=Decimal("100.00"), balance_after=Decimal("70.00"),
-        ))
+        chain.append(
+            LedgerEntry(
+                id="e1",
+                transaction_id="tx-1",
+                account_id="acc-1",
+                entry_type=EntryType.CREDIT,
+                amount=Decimal("100.00"),
+                currency="USD",
+                balance_before=Decimal("0.00"),
+                balance_after=Decimal("100.00"),
+            )
+        )
+        chain.append(
+            LedgerEntry(
+                id="e2",
+                transaction_id="tx-2",
+                account_id="acc-1",
+                entry_type=EntryType.DEBIT,
+                amount=Decimal("30.00"),
+                currency="USD",
+                balance_before=Decimal("100.00"),
+                balance_after=Decimal("70.00"),
+            )
+        )
 
         assert chain.get_account_balance("acc-1") == Decimal("70.00")
 

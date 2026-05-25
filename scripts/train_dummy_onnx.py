@@ -18,6 +18,7 @@ except ImportError:
     print("Please install required packages: pip install scikit-learn onnx skl2onnx")
     exit(1)
 
+
 def main():
     # 7 features to match ONNXModelBackend extraction
     # 1. deterministic_score
@@ -43,7 +44,7 @@ def main():
 
     # Convert and export to ONNX
     print("Exporting to ONNX...")
-    initial_type = [('float_input', FloatTensorType([None, 7]))]
+    initial_type = [("float_input", FloatTensorType([None, 7]))]
     onx = convert_sklearn(model, initial_types=initial_type)
 
     out_dir = os.path.join(os.path.dirname(__file__), "..", "models")
@@ -55,6 +56,7 @@ def main():
 
     print(f"✅ ONNX model saved to {out_path}")
     print("Load it in Deus Oculus by setting the backend to ONNXModelBackend(model_path)")
+
 
 if __name__ == "__main__":
     main()

@@ -117,6 +117,7 @@ def create_rate_limiter(
     if redis_url:
         try:
             import redis
+
             client = redis.Redis.from_url(redis_url, decode_responses=True)
             client.ping()
             logger.info("redis_rate_limiter_connected", extra={"url": redis_url})
@@ -131,4 +132,5 @@ def create_rate_limiter(
 
     # Fallback to in-memory
     from .middleware import TenantRateLimiter
+
     return TenantRateLimiter(limit_per_minute)

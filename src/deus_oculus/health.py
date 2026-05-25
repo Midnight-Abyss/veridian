@@ -21,6 +21,7 @@ from typing import Any
 @dataclass
 class ComponentCheck:
     """Result of a single health check component."""
+
     name: str
     status: str  # "ok", "degraded", "unavailable"
     latency_ms: float = 0.0
@@ -30,6 +31,7 @@ class ComponentCheck:
 @dataclass
 class HealthStatus:
     """Aggregated health status."""
+
     status: str  # "ok", "ready", "degraded", "unavailable"
     version: str = ""
     uptime_seconds: float = 0.0

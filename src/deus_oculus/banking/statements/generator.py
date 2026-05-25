@@ -25,14 +25,16 @@ class StatementGenerator:
         output = io.StringIO()
         writer = csv.writer(output)
 
-        writer.writerow([
-            "Date",
-            "Description",
-            "Reference",
-            "Debit",
-            "Credit",
-            "Balance",
-        ])
+        writer.writerow(
+            [
+                "Date",
+                "Description",
+                "Reference",
+                "Debit",
+                "Credit",
+                "Balance",
+            ]
+        )
 
         running_balance = Decimal("0.00")
 
@@ -41,24 +43,28 @@ class StatementGenerator:
             credit = str(entry.amount) if entry.entry_type.value == "credit" else ""
             running_balance = entry.balance_after
 
-            writer.writerow([
-                entry.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
-                entry.description or entry.transaction_id,
-                entry.transaction_id,
-                debit,
-                credit,
-                str(running_balance),
-            ])
+            writer.writerow(
+                [
+                    entry.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                    entry.description or entry.transaction_id,
+                    entry.transaction_id,
+                    debit,
+                    credit,
+                    str(running_balance),
+                ]
+            )
 
         writer.writerow([])
-        writer.writerow([
-            "Account",
-            account.account_number,
-            "",
-            "",
-            "",
-            f"Closing Balance: {running_balance}",
-        ])
+        writer.writerow(
+            [
+                "Account",
+                account.account_number,
+                "",
+                "",
+                "",
+                f"Closing Balance: {running_balance}",
+            ]
+        )
 
         return output.getvalue()
 

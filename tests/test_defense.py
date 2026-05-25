@@ -39,11 +39,13 @@ class TestThreatTracker:
     def test_pattern_detected_on_burst(self):
         tracker = ThreatTracker()
         for _ in range(5):
-            result = tracker.record(ThreatEvent(
-                event_type=ThreatType.AUTH_FAILURE,
-                source_ip="10.0.0.1",
-                tenant_id="t1",
-            ))
+            result = tracker.record(
+                ThreatEvent(
+                    event_type=ThreatType.AUTH_FAILURE,
+                    source_ip="10.0.0.1",
+                    tenant_id="t1",
+                )
+            )
         assert result is not None
         assert result.frequency >= 3
         assert result.threat_type == ThreatType.AUTH_FAILURE
@@ -57,10 +59,12 @@ class TestThreatTracker:
     def test_different_sources_no_pattern(self):
         tracker = ThreatTracker()
         for i in range(5):
-            result = tracker.record(ThreatEvent(
-                event_type=ThreatType.AUTH_FAILURE,
-                source_ip=f"10.0.0.{i}",  # Different IPs
-            ))
+            result = tracker.record(
+                ThreatEvent(
+                    event_type=ThreatType.AUTH_FAILURE,
+                    source_ip=f"10.0.0.{i}",  # Different IPs
+                )
+            )
         # Each IP only has 1 event, so shouldn't form a pattern
         assert result is None
 
@@ -123,6 +127,7 @@ class TestDefenseMutator:
     def test_apply_block(self):
         mutator = DefenseMutator()
         from deus_oculus.defense import DefenseMutation
+
         m = DefenseMutation(
             action=DefenseAction.BLOCK_SOURCE_IP,
             reason="test",
@@ -137,6 +142,7 @@ class TestDefenseMutator:
     def test_auto_revert_expired(self):
         mutator = DefenseMutator()
         from deus_oculus.defense import DefenseMutation
+
         m = DefenseMutation(
             action=DefenseAction.BLOCK_SOURCE_IP,
             reason="test",
@@ -152,6 +158,7 @@ class TestDefenseMutator:
     def test_rate_limit_factor(self):
         mutator = DefenseMutator()
         from deus_oculus.defense import DefenseMutation
+
         m = DefenseMutation(
             action=DefenseAction.TIGHTEN_RATE_LIMIT,
             reason="test",
@@ -173,9 +180,13 @@ class TestPostureScorer:
     def test_active_threats_reduce_score(self):
         scorer = PostureScorer()
         pattern = AttackPattern(
-            pattern_id="p1", threat_type=ThreatType.AUTH_BRUTE_FORCE,
-            source_fingerprint="abc", frequency=50, velocity=10.0,
-            first_seen=time.time() - 60, last_seen=time.time(),
+            pattern_id="p1",
+            threat_type=ThreatType.AUTH_BRUTE_FORCE,
+            source_fingerprint="abc",
+            frequency=50,
+            velocity=10.0,
+            first_seen=time.time() - 60,
+            last_seen=time.time(),
             severity=SeverityLevel.CRITICAL,
         )
         posture = scorer.score([pattern], 2, 1)
@@ -184,9 +195,13 @@ class TestPostureScorer:
 
     def test_posture_to_dict(self):
         posture = SecurityPosture(
-            score=0.85, grade="A-", active_threats=1,
-            active_patterns=2, active_mutations=3,
-            blocked_sources=1, recommendations=["test"],
+            score=0.85,
+            grade="A-",
+            active_threats=1,
+            active_patterns=2,
+            active_mutations=3,
+            blocked_sources=1,
+            recommendations=["test"],
         )
         d = posture.to_dict()
         assert d["grade"] == "A-"
@@ -196,20 +211,24 @@ class TestPostureScorer:
 class TestDefenseOrchestrator:
     def test_single_event_no_mutation(self):
         defense = DefenseOrchestrator()
-        mutations = defense.record_event(ThreatEvent(
-            event_type=ThreatType.AUTH_FAILURE,
-            source_ip="10.0.0.1",
-        ))
+        mutations = defense.record_event(
+            ThreatEvent(
+                event_type=ThreatType.AUTH_FAILURE,
+                source_ip="10.0.0.1",
+            )
+        )
         assert len(mutations) == 0
 
     def test_burst_triggers_mutations(self):
         defense = DefenseOrchestrator()
         for _ in range(10):
-            mutations = defense.record_event(ThreatEvent(
-                event_type=ThreatType.AUTH_BRUTE_FORCE,
-                source_ip="10.0.0.1",
-                tenant_id="t1",
-            ))
+            mutations = defense.record_event(
+                ThreatEvent(
+                    event_type=ThreatType.AUTH_BRUTE_FORCE,
+                    source_ip="10.0.0.1",
+                    tenant_id="t1",
+                )
+            )
         assert len(mutations) > 0
 
     def test_security_posture_healthy(self):
@@ -229,11 +248,13 @@ class TestDefenseOrchestrator:
 
         # 1. Record burst of attacks
         for _ in range(15):
-            defense.record_event(ThreatEvent(
-                event_type=ThreatType.PAYLOAD_INJECTION,
-                source_ip="192.168.1.100",
-                tenant_id="evil-tenant",
-            ))
+            defense.record_event(
+                ThreatEvent(
+                    event_type=ThreatType.PAYLOAD_INJECTION,
+                    source_ip="192.168.1.100",
+                    tenant_id="evil-tenant",
+                )
+            )
 
         # 2. Check posture degraded
         posture = defense.security_posture()

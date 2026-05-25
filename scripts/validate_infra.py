@@ -9,6 +9,7 @@ Validates:
 Exit code: 0 = all pass, 1 = failures found.
 Usage: python scripts/validate_infra.py
 """
+
 from __future__ import annotations
 
 import json
@@ -22,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def check_yaml(path: Path) -> str | None:
     try:
         import yaml  # type: ignore[import]
+
         with open(path, encoding="utf-8") as f:
             yaml.safe_load_all(f)  # handles multi-doc
         return None
@@ -61,6 +63,7 @@ def main() -> int:
     # Try import yaml — warn if not available
     try:
         import yaml  # noqa: F401
+
         yaml_available = True
     except ImportError:
         print("WARNING: PyYAML not installed, skipping YAML validation (pip install pyyaml)")
@@ -111,7 +114,7 @@ def main() -> int:
             print(f"  ERROR: {e}")
         return 1
 
-    print(f"\nPASSED — all infrastructure checks green.")
+    print("\nPASSED — all infrastructure checks green.")
     return 0
 
 

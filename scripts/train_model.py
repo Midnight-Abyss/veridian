@@ -8,6 +8,7 @@ trains a calibrated model for production inference.
 Usage:
     python scripts/train_model.py [--data-dir PATH] [--output-dir PATH]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,9 +45,7 @@ def extract_features_from_input(input_data: dict[str, Any]) -> dict[str, float]:
 
     typology_count = float(len(typologies))
     rule_signal_count = float(len(rule_signals))
-    triggered_rule_count = float(
-        sum(1 for s in rule_signals if s.get("triggered", False))
-    )
+    triggered_rule_count = float(sum(1 for s in rule_signals if s.get("triggered", False)))
 
     typo_scores = [float(t.get("score", 0)) for t in typologies]
     max_typology_score = max(typo_scores) if typo_scores else 0.0
@@ -124,6 +123,7 @@ def load_all_real_data(data_dir: Path) -> tuple[np.ndarray, np.ndarray, list[str
     if engineered_path.exists():
         logger.info("Loading pre-engineered combined dataset from %s", engineered_path)
         import pandas as pd
+
         df = pd.read_csv(engineered_path)
         feature_cols = list(FEATURE_NAMES)
         X = df[feature_cols].values.astype(np.float32)
@@ -132,7 +132,7 @@ def load_all_real_data(data_dir: Path) -> tuple[np.ndarray, np.ndarray, list[str
         logger.info(
             "loaded %d engineered samples: label distribution = %s",
             len(y),
-            dict(zip(*np.unique(y, return_counts=True))),
+            dict(zip(*np.unique(y, return_counts=True), strict=False)),
         )
         return X, y, names
 
@@ -156,7 +156,7 @@ def load_all_real_data(data_dir: Path) -> tuple[np.ndarray, np.ndarray, list[str
     logger.info(
         "aggregated %d samples: label distribution = %s",
         len(y),
-        dict(zip(*np.unique(y, return_counts=True))),
+        dict(zip(*np.unique(y, return_counts=True), strict=False)),
     )
     return X, y, names
 
@@ -179,16 +179,18 @@ def train_model(X: np.ndarray, y: np.ndarray, mean: np.ndarray, scale: np.ndarra
     from sklearn.ensemble import GradientBoostingClassifier
 
     n_samples = len(X)
-    
+
     # For large datasets, use subsampling and simpler model
     if n_samples > 100_000:
         # Stratified subsample for training, keep full data for validation
         from sklearn.utils import resample
+
         logger.info("Large dataset detected (%d samples). Subsampling to 100,000 for training...", n_samples)
-        
+
         # Stratified subsample
         X_train, y_train = resample(
-            X, y,
+            X,
+            y,
             n_samples=100_000,
             random_state=42,
             stratify=y,
@@ -205,8 +207,7 @@ def train_model(X: np.ndarray, y: np.ndarray, mean: np.ndarray, scale: np.ndarra
         min_samples_leaf = 1
         X_scaled = scale_features(X, mean, scale)
         logger.info(
-            "small-sample regime (%d samples): using simplified model "
-            "(n_estimators=%d, max_depth=%d)",
+            "small-sample regime (%d samples): using simplified model (n_estimators=%d, max_depth=%d)",
             n_samples,
             n_estimators,
             max_depth,
@@ -247,7 +248,7 @@ def validate_against_golden(
     label_to_decision = {v: k for k, v in DECISION_LABEL_MAP.items()}
 
     all_pass = True
-    for i, (pred, actual, name) in enumerate(zip(predictions, y, names)):
+    for _i, (pred, actual, name) in enumerate(zip(predictions, y, names, strict=False)):
         pred_decision = label_to_decision.get(pred, f"unknown({pred})")
         actual_decision = label_to_decision.get(actual, f"unknown({actual})")
         status = "PASS" if pred == actual else "FAIL"

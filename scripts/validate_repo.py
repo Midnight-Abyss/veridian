@@ -264,9 +264,7 @@ def validate_openapi_runtime_contract_alignment(openapi: dict[str, Any]) -> None
             if parameter.get("required") is not False:
                 raise SchemaValidationError(f"OpenAPI {method.upper()} {path} must keep X-AI-Enforcement optional")
             if parameter.get("schema", {}).get("enum") != ["true", "false"]:
-                raise SchemaValidationError(
-                    f"OpenAPI {method.upper()} {path} X-AI-Enforcement enum drifted from runtime behavior"
-                )
+                raise SchemaValidationError(f"OpenAPI {method.upper()} {path} X-AI-Enforcement enum drifted from runtime behavior")
 
 
 def validate_engine_contract_alignment(contract: dict[str, Any]) -> None:
@@ -336,14 +334,11 @@ def validate_example_payload_consistency(schema: dict[str, Any], openapi: dict[s
     engine_module.evaluate_transaction(_deep_clone(example))
 
 
-
 def invalid_request_scenarios(example: dict[str, Any]) -> dict[str, dict[str, Any]]:
     scenarios = {
         "canonical_example": _deep_clone(example),
         "server_derived_field": {**_deep_clone(example), "deterministicDecision": "review"},
-        "missing_transaction_id": {
-            key: value for key, value in _deep_clone(example).items() if key != "transactionId"
-        },
+        "missing_transaction_id": {key: value for key, value in _deep_clone(example).items() if key != "transactionId"},
         "additional_top_level_field": {**_deep_clone(example), "unexpected": "drift"},
         "invalid_rule_weight": _deep_clone(example),
         "invalid_timestamp": _deep_clone(example),
@@ -357,7 +352,6 @@ def invalid_request_scenarios(example: dict[str, Any]) -> dict[str, dict[str, An
     scenarios["empty_ai_reasons"]["ai"]["reasons"] = []
     scenarios["empty_ai_reason"]["ai"]["reasons"] = [""]
     return scenarios
-
 
 
 def validate_request_runtime_acceptance_alignment(
@@ -387,6 +381,7 @@ def validate_request_runtime_acceptance_alignment(
             raise SchemaValidationError(
                 f"request acceptance drift for {name}: schema={schema_accepts} openapi={openapi_accepts} runtime={runtime_accepts}"
             )
+
 
 def validate_auth_runtime_policy_alignment() -> None:
     constrained = api_module.apply_auth_constraints(
@@ -454,6 +449,7 @@ def validate_duplicate_submission_baseline(example: dict[str, Any]) -> None:
         bank_b_saved = [item for item in repo.list_recent_audit("bank-b") if item["event_type"] == "decision.saved"]
         if len(bank_a_saved) != 1 or len(bank_b_saved) != 1:
             raise SchemaValidationError("duplicate baseline drifted: audit trail should record exactly one save per tenant")
+
 
 def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
     api_module.validate_service_config(api_module.ServiceConfig())

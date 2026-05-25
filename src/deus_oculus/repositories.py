@@ -40,8 +40,17 @@ class Repository(Protocol):
     def get_by_transaction_id(self, tenant_id: str, transaction_id: str) -> dict[str, Any] | None: ...
     def list_recent(self, tenant_id: str, limit: int = 20) -> list[dict[str, Any]]: ...
     def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]: ...
-    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None, actor_sub: str | None = None) -> None: ...
-    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any], actor_sub: str | None = None) -> None: ...
+    def add_audit_event(
+        self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None, actor_sub: str | None = None
+    ) -> None: ...
+    def save_decision(
+        self,
+        tenant_id: str,
+        transaction_id: str,
+        request_payload: dict[str, Any],
+        response_payload: dict[str, Any],
+        actor_sub: str | None = None,
+    ) -> None: ...
 
 
 IDEMPOTENT_REPLAY_ATTEMPTS = 5
@@ -167,13 +176,23 @@ class SQLiteDecisionRepository:
             items.append(item)
         return items
 
-    def _insert_audit_event(self, conn: sqlite3.Connection, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None, actor_sub: str | None = None) -> None:
+    def _insert_audit_event(
+        self,
+        conn: sqlite3.Connection,
+        tenant_id: str,
+        event_type: str,
+        details: dict[str, Any],
+        transaction_id: str | None = None,
+        actor_sub: str | None = None,
+    ) -> None:
         conn.execute(
             "INSERT INTO audit_events (tenant_id, transaction_id, actor_sub, event_type, details_json) VALUES (?, ?, ?, ?, ?)",
             (tenant_id, transaction_id, actor_sub, event_type, json.dumps(details, sort_keys=True)),
         )
 
-    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None, actor_sub: str | None = None) -> None:
+    def add_audit_event(
+        self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None, actor_sub: str | None = None
+    ) -> None:
         try:
             with self._connect() as conn:
                 self._insert_audit_event(conn, tenant_id, event_type, details, transaction_id, actor_sub)
@@ -181,7 +200,14 @@ class SQLiteDecisionRepository:
         except sqlite3.Error as exc:
             raise self._classify_sqlite_error(exc, operation="audit write") from exc
 
-    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any], actor_sub: str | None = None) -> None:
+    def save_decision(
+        self,
+        tenant_id: str,
+        transaction_id: str,
+        request_payload: dict[str, Any],
+        response_payload: dict[str, Any],
+        actor_sub: str | None = None,
+    ) -> None:
         audit_details = _decision_saved_audit_details(response_payload)
         try:
             with self._connect() as conn:
@@ -245,6 +271,7 @@ class PostgresDecisionRepository:
         # Try to use connection pooling
         try:
             from psycopg_pool import ConnectionPool
+
             self._pool = ConnectionPool(
                 conninfo=db_url,
                 min_size=pool_min,
@@ -372,14 +399,24 @@ class PostgresDecisionRepository:
             out.append(item)
         return out
 
-    def _insert_audit_event(self, conn: Any, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None, actor_sub: str | None = None) -> None:
+    def _insert_audit_event(
+        self,
+        conn: Any,
+        tenant_id: str,
+        event_type: str,
+        details: dict[str, Any],
+        transaction_id: str | None = None,
+        actor_sub: str | None = None,
+    ) -> None:
         with conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO audit_events (tenant_id, transaction_id, actor_sub, event_type, details_json) VALUES (%s, %s, %s, %s, %s)",
                 (tenant_id, transaction_id, actor_sub, event_type, json.dumps(details, sort_keys=True)),
             )
 
-    def add_audit_event(self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None, actor_sub: str | None = None) -> None:
+    def add_audit_event(
+        self, tenant_id: str, event_type: str, details: dict[str, Any], transaction_id: str | None = None, actor_sub: str | None = None
+    ) -> None:
         try:
             with self._connect() as conn:
                 self._insert_audit_event(conn, tenant_id, event_type, details, transaction_id, actor_sub)
@@ -387,7 +424,14 @@ class PostgresDecisionRepository:
         except Exception as exc:
             raise self._classify_postgres_error(exc, operation="audit write") from exc
 
-    def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict[str, Any], response_payload: dict[str, Any], actor_sub: str | None = None) -> None:
+    def save_decision(
+        self,
+        tenant_id: str,
+        transaction_id: str,
+        request_payload: dict[str, Any],
+        response_payload: dict[str, Any],
+        actor_sub: str | None = None,
+    ) -> None:
         audit_details = _decision_saved_audit_details(response_payload)
         try:
             with self._connect() as conn:
@@ -447,4 +491,3 @@ def create_repository(config: Any) -> Repository:
             raise RuntimeError("db_url is required for postgres backend")
         return PostgresDecisionRepository(config.db_url)
     raise RuntimeError(f"unsupported db backend: {config.db_backend}")
-

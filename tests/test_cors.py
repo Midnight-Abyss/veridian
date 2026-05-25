@@ -53,10 +53,7 @@ class TestApplyCORSHeaders:
         cors = CORSConfig(enabled=True, allowed_origins=("https://trusted.com",))
         apply_cors_headers(handler, cors, origin="https://evil.com")
         # Should not have set Allow-Origin
-        origin_calls = [
-            call for call in handler.send_header.call_args_list
-            if call[0][0] == "Access-Control-Allow-Origin"
-        ]
+        origin_calls = [call for call in handler.send_header.call_args_list if call[0][0] == "Access-Control-Allow-Origin"]
         assert len(origin_calls) == 0
 
     def test_credentials_header(self):

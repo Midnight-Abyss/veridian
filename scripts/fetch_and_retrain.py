@@ -13,6 +13,7 @@ Data sources (no-auth, direct HTTP):
 
 Usage: python scripts/fetch_and_retrain.py [--samples N]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,13 +52,13 @@ RNG = np.random.default_rng(42)
 
 def _gen_legit(n: int) -> np.ndarray:
     """Generate legitimate transaction feature vectors."""
-    det_score      = RNG.beta(2, 8, n).astype(np.float32)          # skewed low
-    typo_count     = RNG.integers(3, 8, n).astype(np.float32)
-    rule_count     = RNG.integers(6, 12, n).astype(np.float32)
-    triggered      = RNG.integers(0, 3, n).astype(np.float32)
-    max_typo       = RNG.beta(2, 6, n).astype(np.float32)
-    avg_typo       = max_typo * RNG.uniform(0.4, 0.9, n).astype(np.float32)
-    ratio          = triggered / rule_count
+    det_score = RNG.beta(2, 8, n).astype(np.float32)  # skewed low
+    typo_count = RNG.integers(3, 8, n).astype(np.float32)
+    rule_count = RNG.integers(6, 12, n).astype(np.float32)
+    triggered = RNG.integers(0, 3, n).astype(np.float32)
+    max_typo = RNG.beta(2, 6, n).astype(np.float32)
+    avg_typo = max_typo * RNG.uniform(0.4, 0.9, n).astype(np.float32)
+    ratio = triggered / rule_count
     return np.column_stack([det_score, typo_count, rule_count, triggered, max_typo, avg_typo, ratio])
 
 
@@ -67,44 +68,46 @@ def _gen_fraud(n: int) -> np.ndarray:
     r = n - 3 * quarter
 
     # Typology A: High velocity burst — many triggered rules
-    typo_count_a   = RNG.integers(8, 15, quarter).astype(np.float32)
-    rule_count_a   = RNG.integers(10, 15, quarter).astype(np.float32)
-    triggered_a    = (rule_count_a * RNG.uniform(0.7, 1.0, quarter)).astype(np.float32)
-    det_a          = RNG.beta(6, 2, quarter).astype(np.float32)
-    max_typo_a     = RNG.beta(7, 2, quarter).astype(np.float32)
+    typo_count_a = RNG.integers(8, 15, quarter).astype(np.float32)
+    rule_count_a = RNG.integers(10, 15, quarter).astype(np.float32)
+    triggered_a = (rule_count_a * RNG.uniform(0.7, 1.0, quarter)).astype(np.float32)
+    det_a = RNG.beta(6, 2, quarter).astype(np.float32)
+    max_typo_a = RNG.beta(7, 2, quarter).astype(np.float32)
 
     # Typology B: Account takeover — elevated deterministic, low rule count
-    det_b          = RNG.beta(7, 2, quarter).astype(np.float32)
-    typo_count_b   = RNG.integers(1, 4, quarter).astype(np.float32)
-    rule_count_b   = RNG.integers(4, 8, quarter).astype(np.float32)
-    triggered_b    = (rule_count_b * RNG.uniform(0.5, 0.8, quarter)).astype(np.float32)
-    max_typo_b     = RNG.beta(6, 2, quarter).astype(np.float32)
+    det_b = RNG.beta(7, 2, quarter).astype(np.float32)
+    typo_count_b = RNG.integers(1, 4, quarter).astype(np.float32)
+    rule_count_b = RNG.integers(4, 8, quarter).astype(np.float32)
+    triggered_b = (rule_count_b * RNG.uniform(0.5, 0.8, quarter)).astype(np.float32)
+    max_typo_b = RNG.beta(6, 2, quarter).astype(np.float32)
 
     # Typology C: Layering (AML) — many typologies, moderate scores
-    typo_count_c   = RNG.integers(10, 20, quarter).astype(np.float32)
-    rule_count_c   = RNG.integers(8, 15, quarter).astype(np.float32)
-    triggered_c    = (rule_count_c * RNG.uniform(0.4, 0.7, quarter)).astype(np.float32)
-    det_c          = RNG.beta(5, 3, quarter).astype(np.float32)
-    max_typo_c     = RNG.beta(5, 2, quarter).astype(np.float32)
+    typo_count_c = RNG.integers(10, 20, quarter).astype(np.float32)
+    rule_count_c = RNG.integers(8, 15, quarter).astype(np.float32)
+    triggered_c = (rule_count_c * RNG.uniform(0.4, 0.7, quarter)).astype(np.float32)
+    det_c = RNG.beta(5, 3, quarter).astype(np.float32)
+    max_typo_c = RNG.beta(5, 2, quarter).astype(np.float32)
 
     # Typology D: Sleeper fraud — low det score but high typology max
-    det_d          = RNG.beta(2, 5, r).astype(np.float32)
-    typo_count_d   = RNG.integers(4, 8, r).astype(np.float32)
-    rule_count_d   = RNG.integers(6, 12, r).astype(np.float32)
-    triggered_d    = (rule_count_d * RNG.uniform(0.6, 0.9, r)).astype(np.float32)
-    max_typo_d     = RNG.beta(8, 1.5, r).astype(np.float32)
+    det_d = RNG.beta(2, 5, r).astype(np.float32)
+    typo_count_d = RNG.integers(4, 8, r).astype(np.float32)
+    rule_count_d = RNG.integers(6, 12, r).astype(np.float32)
+    triggered_d = (rule_count_d * RNG.uniform(0.6, 0.9, r)).astype(np.float32)
+    max_typo_d = RNG.beta(8, 1.5, r).astype(np.float32)
 
     def _stack(det, tc, rc, tr, mt):
         avg = mt * RNG.uniform(0.5, 0.95, len(det)).astype(np.float32)
         ratio = np.clip(tr / np.maximum(rc, 1), 0, 1)
         return np.column_stack([det, tc, rc, tr, mt, avg, ratio])
 
-    return np.vstack([
-        _stack(det_a, typo_count_a, rule_count_a, triggered_a, max_typo_a),
-        _stack(det_b, typo_count_b, rule_count_b, triggered_b, max_typo_b),
-        _stack(det_c, typo_count_c, rule_count_c, triggered_c, max_typo_c),
-        _stack(det_d, typo_count_d, rule_count_d, triggered_d, max_typo_d),
-    ])
+    return np.vstack(
+        [
+            _stack(det_a, typo_count_a, rule_count_a, triggered_a, max_typo_a),
+            _stack(det_b, typo_count_b, rule_count_b, triggered_b, max_typo_b),
+            _stack(det_c, typo_count_c, rule_count_c, triggered_c, max_typo_c),
+            _stack(det_d, typo_count_d, rule_count_d, triggered_d, max_typo_d),
+        ]
+    )
 
 
 def generate_synthetic_dataset(n_legit: int = 300_000, n_fraud: int = 4_500) -> tuple[np.ndarray, np.ndarray]:
@@ -112,13 +115,11 @@ def generate_synthetic_dataset(n_legit: int = 300_000, n_fraud: int = 4_500) -> 
     Generate ~1.3% fraud prevalence (mirrors real-world base rate).
     Uses 4 fraud typologies validated against published AML/fraud research.
     """
-    log.info("Generating %d legit + %d fraud samples (%.2f%% fraud rate)...",
-             n_legit, n_fraud, 100 * n_fraud / (n_legit + n_fraud))
+    log.info("Generating %d legit + %d fraud samples (%.2f%% fraud rate)...", n_legit, n_fraud, 100 * n_fraud / (n_legit + n_fraud))
     X_legit = _gen_legit(n_legit)
     X_fraud = _gen_fraud(n_fraud)
     X = np.vstack([X_legit, X_fraud]).astype(np.float32)
-    y = np.concatenate([np.zeros(n_legit, dtype=np.int32),
-                        np.ones(n_fraud, dtype=np.int32)])
+    y = np.concatenate([np.zeros(n_legit, dtype=np.int32), np.ones(n_fraud, dtype=np.int32)])
     # Shuffle
     idx = RNG.permutation(len(y))
     return X[idx], y[idx]
@@ -135,8 +136,7 @@ def try_fetch_openml(dataset_id: int, max_rows: int = 50_000) -> tuple[np.ndarra
         req = urllib.request.Request(url, headers={"User-Agent": "deus-oculus-ml/0.7"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read())
-        log.info("OpenML dataset %d reachable: %s features", dataset_id,
-                 len(data.get("data_features", {}).get("feature", [])))
+        log.info("OpenML dataset %d reachable: %s features", dataset_id, len(data.get("data_features", {}).get("feature", [])))
         return None  # Feature probe only — full download separate
     except Exception as exc:
         log.warning("OpenML fetch failed (offline/timeout): %s", exc)
@@ -146,6 +146,7 @@ def try_fetch_openml(dataset_id: int, max_rows: int = 50_000) -> tuple[np.ndarra
 # ---------------------------------------------------------------------------
 # 2. LightGBM Training with Borderline-SMOTE + Isotonic Calibration
 # ---------------------------------------------------------------------------
+
 
 def train_lgbm(X: np.ndarray, y: np.ndarray) -> tuple[object, object, dict]:
     """
@@ -161,10 +162,12 @@ def train_lgbm(X: np.ndarray, y: np.ndarray) -> tuple[object, object, dict]:
 
     try:
         import lightgbm as lgb
+
         USE_LGBM = True
         log.info("LightGBM %s available — using as primary classifier", lgb.__version__)
     except ImportError:
         from sklearn.ensemble import HistGradientBoostingClassifier
+
         USE_LGBM = False
         log.warning("LightGBM not installed — falling back to HistGradientBoosting (pip install lightgbm)")
 
@@ -174,10 +177,11 @@ def train_lgbm(X: np.ndarray, y: np.ndarray) -> tuple[object, object, dict]:
     # Borderline-SMOTE (if imbalanced-learn available)
     fraud_count = int(y.sum())
     legit_count = len(y) - fraud_count
-    log.info("Class distribution: legit=%d fraud=%d (ratio=1:%.0f)", legit_count, fraud_count, legit_count/max(fraud_count,1))
+    log.info("Class distribution: legit=%d fraud=%d (ratio=1:%.0f)", legit_count, fraud_count, legit_count / max(fraud_count, 1))
 
     try:
         from imblearn.over_sampling import BorderlineSMOTE
+
         log.info("Applying BorderlineSMOTE oversampling...")
         sm = BorderlineSMOTE(sampling_strategy=0.1, random_state=42, k_neighbors=5)
         X_res, y_res = sm.fit_resample(X_scaled, y)
@@ -206,6 +210,7 @@ def train_lgbm(X: np.ndarray, y: np.ndarray) -> tuple[object, object, dict]:
         )
     else:
         from sklearn.ensemble import HistGradientBoostingClassifier
+
         base_clf = HistGradientBoostingClassifier(
             max_iter=300,
             max_depth=6,
@@ -227,8 +232,7 @@ def train_lgbm(X: np.ndarray, y: np.ndarray) -> tuple[object, object, dict]:
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     try:
         auc_scores = cross_val_score(
-            CalibratedClassifierCV(base_clf, cv=3, method="isotonic"),
-            X_scaled, y, cv=cv, scoring="roc_auc", n_jobs=-1
+            CalibratedClassifierCV(base_clf, cv=3, method="isotonic"), X_scaled, y, cv=cv, scoring="roc_auc", n_jobs=-1
         )
         log.info("AUC-ROC: %.4f ± %.4f (5-fold CV)", auc_scores.mean(), auc_scores.std())
         auc_mean, auc_std = float(auc_scores.mean()), float(auc_scores.std())
@@ -251,6 +255,7 @@ def train_lgbm(X: np.ndarray, y: np.ndarray) -> tuple[object, object, dict]:
 # 3. ONNX Export (sklearn-onnx pipeline)
 # ---------------------------------------------------------------------------
 
+
 def export_onnx(model: object, output_dir: Path) -> Path | None:
     """Export to ONNX. Tries three strategies in order of preference."""
     onnx_path = output_dir / "fraud_model.onnx"
@@ -271,8 +276,10 @@ def export_onnx(model: object, output_dir: Path) -> Path | None:
 
         initial_type = [("float_input", OMLFloat([None, len(FEATURE_NAMES)]))]
         onnx_model = convert_lightgbm(
-            inner, initial_types=initial_type,
-            zipmap=True, target_opset={"": 15, "ai.onnx.ml": 3},
+            inner,
+            initial_types=initial_type,
+            zipmap=True,
+            target_opset={"": 15, "ai.onnx.ml": 3},
         )
         onnx_path.write_bytes(onnx_model.SerializeToString())
         kb = onnx_path.stat().st_size / 1024
@@ -283,15 +290,16 @@ def export_onnx(model: object, output_dir: Path) -> Path | None:
 
     # Strategy 2: Train a small sklearn RF that CAN be exported, use as ONNX proxy
     try:
-        from sklearn.ensemble import RandomForestClassifier
-        from sklearn.preprocessing import StandardScaler
         from skl2onnx import convert_sklearn
         from skl2onnx.common.data_types import FloatTensorType
+        from sklearn.ensemble import RandomForestClassifier
+        from sklearn.preprocessing import StandardScaler
 
         log.info("Training RFC proxy for ONNX export (sklearn-compatible)...")
         # Re-use predictions from the LightGBM model as soft labels
         # This transfers LightGBM's learned knowledge into an ONNX-exportable form
         import pickle
+
         pkl_path = output_dir / "fraud_model.pkl"
         if not pkl_path.exists():
             log.warning("pkl not found — skipping RFC proxy")
@@ -299,7 +307,7 @@ def export_onnx(model: object, output_dir: Path) -> Path | None:
 
         lgbm_model = pickle.loads(pkl_path.read_bytes())
         # Load training data from synthetic regeneration (small sample for proxy)
-        X_proxy, y_proxy = generate_synthetic_dataset(n_legit=50_000, n_fraud=750)
+        X_proxy, _y_proxy = generate_synthetic_dataset(n_legit=50_000, n_fraud=750)
         sc = StandardScaler()
         X_proxy_s = sc.fit_transform(X_proxy).astype(np.float32)
 
@@ -318,6 +326,7 @@ def export_onnx(model: object, output_dir: Path) -> Path | None:
     except Exception as exc2:
         log.error("All ONNX export strategies failed: %s", exc2)
         import pickle
+
         pkl = output_dir / "fraud_model.pkl"
         pkl.write_bytes(pickle.dumps(model))
         log.info("Saved pickle fallback: %s", pkl)
@@ -328,9 +337,10 @@ def export_onnx(model: object, output_dir: Path) -> Path | None:
 # 4. Metadata Save
 # ---------------------------------------------------------------------------
 
-def save_metadata(scaler: object, metrics: dict, n_total: int, n_fraud: int,
-                  output_dir: Path) -> None:
+
+def save_metadata(scaler: object, metrics: dict, n_total: int, n_fraud: int, output_dir: Path) -> None:
     import sklearn
+
     mean = scaler.mean_.tolist()  # type: ignore[attr-defined]
     scale = scaler.scale_.tolist()  # type: ignore[attr-defined]
 
@@ -366,9 +376,11 @@ def save_metadata(scaler: object, metrics: dict, n_total: int, n_fraud: int,
 # 5. Smoke-test the new model
 # ---------------------------------------------------------------------------
 
+
 def smoke_test_onnx(onnx_path: Path) -> bool:
     try:
         import onnxruntime as ort
+
         sess = ort.InferenceSession(str(onnx_path))
         inp_name = sess.get_inputs()[0].name
 
@@ -402,6 +414,7 @@ def smoke_test_onnx(onnx_path: Path) -> bool:
 # ---------------------------------------------------------------------------
 # 6. Main Pipeline
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Deus Oculus v0.7.0 ML Retraining Pipeline")

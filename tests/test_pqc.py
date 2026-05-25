@@ -64,7 +64,7 @@ class TestSimulatedPQCBackend:
     def test_algorithm_identifier_round_trip(self):
         """RC-5: Algorithm identifier must survive sign → verify round-trip."""
         backend = SimulatedPQCBackend()
-        priv, pub = backend.generate_keypair(PQCAlgorithm.ML_DSA_65)
+        priv, _pub = backend.generate_keypair(PQCAlgorithm.ML_DSA_65)
         sig = backend.sign(priv, b"audit-data", PQCAlgorithm.ML_DSA_65)
         # Header bytes must match the algorithm (8-byte prefix)
         expected_header = PQCAlgorithm.ML_DSA_65.value.encode()[:8].ljust(8, b"\x00")
@@ -88,8 +88,10 @@ class TestInMemoryKeyStore:
     def test_store_and_get(self):
         store = InMemoryKeyStore()
         kp = KeyPair(
-            key_id="k1", classical_secret=b"x" * 32,
-            pq_private=b"p" * 64, pq_public=b"q" * 64,
+            key_id="k1",
+            classical_secret=b"x" * 32,
+            pq_private=b"p" * 64,
+            pq_public=b"q" * 64,
             algorithm=PQCAlgorithm.ML_DSA_65,
         )
         store.store(kp)
@@ -102,8 +104,10 @@ class TestInMemoryKeyStore:
     def test_list_keys(self):
         store = InMemoryKeyStore()
         kp = KeyPair(
-            key_id="k2", classical_secret=b"x" * 32,
-            pq_private=b"p" * 64, pq_public=b"q" * 64,
+            key_id="k2",
+            classical_secret=b"x" * 32,
+            pq_private=b"p" * 64,
+            pq_public=b"q" * 64,
             algorithm=PQCAlgorithm.ML_DSA_65,
         )
         store.store(kp)
@@ -112,8 +116,10 @@ class TestInMemoryKeyStore:
     def test_remove(self):
         store = InMemoryKeyStore()
         kp = KeyPair(
-            key_id="k3", classical_secret=b"x" * 32,
-            pq_private=b"p" * 64, pq_public=b"q" * 64,
+            key_id="k3",
+            classical_secret=b"x" * 32,
+            pq_private=b"p" * 64,
+            pq_public=b"q" * 64,
             algorithm=PQCAlgorithm.ML_DSA_65,
         )
         store.store(kp)
@@ -156,10 +162,14 @@ class TestCryptoOrchestrator:
         sig = crypto.sign(b"data", key_id="k1")
         # Modify key_id to unknown
         bad_sig = PQCSignature(
-            classical_sig=sig.classical_sig, pq_sig=sig.pq_sig,
-            algorithm=sig.algorithm, hash_algorithm=sig.hash_algorithm,
-            artifact_hash=sig.artifact_hash, key_id="unknown",
-            timestamp=sig.timestamp, mode=sig.mode,
+            classical_sig=sig.classical_sig,
+            pq_sig=sig.pq_sig,
+            algorithm=sig.algorithm,
+            hash_algorithm=sig.hash_algorithm,
+            artifact_hash=sig.artifact_hash,
+            key_id="unknown",
+            timestamp=sig.timestamp,
+            mode=sig.mode,
         )
         assert crypto.verify(b"data", bad_sig) is False
 

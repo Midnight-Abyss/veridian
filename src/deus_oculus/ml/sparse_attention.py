@@ -25,19 +25,20 @@ References:
   - Linear Transformer (Katharopoulos 2020): kernel approximation
   - BigBird (Zaheer 2020): random + window + global blocks
 """
+
 from __future__ import annotations
 
 import math
-from typing import Optional, cast
+from typing import cast
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-
 # ---------------------------------------------------------------------------
 # 1. Sliding Window Attention — O(n·w)
 # ---------------------------------------------------------------------------
+
 
 class SlidingWindowAttention(nn.Module):
     """
@@ -51,37 +52,35 @@ class SlidingWindowAttention(nn.Module):
     def __init__(self, d_model: int, n_heads: int, window: int = 4, dropout: float = 0.1):
         super().__init__()
         assert d_model % n_heads == 0
-        self.d_model  = d_model
-        self.n_heads  = n_heads
-        self.d_head   = d_model // n_heads
-        self.window   = window
-        self.scale    = math.sqrt(self.d_head)
+        self.d_model = d_model
+        self.n_heads = n_heads
+        self.d_head = d_model // n_heads
+        self.window = window
+        self.scale = math.sqrt(self.d_head)
 
         self.q_proj = nn.Linear(d_model, d_model, bias=False)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
         self.v_proj = nn.Linear(d_model, d_model, bias=False)
-        self.out    = nn.Linear(d_model, d_model, bias=False)
-        self.drop   = nn.Dropout(dropout)
+        self.out = nn.Linear(d_model, d_model, bias=False)
+        self.drop = nn.Dropout(dropout)
 
         # Relative position bias (per head, per window position)
-        self.rel_pos_bias = nn.Parameter(
-            torch.zeros(n_heads, 2 * window + 1)
-        )
+        self.rel_pos_bias = nn.Parameter(torch.zeros(n_heads, 2 * window + 1))
 
     def _pad_and_unfold(self, x: torch.Tensor) -> torch.Tensor:
         """Unfold sequence into overlapping windows. Returns (B, H, n, 2w+1, d_head)."""
-        B, H, n, d = x.shape
+        _B, _H, _n, _d = x.shape
         w = self.window
         # Pad sequence edges with zeros
-        x_pad = F.pad(x, (0, 0, w, w))        # (B, H, n+2w, d)
+        x_pad = F.pad(x, (0, 0, w, w))  # (B, H, n+2w, d)
         # Unfold: extract sliding window for each position
-        x_unf = x_pad.unfold(2, 2*w+1, 1)    # (B, H, n, d, 2w+1)
-        return x_unf.permute(0, 1, 2, 4, 3)   # (B, H, n, 2w+1, d)
+        x_unf = x_pad.unfold(2, 2 * w + 1, 1)  # (B, H, n, d, 2w+1)
+        return x_unf.permute(0, 1, 2, 4, 3)  # (B, H, n, 2w+1, d)
 
     def forward(
         self,
         x: torch.Tensor,
-        mask: Optional[torch.Tensor] = None,
+        mask: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """
         Args:
@@ -94,7 +93,7 @@ class SlidingWindowAttention(nn.Module):
         H, dh, w = self.n_heads, self.d_head, self.window
 
         def _proj_reshape(proj: nn.Linear, t: torch.Tensor) -> torch.Tensor:
-            return cast(torch.Tensor, proj(t).view(B, n, H, dh).permute(0, 2, 1, 3))
+            return cast("torch.Tensor", proj(t).view(B, n, H, dh).permute(0, 2, 1, 3))
 
         Q = _proj_reshape(self.q_proj, x)
         K = _proj_reshape(self.k_proj, x)
@@ -103,15 +102,13 @@ class SlidingWindowAttention(nn.Module):
         K_win = self._pad_and_unfold(K)
         V_win = self._pad_and_unfold(V)
 
-        scores = torch.matmul(
-            Q.unsqueeze(-2), K_win.transpose(-1, -2)
-        ).squeeze(-2) / self.scale
+        scores = torch.matmul(Q.unsqueeze(-2), K_win.transpose(-1, -2)).squeeze(-2) / self.scale
 
         scores = scores + self.rel_pos_bias.unsqueeze(0).unsqueeze(2)
 
         if mask is not None:
             mask_win = F.pad(mask.float(), (w, w), value=1.0)
-            mask_win = mask_win.unfold(1, 2*w+1, 1)
+            mask_win = mask_win.unfold(1, 2 * w + 1, 1)
             mask_win = mask_win.unsqueeze(1)
             scores = scores.masked_fill(mask_win.bool(), float("-inf"))
 
@@ -120,12 +117,13 @@ class SlidingWindowAttention(nn.Module):
 
         out = torch.matmul(attn.unsqueeze(-2), V_win).squeeze(-2)
         out = out.permute(0, 2, 1, 3).reshape(B, n, self.d_model)
-        return cast(torch.Tensor, self.out(out))
+        return cast("torch.Tensor", self.out(out))
 
 
 # ---------------------------------------------------------------------------
 # 2. Linear Attention — O(n·d) via ELU kernel
 # ---------------------------------------------------------------------------
+
 
 class LinearAttention(nn.Module):
     """
@@ -144,26 +142,26 @@ class LinearAttention(nn.Module):
         assert d_model % n_heads == 0
         self.d_model = d_model
         self.n_heads = n_heads
-        self.d_head  = d_model // n_heads
-        self.eps     = eps
+        self.d_head = d_model // n_heads
+        self.eps = eps
 
         self.q_proj = nn.Linear(d_model, d_model, bias=False)
         self.k_proj = nn.Linear(d_model, d_model, bias=False)
         self.v_proj = nn.Linear(d_model, d_model, bias=False)
-        self.out    = nn.Linear(d_model, d_model, bias=False)
-        self.drop   = nn.Dropout(dropout)
+        self.out = nn.Linear(d_model, d_model, bias=False)
+        self.drop = nn.Dropout(dropout)
 
     @staticmethod
     def _kernel(x: torch.Tensor) -> torch.Tensor:
         """ELU+1 feature map — positive and expressive."""
         return F.elu(x) + 1.0
 
-    def forward(self, x: torch.Tensor, mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
         B, n, _ = x.shape
         H, dh = self.n_heads, self.d_head
 
         def _proj(proj: nn.Linear, t: torch.Tensor) -> torch.Tensor:
-            return cast(torch.Tensor, proj(t).view(B, n, H, dh).permute(0, 2, 1, 3))
+            return cast("torch.Tensor", proj(t).view(B, n, H, dh).permute(0, 2, 1, 3))
 
         Q = self._kernel(_proj(self.q_proj, x))
         K = self._kernel(_proj(self.k_proj, x))
@@ -174,18 +172,19 @@ class LinearAttention(nn.Module):
             K = K * pad_mask
             V = V * pad_mask
 
-        KV    = torch.einsum("bhnk,bhnv->bhkv", K, V)
+        KV = torch.einsum("bhnk,bhnv->bhkv", K, V)
         K_sum = K.sum(dim=2)
-        num   = torch.einsum("bhnk,bhkv->bhnv", Q, KV)
-        den   = (Q * K_sum.unsqueeze(2)).sum(dim=-1, keepdim=True) + self.eps
+        num = torch.einsum("bhnk,bhkv->bhnv", Q, KV)
+        den = (Q * K_sum.unsqueeze(2)).sum(dim=-1, keepdim=True) + self.eps
 
         out = (num / den).permute(0, 2, 1, 3).reshape(B, n, self.d_model)
-        return cast(torch.Tensor, self.out(self.drop(out)))
+        return cast("torch.Tensor", self.out(self.drop(out)))
 
 
 # ---------------------------------------------------------------------------
 # 3. Hybrid Sparse Attention — learned gate between local and global
 # ---------------------------------------------------------------------------
+
 
 class HybridSparseAttention(nn.Module):
     """
@@ -205,14 +204,14 @@ class HybridSparseAttention(nn.Module):
         dropout: float = 0.1,
     ):
         super().__init__()
-        self.local_attn  = SlidingWindowAttention(d_model, n_heads, window, dropout)
+        self.local_attn = SlidingWindowAttention(d_model, n_heads, window, dropout)
         self.global_attn = LinearAttention(d_model, n_heads, dropout)
         # Per-head gate — initialized to 0.5 (balanced blend)
         self.gate = nn.Parameter(torch.full((1, 1, d_model), 0.5))
         self.norm = nn.LayerNorm(d_model)
 
-    def forward(self, x: torch.Tensor, mask: Optional[torch.Tensor] = None) -> torch.Tensor:
-        local   = self.local_attn(x, mask)
+    def forward(self, x: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
+        local = self.local_attn(x, mask)
         global_ = self.global_attn(x, mask)
         α = torch.sigmoid(self.gate)
-        return cast(torch.Tensor, self.norm(α * local + (1 - α) * global_))
+        return cast("torch.Tensor", self.norm(α * local + (1 - α) * global_))

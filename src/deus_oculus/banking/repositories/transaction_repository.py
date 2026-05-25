@@ -69,10 +69,7 @@ class TransactionRepository:
     ) -> list[Transaction]:
         models = (
             self._session.query(TransactionModel)
-            .filter(
-                (TransactionModel.source_account_id == account_id)
-                | (TransactionModel.dest_account_id == account_id)
-            )
+            .filter((TransactionModel.source_account_id == account_id) | (TransactionModel.dest_account_id == account_id))
             .order_by(TransactionModel.created_at.desc())
             .limit(limit)
             .offset(offset)
@@ -138,11 +135,7 @@ class TransactionRepository:
         return self._session.query(TransactionModel).filter_by(status=status.value).count()  # type: ignore[no-any-return]
 
     def sum_amount_by_status(self, status: TransactionStatus) -> Decimal:
-        result = (
-            self._session.query(TransactionModel.amount)
-            .filter_by(status=status.value)
-            .all()
-        )
+        result = self._session.query(TransactionModel.amount).filter_by(status=status.value).all()
         if not result:
             return Decimal(0)
         return sum((Decimal(str(r[0])) for r in result), Decimal(0))

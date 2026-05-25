@@ -44,10 +44,7 @@ class PaymentService:
     def _check_daily_limit(self, account_id: str, amount: Decimal, limit: Decimal) -> None:
         current = self._daily_volumes.get(account_id, Decimal("0.00"))
         if current + amount > limit:
-            raise PaymentLimitExceededError(
-                f"Daily limit exceeded for account {account_id}: "
-                f"current {current} + {amount} > {limit}"
-            )
+            raise PaymentLimitExceededError(f"Daily limit exceeded for account {account_id}: current {current} + {amount} > {limit}")
 
     def _track_volume(self, account_id: str, amount: Decimal) -> None:
         current = self._daily_volumes.get(account_id, Decimal("0.00"))

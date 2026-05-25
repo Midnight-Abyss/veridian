@@ -55,13 +55,7 @@ class CustomerRepository:
         return self._to_domain(model)
 
     def list(self, limit: int = 100, offset: int = 0) -> list[Customer]:
-        models = (
-            self._session.query(CustomerModel)
-            .order_by(CustomerModel.created_at.desc())
-            .limit(limit)
-            .offset(offset)
-            .all()
-        )
+        models = self._session.query(CustomerModel).order_by(CustomerModel.created_at.desc()).limit(limit).offset(offset).all()
         return [self._to_domain(m) for m in models]
 
     def update(self, customer: Customer) -> Customer:

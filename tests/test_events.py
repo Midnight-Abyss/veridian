@@ -89,30 +89,50 @@ class TestAsyncEventBus:
 
 class TestDecisionEventHelper:
     def test_block_creates_blocked_topic(self):
-        event = decision_event("t1", "txn-1", "block", {
-            "deterministicDecision": "block",
-            "audit": {"artifactHash": "h1"},
-        })
+        event = decision_event(
+            "t1",
+            "txn-1",
+            "block",
+            {
+                "deterministicDecision": "block",
+                "audit": {"artifactHash": "h1"},
+            },
+        )
         assert event.topic == EventTopic.DECISION_BLOCKED.value
 
     def test_review_creates_reviewed_topic(self):
-        event = decision_event("t1", "txn-1", "review", {
-            "deterministicDecision": "review",
-            "audit": {"artifactHash": "h1"},
-        })
+        event = decision_event(
+            "t1",
+            "txn-1",
+            "review",
+            {
+                "deterministicDecision": "review",
+                "audit": {"artifactHash": "h1"},
+            },
+        )
         assert event.topic == EventTopic.DECISION_REVIEWED.value
 
     def test_allow_creates_generic_topic(self):
-        event = decision_event("t1", "txn-1", "allow", {
-            "deterministicDecision": "allow",
-            "audit": {"artifactHash": "h1"},
-        })
+        event = decision_event(
+            "t1",
+            "txn-1",
+            "allow",
+            {
+                "deterministicDecision": "allow",
+                "audit": {"artifactHash": "h1"},
+            },
+        )
         assert event.topic == EventTopic.DECISION_CREATED.value
 
     def test_event_serialization(self):
-        event = decision_event("t1", "txn-1", "block", {
-            "deterministicDecision": "block",
-            "audit": {"artifactHash": "h1"},
-        })
+        event = decision_event(
+            "t1",
+            "txn-1",
+            "block",
+            {
+                "deterministicDecision": "block",
+                "audit": {"artifactHash": "h1"},
+            },
+        )
         data = event.to_json()
         assert "decision.blocked" in data

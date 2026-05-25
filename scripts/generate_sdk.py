@@ -40,10 +40,7 @@ def generate_python_sdk() -> bool:
 
     try:
         subprocess.run(
-            ["openapi-python-client", "generate",
-             "--path", str(SPEC_PATH),
-             "--output-path", str(out_dir),
-             "--config", "{}"],
+            ["openapi-python-client", "generate", "--path", str(SPEC_PATH), "--output-path", str(out_dir), "--config", "{}"],
             check=True,
             capture_output=True,
         )
@@ -64,45 +61,45 @@ def _generate_minimal_python_client(out_dir: Path) -> bool:
 
     lines = [
         '"""Auto-generated Deus Oculus API client.',
-        '',
-        f'Generated from OpenAPI {info.get("version", "unknown")}.',
-        f'Title: {info.get("title", "")}',
+        "",
+        f"Generated from OpenAPI {info.get('version', 'unknown')}.",
+        f"Title: {info.get('title', '')}",
         '"""',
-        '',
-        'from __future__ import annotations',
-        '',
-        'import json',
-        'from dataclasses import dataclass',
-        'from typing import Any',
-        'from urllib.request import Request, urlopen',
-        '',
-        '',
-        '@dataclass',
-        'class DeusOculusClient:',
+        "",
+        "from __future__ import annotations",
+        "",
+        "import json",
+        "from dataclasses import dataclass",
+        "from typing import Any",
+        "from urllib.request import Request, urlopen",
+        "",
+        "",
+        "@dataclass",
+        "class DeusOculusClient:",
         '    """Minimal typed client for the Deus Oculus Decision API."""',
-        '',
-        '    base_url: str',
+        "",
+        "    base_url: str",
         '    jwt_token: str = ""',
         '    api_key: str = ""',
-        '    timeout: int = 30',
-        '',
-        '    def _headers(self, tenant_id: str) -> dict[str, str]:',
-        '        headers = {',
+        "    timeout: int = 30",
+        "",
+        "    def _headers(self, tenant_id: str) -> dict[str, str]:",
+        "        headers = {",
         '            "Content-Type": "application/json",',
         '            "X-Tenant-Id": tenant_id,',
-        '        }',
-        '        if self.jwt_token:',
+        "        }",
+        "        if self.jwt_token:",
         '            headers["Authorization"] = f"Bearer {self.jwt_token}"',
-        '        if self.api_key:',
+        "        if self.api_key:",
         '            headers["X-API-Key"] = self.api_key',
-        '        return headers',
-        '',
-        '    def _request(self, method: str, path: str, headers: dict[str, str], body: dict | None = None) -> dict[str, Any]:',
-        '        data = json.dumps(body).encode() if body else None',
+        "        return headers",
+        "",
+        "    def _request(self, method: str, path: str, headers: dict[str, str], body: dict | None = None) -> dict[str, Any]:",
+        "        data = json.dumps(body).encode() if body else None",
         '        req = Request(f"{self.base_url}{path}", data=data, headers=headers, method=method)',
-        '        with urlopen(req, timeout=self.timeout) as resp:',
-        '            return json.loads(resp.read())',
-        '',
+        "        with urlopen(req, timeout=self.timeout) as resp:",
+        "            return json.loads(resp.read())",
+        "",
     ]
 
     # Generate methods for each path
@@ -111,29 +108,33 @@ def _generate_minimal_python_client(out_dir: Path) -> bool:
             if method in ("parameters", "servers"):
                 continue
             func_name = details.get("summary", path).lower().replace(" ", "_").replace("/", "_").replace("-", "_")
-            func_name = ''.join(c for c in func_name if c.isalnum() or c == '_').strip('_')
+            func_name = "".join(c for c in func_name if c.isalnum() or c == "_").strip("_")
 
             if method.upper() in ("POST",):
-                lines.extend([
-                    f'    def {func_name}(self, tenant_id: str, payload: dict[str, Any]) -> dict[str, Any]:',
-                    f'        """POST {path} — {details.get("summary", "")}"""',
-                    f'        return self._request("POST", "{path}", self._headers(tenant_id), payload)',
-                    '',
-                ])
+                lines.extend(
+                    [
+                        f"    def {func_name}(self, tenant_id: str, payload: dict[str, Any]) -> dict[str, Any]:",
+                        f'        """POST {path} — {details.get("summary", "")}"""',
+                        f'        return self._request("POST", "{path}", self._headers(tenant_id), payload)',
+                        "",
+                    ]
+                )
             elif method.upper() in ("GET",):
-                lines.extend([
-                    f'    def {func_name}(self, tenant_id: str = "", **params: Any) -> dict[str, Any]:',
-                    f'        """GET {path} — {details.get("summary", "")}"""',
-                    '        qs = "&".join(f"{k}={v}" for k, v in params.items()) if params else ""',
-                    f'        url = "{path}" + (f"?{{qs}}" if qs else "")',
-                    '        return self._request("GET", url, self._headers(tenant_id))',
-                    '',
-                ])
+                lines.extend(
+                    [
+                        f'    def {func_name}(self, tenant_id: str = "", **params: Any) -> dict[str, Any]:',
+                        f'        """GET {path} — {details.get("summary", "")}"""',
+                        '        qs = "&".join(f"{k}={v}" for k, v in params.items()) if params else ""',
+                        f'        url = "{path}" + (f"?{{qs}}" if qs else "")',
+                        '        return self._request("GET", url, self._headers(tenant_id))',
+                        "",
+                    ]
+                )
 
-    lines.append('')
+    lines.append("")
 
     client_path = out_dir / "client.py"
-    client_path.write_text('\n'.join(lines))
+    client_path.write_text("\n".join(lines))
     init_path = out_dir / "__init__.py"
     init_path.write_text('from .client import DeusOculusClient\n\n__all__ = ["DeusOculusClient"]\n')
     print(f"  ✅ Minimal Python client generated at {client_path}")
@@ -155,11 +156,19 @@ def generate_typescript_sdk() -> bool:
 
     try:
         subprocess.run(
-            ["npx", "-y", "@openapitools/openapi-generator-cli", "generate",
-             "-i", str(SPEC_PATH),
-             "-g", "typescript-fetch",
-             "-o", str(out_dir),
-             "--skip-validate-spec"],
+            [
+                "npx",
+                "-y",
+                "@openapitools/openapi-generator-cli",
+                "generate",
+                "-i",
+                str(SPEC_PATH),
+                "-g",
+                "typescript-fetch",
+                "-o",
+                str(out_dir),
+                "--skip-validate-spec",
+            ],
             check=True,
             capture_output=True,
             timeout=120,
@@ -177,58 +186,58 @@ def _generate_minimal_typescript_client(out_dir: Path) -> bool:
         spec = json.load(f)
 
     ts = [
-        '// Auto-generated Deus Oculus API client',
-        f'// OpenAPI version: {spec.get("info", {}).get("version", "unknown")}',
-        '',
-        'export interface DecisionResult {',
+        "// Auto-generated Deus Oculus API client",
+        f"// OpenAPI version: {spec.get('info', {}).get('version', 'unknown')}",
+        "",
+        "export interface DecisionResult {",
         '  deterministicDecision: "allow" | "review" | "block";',
         '  finalDecision: "allow" | "review" | "block";',
-        '  audit: { hashAlgo: string; artifactHash: string };',
-        '  idempotent?: boolean;',
-        '}',
-        '',
-        'export class DeusOculusClient {',
-        '  constructor(',
-        '    private baseUrl: string,',
+        "  audit: { hashAlgo: string; artifactHash: string };",
+        "  idempotent?: boolean;",
+        "}",
+        "",
+        "export class DeusOculusClient {",
+        "  constructor(",
+        "    private baseUrl: string,",
         '    private token: string = "",',
         '    private apiKey: string = ""',
-        '  ) {}',
-        '',
-        '  private headers(tenantId: string): Record<string, string> {',
-        '    const h: Record<string, string> = {',
+        "  ) {}",
+        "",
+        "  private headers(tenantId: string): Record<string, string> {",
+        "    const h: Record<string, string> = {",
         '      "Content-Type": "application/json",',
         '      "X-Tenant-Id": tenantId,',
-        '    };',
+        "    };",
         '    if (this.token) h["Authorization"] = `Bearer ${this.token}`;',
         '    if (this.apiKey) h["X-API-Key"] = this.apiKey;',
-        '    return h;',
-        '  }',
-        '',
-        '  async evaluate(tenantId: string, payload: Record<string, unknown>): Promise<DecisionResult> {',
-        '    const resp = await fetch(`${this.baseUrl}/v1/decisions`, {',
+        "    return h;",
+        "  }",
+        "",
+        "  async evaluate(tenantId: string, payload: Record<string, unknown>): Promise<DecisionResult> {",
+        "    const resp = await fetch(`${this.baseUrl}/v1/decisions`, {",
         '      method: "POST",',
-        '      headers: this.headers(tenantId),',
-        '      body: JSON.stringify(payload),',
-        '    });',
-        '    return resp.json();',
-        '  }',
-        '',
-        '  async getDecision(tenantId: string, transactionId: string): Promise<DecisionResult> {',
-        '    const resp = await fetch(`${this.baseUrl}/v1/decisions?transactionId=${transactionId}`, {',
-        '      headers: this.headers(tenantId),',
-        '    });',
-        '    return resp.json();',
-        '  }',
-        '',
-        '  async health(): Promise<{ status: string }> {',
-        '    const resp = await fetch(`${this.baseUrl}/health`);',
-        '    return resp.json();',
-        '  }',
-        '}',
-        '',
+        "      headers: this.headers(tenantId),",
+        "      body: JSON.stringify(payload),",
+        "    });",
+        "    return resp.json();",
+        "  }",
+        "",
+        "  async getDecision(tenantId: string, transactionId: string): Promise<DecisionResult> {",
+        "    const resp = await fetch(`${this.baseUrl}/v1/decisions?transactionId=${transactionId}`, {",
+        "      headers: this.headers(tenantId),",
+        "    });",
+        "    return resp.json();",
+        "  }",
+        "",
+        "  async health(): Promise<{ status: string }> {",
+        "    const resp = await fetch(`${this.baseUrl}/health`);",
+        "    return resp.json();",
+        "  }",
+        "}",
+        "",
     ]
 
-    (out_dir / "index.ts").write_text('\n'.join(ts))
+    (out_dir / "index.ts").write_text("\n".join(ts))
     print(f"  ✅ Minimal TypeScript client generated at {out_dir / 'index.ts'}")
     return True
 

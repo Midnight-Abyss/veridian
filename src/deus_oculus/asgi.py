@@ -34,17 +34,21 @@ from .repositories import (
 
 try:
     from .guardrails import validate_request_text as _scan_request
+
     _GUARDRAILS_AVAILABLE = True
 except ImportError:
     _GUARDRAILS_AVAILABLE = False
+
     def _scan_request(text: str) -> list:  # type: ignore[misc]
         return []
+
 
 _log = get_logger("deus_oculus.asgi")
 
 # ---------------------------------------------------------------------------
 # App factory
 # ---------------------------------------------------------------------------
+
 
 def create_app(config: ServiceConfig) -> FastAPI:
     validate_service_config(config)
@@ -58,6 +62,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
     # --- Defense orchestrator (fail-open) ---
     try:
         from .defense import DefenseOrchestrator
+
         _defense: Any = DefenseOrchestrator()
     except ImportError:
         _defense = None
@@ -67,25 +72,26 @@ def create_app(config: ServiceConfig) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        _log.info("server_starting", extra={
-            "service": "deus-oculus",
-            "version": "0.4.0",
-            "host": config.host,
-            "port": config.port,
-            "db_backend": config.db_backend,
-        })
+        _log.info(
+            "server_starting",
+            extra={
+                "service": "deus-oculus",
+                "version": "0.4.0",
+                "host": config.host,
+                "port": config.port,
+                "db_backend": config.db_backend,
+            },
+        )
         yield
         _log.info("server_stopping")
         if hasattr(repo, "close"):
-            try:
+            with suppress(Exception):
                 repo.close()
-            except Exception:
-                pass
 
     app = FastAPI(
         title="Deus Oculus",
         version="0.4.0",
-        docs_url=None,   # disable swagger UI in prod
+        docs_url=None,  # disable swagger UI in prod
         redoc_url=None,
         lifespan=lifespan,
     )
@@ -126,11 +132,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
         legacy_ctx: AuthContext | None = None
         with suppress(RuntimeError):
             legacy_ctx = build_legacy_auth_context(config)
-        if (
-            ctx is None
-            and legacy_ctx is not None
-            and request.headers.get(config.legacy_api_key_header, "") == config.api_key
-        ):
+        if ctx is None and legacy_ctx is not None and request.headers.get(config.legacy_api_key_header, "") == config.api_key:
             ctx = legacy_ctx
 
         if ctx is not None:
@@ -179,11 +181,14 @@ def create_app(config: ServiceConfig) -> FastAPI:
             if _defense is not None:
                 try:
                     from .defense import ThreatEvent, ThreatType
-                    _defense.record_event(ThreatEvent(
-                        event_type=ThreatType.RATE_LIMIT_HIT,
-                        source_ip=request.client.host if request.client else "",
-                        tenant_id=tenant_id,
-                    ))
+
+                    _defense.record_event(
+                        ThreatEvent(
+                            event_type=ThreatType.RATE_LIMIT_HIT,
+                            source_ip=request.client.host if request.client else "",
+                            tenant_id=tenant_id,
+                        )
+                    )
                 except ImportError:
                     pass
             raise HTTPException(
@@ -326,10 +331,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
             existing["idempotent"] = True
             return _ok(existing, request_id)
 
-        ai_enforcement = (
-            request.headers.get("X-AI-Enforcement", "false").lower() == "true"
-            or config.default_ai_enforcement
-        )
+        ai_enforcement = request.headers.get("X-AI-Enforcement", "false").lower() == "true" or config.default_ai_enforcement
 
         # Guardrail: scan all free-text string fields for injection
         for _field_val in payload.values():
@@ -345,7 +347,8 @@ def create_app(config: ServiceConfig) -> FastAPI:
 
         try:
             repo.save_decision(
-                tenant_id, tx_id,
+                tenant_id,
+                tx_id,
                 clone_payload(payload),
                 clone_payload(result),
                 actor_sub=ctx.subject,
@@ -384,10 +387,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
         if len(items) > config.max_batch_items:
             return _error("batch_too_large", f"max {config.max_batch_items} items per batch", 400, request_id)
 
-        ai_enforcement = (
-            request.headers.get("X-AI-Enforcement", "false").lower() == "true"
-            or config.default_ai_enforcement
-        )
+        ai_enforcement = request.headers.get("X-AI-Enforcement", "false").lower() == "true" or config.default_ai_enforcement
 
         out_items: list[dict[str, Any]] = []
         saved = failed = 0
@@ -418,7 +418,8 @@ def create_app(config: ServiceConfig) -> FastAPI:
                 continue
             try:
                 repo.save_decision(
-                    tenant_id, tx_id,
+                    tenant_id,
+                    tx_id,
                     clone_payload(item),
                     clone_payload(decision),
                     actor_sub=ctx.subject,
@@ -429,7 +430,16 @@ def create_app(config: ServiceConfig) -> FastAPI:
                     replay["idempotent"] = True
                     out_items.append({"index": idx, "transactionId": tx_id, "result": replay})
                 else:
-                    out_items.append({"index": idx, "transactionId": tx_id, "error": {"code": "idempotency_conflict_unresolved", "message": "concurrent decision write could not be replayed"}})
+                    out_items.append(
+                        {
+                            "index": idx,
+                            "transactionId": tx_id,
+                            "error": {
+                                "code": "idempotency_conflict_unresolved",
+                                "message": "concurrent decision write could not be replayed",
+                            },
+                        }
+                    )
                     failed += 1
                 continue
             except RepositoryError as exc:
@@ -449,6 +459,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
 # ---------------------------------------------------------------------------
 # CLI entrypoint
 # ---------------------------------------------------------------------------
+
 
 def run() -> None:
     """Entrypoint for ``deus-oculus-server`` CLI script."""

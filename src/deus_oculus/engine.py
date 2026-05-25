@@ -20,6 +20,7 @@ from .rules import RuleEngine
 
 try:
     from .guardrails import build_few_shot_prompt, validate_ai_output
+
     _GUARDRAILS_AVAILABLE = True
 except ImportError:
     _GUARDRAILS_AVAILABLE = False
@@ -28,8 +29,8 @@ Decision = str
 SERVER_DERIVED_ONLY_FIELDS = frozenset({"deterministicDecision"})
 
 # Cascading thresholds
-BLOCK_THRESHOLD = 0.85      # immediate block, no AI consultation
-REVIEW_THRESHOLD = 0.60     # review zone: AI advisory escalation
+BLOCK_THRESHOLD = 0.85  # immediate block, no AI consultation
+REVIEW_THRESHOLD = 0.60  # review zone: AI advisory escalation
 REVIEW_HALT_WINDOW_SECONDS = 300  # 5-minute halt window for review decisions
 
 REQUIRED_FIELDS = (
@@ -100,11 +101,7 @@ def _compute_score_from_rules(rule_signals: list[Any]) -> float:
     total_weight = sum(float(sig.get("weight", 0.0)) for sig in rule_signals)
     if total_weight == 0.0:
         return 0.0
-    triggered_weight = sum(
-        float(sig.get("weight", 0.0))
-        for sig in rule_signals
-        if sig.get("triggered") is True
-    )
+    triggered_weight = sum(float(sig.get("weight", 0.0)) for sig in rule_signals if sig.get("triggered") is True)
     return min(1.0, triggered_weight / total_weight)
 
 
@@ -202,9 +199,7 @@ def _validate_envelope(envelope: dict[str, Any]) -> None:
 
     server_derived_fields = sorted(set(envelope) & SERVER_DERIVED_ONLY_FIELDS)
     if server_derived_fields:
-        raise ValueError(
-            f"{', '.join(server_derived_fields)} is server-derived output and must not be supplied in request payloads"
-        )
+        raise ValueError(f"{', '.join(server_derived_fields)} is server-derived output and must not be supplied in request payloads")
 
     _validate_against_schema(_decision_request_contract(), envelope)
 
@@ -242,10 +237,12 @@ def evaluate_transaction(envelope: dict[str, Any], ai_enforcement: bool = False)
     elif cascade_tier == "escalate":
         # Complex anomaly: validate AI output through guardrails before using it.
         if _GUARDRAILS_AVAILABLE and isinstance(ai_raw_score, (int, float)):
-            guardrail_result = validate_ai_output({
-                "riskScore": ai_raw_score,
-                "justification": ai.get("reasons", ["AI advisory"])[0] if ai.get("reasons") else "AI advisory",
-            })
+            guardrail_result = validate_ai_output(
+                {
+                    "riskScore": ai_raw_score,
+                    "justification": ai.get("reasons", ["AI advisory"])[0] if ai.get("reasons") else "AI advisory",
+                }
+            )
             if guardrail_result.passed and guardrail_result.sanitized_output is not None:
                 validated = guardrail_result.sanitized_output
                 ai_raw_score = validated.risk_score
@@ -315,8 +312,7 @@ def evaluate_with_rules(envelope: dict[str, Any], ai_enforcement: bool = False) 
             "triggeredRules": rule_result.triggered_rules,
             "reasons": rule_result.reasons,
             "typologyScores": [
-                {"name": ts.name, "score": ts.score, "triggeredRules": ts.triggered_rules}
-                for ts in rule_result.typology_scores
+                {"name": ts.name, "score": ts.score, "triggeredRules": ts.triggered_rules} for ts in rule_result.typology_scores
             ],
         },
     }

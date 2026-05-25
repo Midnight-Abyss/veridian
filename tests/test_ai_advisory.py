@@ -38,19 +38,19 @@ class TestFeatureExtractor:
 
     def test_triggered_ratio(self):
         extractor = FeatureExtractor()
-        features = extractor.extract(_envelope(
-            rule_signals=[
-                {"ruleId": "r1", "triggered": True},
-                {"ruleId": "r2", "triggered": False},
-            ]
-        ))
+        features = extractor.extract(
+            _envelope(
+                rule_signals=[
+                    {"ruleId": "r1", "triggered": True},
+                    {"ruleId": "r2", "triggered": False},
+                ]
+            )
+        )
         assert features["triggered_ratio"] == 0.5
 
     def test_typology_aggregation(self):
         extractor = FeatureExtractor()
-        features = extractor.extract(_envelope(
-            typologies=[{"name": "a", "score": 0.8}, {"name": "b", "score": 0.4}]
-        ))
+        features = extractor.extract(_envelope(typologies=[{"name": "a", "score": 0.8}, {"name": "b", "score": 0.4}]))
         assert features["max_typology_score"] == 0.8
         assert features["avg_typology_score"] == pytest.approx(0.6)
 
@@ -64,12 +64,14 @@ class TestHeuristicModelBackend:
 
     def test_high_score_produces_reasons(self):
         backend = HeuristicModelBackend()
-        score, reasons = backend.predict({
-            "deterministic_score": 0.9,
-            "max_typology_score": 0.8,
-            "triggered_ratio": 0.6,
-            "avg_typology_score": 0.5,
-        })
+        score, reasons = backend.predict(
+            {
+                "deterministic_score": 0.9,
+                "max_typology_score": 0.8,
+                "triggered_ratio": 0.6,
+                "avg_typology_score": 0.5,
+            }
+        )
         assert score > 0.5
         assert len(reasons) >= 2
 
@@ -100,16 +102,17 @@ class TestAIAdvisoryService:
 
     def test_gated_influence_high_score(self):
         service = AIAdvisoryService(mode=AIMode.GATED, model_backend=HeuristicModelBackend())
-        output = service.score(_envelope(
-            det_score=0.99,
-            typologies=[{"name": "a", "score": 0.98}, {"name": "b", "score": 0.95}],
-            rule_signals=[{"ruleId": f"r{i}", "triggered": True} for i in range(5)],
-        ))
+        output = service.score(
+            _envelope(
+                det_score=0.99,
+                typologies=[{"name": "a", "score": 0.98}, {"name": "b", "score": 0.95}],
+                rule_signals=[{"ruleId": f"r{i}", "triggered": True} for i in range(5)],
+            )
+        )
         # Ensemble (ONNX/heuristic + FraudFormer transformer) must flag high risk
         assert output.risk_score >= 0.60, f"Expected risk ≥ 0.60, got {output.risk_score}"
         assert output.suggested_decision in ("review", "block")
         assert service.should_influence_decision(output) is True
-
 
     def test_gated_no_influence_low_score(self):
         service = AIAdvisoryService(mode=AIMode.GATED, model_backend=HeuristicModelBackend())
@@ -128,7 +131,9 @@ class TestONNXModelBackend:
     @pytest.fixture
     def onnx_service(self):
         from pathlib import Path
+
         from deus_oculus.architecture.ai_advisory import ONNXModelBackend
+
         # Try to find the model in common locations
         possible = [
             Path("models/fraud_model.onnx"),
@@ -144,6 +149,7 @@ class TestONNXModelBackend:
     def test_onnx_model_loads(self, onnx_service):
         """ONNX session must be loaded, not falling back to heuristic."""
         from deus_oculus.architecture.ai_advisory import ONNXModelBackend
+
         assert isinstance(onnx_service.model_backend, ONNXModelBackend)
         assert onnx_service.model_backend.session is not None
 

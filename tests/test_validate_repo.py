@@ -52,7 +52,6 @@ class ValidateRepoSchemaTests(unittest.TestCase):
         with self.assertRaisesRegex(vr.SchemaValidationError, "must not reuse Authorization"):
             vr.validate_auth_configuration_safety(broken)
 
-
     def test_request_runtime_acceptance_matrix_includes_new_invalid_baselines(self):
         scenarios = vr.invalid_request_scenarios(self.example)
 
@@ -103,9 +102,7 @@ class ValidateRepoSchemaTests(unittest.TestCase):
     def test_openapi_runtime_alignment_rejects_missing_required_query_parameter(self):
         broken = json.loads(json.dumps(self.openapi))
         broken["paths"]["/v1/decisions"]["get"]["parameters"] = [
-            parameter
-            for parameter in broken["paths"]["/v1/decisions"]["get"]["parameters"]
-            if parameter["name"] != "transactionId"
+            parameter for parameter in broken["paths"]["/v1/decisions"]["get"]["parameters"] if parameter["name"] != "transactionId"
         ]
         with self.assertRaisesRegex(vr.SchemaValidationError, "missing query parameter 'transactionId'"):
             vr.validate_openapi_runtime_contract_alignment(broken)

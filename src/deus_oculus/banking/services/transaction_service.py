@@ -41,10 +41,7 @@ class TransactionService:
         return None
 
     def list_transactions(self, account_id: str, limit: int = 50) -> list[Transaction]:
-        txs = [
-            t for t in self._transactions.values()
-            if t.source_account_id == account_id or t.dest_account_id == account_id
-        ]
+        txs = [t for t in self._transactions.values() if t.source_account_id == account_id or t.dest_account_id == account_id]
         txs.sort(key=lambda t: t.created_at, reverse=True)
         return txs[:limit]
 
@@ -64,9 +61,7 @@ class TransactionService:
             if idempotency_key in self._idempotency_keys:
                 existing = self._transactions[self._idempotency_keys[idempotency_key]]
                 if existing.status == TransactionStatus.PENDING:
-                    raise IdempotencyConflictError(
-                        f"Idempotency key {idempotency_key} already in use by pending transaction"
-                    )
+                    raise IdempotencyConflictError(f"Idempotency key {idempotency_key} already in use by pending transaction")
                 return existing
 
         transaction = Transaction(

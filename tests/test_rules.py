@@ -20,6 +20,7 @@ from deus_oculus.rules import (
 
 # ------------------------------------------------------------------ helpers
 
+
 def _envelope(
     det_score: float = 0.5,
     typologies: list | None = None,
@@ -36,6 +37,7 @@ def _envelope(
 
 # ------------------------------------------------------------------ VelocityRule
 
+
 class TestVelocityRule:
     def test_not_triggered_when_absent(self):
         rule = VelocityRule()
@@ -45,21 +47,18 @@ class TestVelocityRule:
         assert sig.weight == 0.0
 
     def test_triggered_by_signal(self):
-        sig = VelocityRule().evaluate(_envelope(
-            rule_signals=[{"ruleId": "velocity-24h", "triggered": True, "weight": 1.5}]
-        ))
+        sig = VelocityRule().evaluate(_envelope(rule_signals=[{"ruleId": "velocity-24h", "triggered": True, "weight": 1.5}]))
         assert sig.triggered is True
         assert sig.weight == 1.5
         assert "velocity" in sig.reason.lower()
 
     def test_not_triggered_explicitly(self):
-        sig = VelocityRule().evaluate(_envelope(
-            rule_signals=[{"ruleId": "velocity-24h", "triggered": False}]
-        ))
+        sig = VelocityRule().evaluate(_envelope(rule_signals=[{"ruleId": "velocity-24h", "triggered": False}]))
         assert sig.triggered is False
 
 
 # ------------------------------------------------------------------ AmountThresholdRule
+
 
 class TestAmountThresholdRule:
     def test_below_threshold(self):
@@ -80,59 +79,53 @@ class TestAmountThresholdRule:
 
 # ------------------------------------------------------------------ GeographicAnomalyRule
 
+
 class TestGeographicAnomalyRule:
     def test_no_typologies(self):
         sig = GeographicAnomalyRule().evaluate(_envelope())
         assert sig.triggered is False
 
     def test_triggered_by_geo_typology(self):
-        sig = GeographicAnomalyRule().evaluate(_envelope(
-            typologies=[{"name": "geographic", "score": 0.8}]
-        ))
+        sig = GeographicAnomalyRule().evaluate(_envelope(typologies=[{"name": "geographic", "score": 0.8}]))
         assert sig.triggered is True
         assert "geographic" in sig.reason.lower()
 
     def test_below_threshold(self):
-        sig = GeographicAnomalyRule().evaluate(_envelope(
-            typologies=[{"name": "geographic", "score": 0.3}]
-        ))
+        sig = GeographicAnomalyRule().evaluate(_envelope(typologies=[{"name": "geographic", "score": 0.3}]))
         assert sig.triggered is False
 
 
 # ------------------------------------------------------------------ TimePatternRule
+
 
 class TestTimePatternRule:
     def test_no_typologies(self):
         assert TimePatternRule().evaluate(_envelope()).triggered is False
 
     def test_triggered(self):
-        sig = TimePatternRule().evaluate(_envelope(
-            typologies=[{"name": "time-pattern", "score": 0.9}]
-        ))
+        sig = TimePatternRule().evaluate(_envelope(typologies=[{"name": "time-pattern", "score": 0.9}]))
         assert sig.triggered is True
 
     def test_below_threshold(self):
-        sig = TimePatternRule().evaluate(_envelope(
-            typologies=[{"name": "temporal", "score": 0.5}]
-        ))
+        sig = TimePatternRule().evaluate(_envelope(typologies=[{"name": "temporal", "score": 0.5}]))
         assert sig.triggered is False
 
 
 # ------------------------------------------------------------------ IdentityMismatchRule
+
 
 class TestIdentityMismatchRule:
     def test_no_signals(self):
         assert IdentityMismatchRule().evaluate(_envelope()).triggered is False
 
     def test_triggered(self):
-        sig = IdentityMismatchRule().evaluate(_envelope(
-            rule_signals=[{"ruleId": "identity-mismatch", "triggered": True, "weight": 0.9}]
-        ))
+        sig = IdentityMismatchRule().evaluate(_envelope(rule_signals=[{"ruleId": "identity-mismatch", "triggered": True, "weight": 0.9}]))
         assert sig.triggered is True
         assert sig.weight == 0.9
 
 
 # ------------------------------------------------------------------ TypologyAggregator
+
 
 class TestTypologyAggregator:
     def test_all_untriggered(self):
@@ -168,6 +161,7 @@ class TestTypologyAggregator:
 
 
 # ------------------------------------------------------------------ RuleEngine
+
 
 class TestRuleEngine:
     def test_clean_envelope_low_score(self):
@@ -211,6 +205,7 @@ class TestRuleEngine:
 
 
 # ------------------------------------------------------------------ evaluate_with_rules integration
+
 
 class TestEvaluateWithRulesIntegration:
     """Verify that evaluate_with_rules produces the expected response shape."""

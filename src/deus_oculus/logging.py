@@ -39,6 +39,7 @@ def _get_context() -> dict[str, Any]:
     if not hasattr(_context, "data"):
         _context.data = {}
     from typing import cast
+
     return cast("dict[str, Any]", _context.data)
 
 
@@ -61,12 +62,14 @@ def get_request_id() -> str:
     """Return the current request_id or generate a new one."""
     ctx = _get_context()
     from typing import cast
+
     return cast("str", ctx.get("request_id", str(uuid.uuid4())))
 
 
 # ---------------------------------------------------------------------------
 # JSON Formatter
 # ---------------------------------------------------------------------------
+
 
 class JSONFormatter(logging.Formatter):
     """Formats log records as single-line JSON objects.
@@ -95,16 +98,30 @@ class JSONFormatter(logging.Formatter):
 
         # Merge extra attributes (skip standard LogRecord fields)
         _standard = {
-            "name", "msg", "args", "created", "relativeCreated",
-            "exc_info", "exc_text", "stack_info", "lineno", "funcName",
-            "filename", "module", "pathname", "thread", "threadName",
-            "processName", "process", "levelname", "levelno", "message",
-            "msecs", "taskName",
+            "name",
+            "msg",
+            "args",
+            "created",
+            "relativeCreated",
+            "exc_info",
+            "exc_text",
+            "stack_info",
+            "lineno",
+            "funcName",
+            "filename",
+            "module",
+            "pathname",
+            "thread",
+            "threadName",
+            "processName",
+            "process",
+            "levelname",
+            "levelno",
+            "message",
+            "msecs",
+            "taskName",
         }
-        extras = {
-            k: v for k, v in record.__dict__.items()
-            if k not in _standard and not k.startswith("_")
-        }
+        extras = {k: v for k, v in record.__dict__.items() if k not in _standard and not k.startswith("_")}
         if extras:
             entry["extra"] = extras
 

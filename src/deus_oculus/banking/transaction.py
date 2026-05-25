@@ -57,29 +57,22 @@ class Transaction:
 
     def _assert_pending(self) -> None:
         if self.status != TransactionStatus.PENDING:
-            raise InvalidTransactionError(
-                f"Transaction {self.id} is in status {self.status.value}, expected pending"
-            )
+            raise InvalidTransactionError(f"Transaction {self.id} is in status {self.status.value}, expected pending")
 
     def _assert_completed(self) -> None:
         if self.status != TransactionStatus.COMPLETED:
-            raise InvalidTransactionError(
-                f"Transaction {self.id} is in status {self.status.value}, expected completed"
-            )
+            raise InvalidTransactionError(f"Transaction {self.id} is in status {self.status.value}, expected completed")
 
     def _assert_reversible(self) -> None:
         if self.status not in (TransactionStatus.COMPLETED, TransactionStatus.FLAGGED_FRAUD):
-            raise InvalidTransactionError(
-                f"Transaction {self.id} in status {self.status.value} cannot be reversed"
-            )
+            raise InvalidTransactionError(f"Transaction {self.id} in status {self.status.value} cannot be reversed")
 
     def validate(self) -> None:
         if self.amount <= Decimal("0.00"):
             raise InvalidTransactionError("Transaction amount must be positive")
         if self.amount.as_tuple().exponent < -2:  # type: ignore[operator]
             raise InvalidTransactionError("Amount cannot have more than 2 decimal places")
-        if self.type in (TransactionType.TRANSFER, TransactionType.INTERNAL_TRANSFER,
-                         TransactionType.WIRE_OUT, TransactionType.ACH_DEBIT):
+        if self.type in (TransactionType.TRANSFER, TransactionType.INTERNAL_TRANSFER, TransactionType.WIRE_OUT, TransactionType.ACH_DEBIT):
             if not self.source_account_id:
                 raise InvalidTransactionError("Source account required for this transaction type")
             if not self.dest_account_id:
@@ -96,18 +89,14 @@ class Transaction:
 
     def complete(self) -> None:
         if self.status not in (TransactionStatus.PENDING, TransactionStatus.PROCESSING):
-            raise InvalidTransactionError(
-                f"Transaction {self.id} is in status {self.status.value}, cannot complete"
-            )
+            raise InvalidTransactionError(f"Transaction {self.id} is in status {self.status.value}, cannot complete")
         self.status = TransactionStatus.COMPLETED
         self.completed_at = datetime.now(timezone.utc)
         self.reference_number = self.reference_number or self.generate_reference()
 
     def fail(self, reason: str = "") -> None:
         if self.status in (TransactionStatus.COMPLETED, TransactionStatus.REVERSED, TransactionStatus.CANCELLED):
-            raise InvalidTransactionError(
-                f"Transaction {self.id} in status {self.status.value} cannot be failed"
-            )
+            raise InvalidTransactionError(f"Transaction {self.id} in status {self.status.value} cannot be failed")
         self.status = TransactionStatus.FAILED
         self.failed_at = datetime.now(timezone.utc)
         if reason:

@@ -105,12 +105,12 @@ def build_legacy_auth_context(config: ServiceConfig) -> AuthContext | None:
     tenants = set(config.legacy_api_key_allowed_tenants)
 
     from .config import _normalized_legacy_endpoint_restrictions
+
     allowed_endpoints = _normalized_legacy_endpoint_restrictions(config)
 
     if not config.api_key or not scopes or not tenants:
         raise RuntimeError(
-            "legacy API key auth requires api_key, legacy_api_key_allowed_scopes, "
-            "and legacy_api_key_allowed_tenants to be configured"
+            "legacy API key auth requires api_key, legacy_api_key_allowed_scopes, and legacy_api_key_allowed_tenants to be configured"
         )
 
     return AuthContext(

@@ -84,7 +84,9 @@ class EngineTests(unittest.TestCase):
         }
 
         self.assertEqual(out["audit"]["hashAlgo"], "SHA-256")
-        self.assertEqual(out["audit"]["artifactHash"], canonical_json_hash({**expected_artifact, "deterministicScore": out["deterministicScore"]}))
+        self.assertEqual(
+            out["audit"]["artifactHash"], canonical_json_hash({**expected_artifact, "deterministicScore": out["deterministicScore"]})
+        )
 
     def test_validation_rejects_missing_field(self):
         env = self.load_example()

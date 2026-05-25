@@ -198,12 +198,14 @@ class IncidentResponseService:
         return self._incidents[incident_id]
 
     def _add_timeline(self, incident_id: str, event: str, details: str) -> None:
-        self._timeline.append({
-            "incident_id": incident_id,
-            "event": event,
-            "details": details,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        self._timeline.append(
+            {
+                "incident_id": incident_id,
+                "event": event,
+                "details": details,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
 
 
 class SecurityMonitoringService:
@@ -221,15 +223,17 @@ class SecurityMonitoringService:
         incident_type: IncidentType,
         enabled: bool = True,
     ) -> None:
-        self._rules.append({
-            "id": rule_id,
-            "name": name,
-            "condition": condition,
-            "severity": severity.value,
-            "incident_type": incident_type.value,
-            "enabled": enabled,
-            "triggered_count": 0,
-        })
+        self._rules.append(
+            {
+                "id": rule_id,
+                "name": name,
+                "condition": condition,
+                "severity": severity.value,
+                "incident_type": incident_type.value,
+                "enabled": enabled,
+                "triggered_count": 0,
+            }
+        )
 
     def evaluate_event(self, event: dict) -> SecurityIncident | None:
         for rule in self._rules:
@@ -249,12 +253,14 @@ class SecurityMonitoringService:
                     metadata={"rule_id": rule["id"], "event": event},
                 )
 
-                self._alerts.append({
-                    "rule_id": rule["id"],
-                    "incident_id": incident.id,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                    "event": event,
-                })
+                self._alerts.append(
+                    {
+                        "rule_id": rule["id"],
+                        "incident_id": incident.id,
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "event": event,
+                    }
+                )
 
                 self._metrics[rule["id"]] = self._metrics.get(rule["id"], 0) + 1
 

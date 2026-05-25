@@ -33,6 +33,7 @@ class SignalSeverity(Enum):
 @dataclass
 class FederatedSignal:
     """Anonymized intelligence signal for cross-institution sharing."""
+
     signal_id: str
     timestamp: str
     threat_type: str
@@ -112,7 +113,9 @@ class FederationAdapter:
                 if "signal_id" in item and "hashed_indicators" in item:
                     # Verify basic schema
                     valid_count += 1
-                    logger.info("ingested_federated_signal", extra={"signal_id": item["signal_id"], "source": item.get("origin_institution")})
+                    logger.info(
+                        "ingested_federated_signal", extra={"signal_id": item["signal_id"], "source": item.get("origin_institution")}
+                    )
             except Exception:
                 continue
 

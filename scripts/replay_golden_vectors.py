@@ -68,12 +68,10 @@ def replay_vectors(vectors: list[dict]) -> list[str]:
         expected_hash = expected.get("artifactHash")
 
         if actual.get("deterministicDecision") != expected_det:
-            failures.append(
-                f"{name}: deterministicDecision expected={expected_det!r} actual={actual.get('deterministicDecision')!r}"
-            )
+            failures.append(f"{name}: deterministicDecision expected={expected_det!r} actual={actual.get('deterministicDecision')!r}")
         if actual.get("finalDecision") != expected_final:
             failures.append(f"{name}: finalDecision expected={expected_final!r} actual={actual.get('finalDecision')!r}")
-        actual_hash = ((actual.get("audit") or {}).get("artifactHash"))
+        actual_hash = (actual.get("audit") or {}).get("artifactHash")
         if expected_hash is not None and actual_hash != expected_hash:
             failures.append(f"{name}: artifactHash expected={expected_hash!r} actual={actual_hash!r}")
     return failures

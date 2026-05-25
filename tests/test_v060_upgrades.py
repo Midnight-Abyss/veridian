@@ -7,15 +7,16 @@ Covers:
   - XMSSLiteKeypair/XMSSLiteSigner: sign, verify, tamper, exhaustion, round-trip
   - NativeHashPQCBackend: via CryptoOrchestrator
 """
+
 from __future__ import annotations
 
 import pytest
+
 from deus_oculus.architecture.ai_advisory import (
     AIAdvisoryService,
     AICircuitBreaker,
     AIMode,
     FeatureAttributionExplainer,
-    FeatureExtractor,
     HeuristicModelBackend,
 )
 from deus_oculus.architecture.contracts import DecisionEnvelope
@@ -26,10 +27,10 @@ from deus_oculus.xmss_lite import (
     XMSSLiteSigner,
 )
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _envelope(
     det_score: float = 0.5,
@@ -49,8 +50,8 @@ def _envelope(
 # FeatureAttributionExplainer Tests
 # ---------------------------------------------------------------------------
 
-class TestFeatureAttributionExplainer:
 
+class TestFeatureAttributionExplainer:
     def test_loads_without_meta(self):
         """Explainer must initialize even without meta.json (fallback priors)."""
         exp = FeatureAttributionExplainer(meta_path="/nonexistent/path.json")
@@ -87,7 +88,7 @@ class TestFeatureAttributionExplainer:
             "avg_typology_score": 0.95,
             "triggered_ratio": 0.99,
         }
-        reasons, drift = exp.explain(features, score=0.95)
+        reasons, _drift = exp.explain(features, score=0.95)
         assert len(reasons) > 0, "Expected attribution reasons for extreme features"
         # At least one reason should mention a feature label
         combined = " ".join(reasons).lower()
@@ -144,8 +145,8 @@ class TestFeatureAttributionExplainer:
 # AICircuitBreaker Tests
 # ---------------------------------------------------------------------------
 
-class TestAICircuitBreaker:
 
+class TestAICircuitBreaker:
     def test_starts_untripped(self):
         cb = AICircuitBreaker()
         assert cb.is_tripped is False
@@ -196,8 +197,8 @@ class TestAICircuitBreaker:
 # AIAdvisoryService Integration Tests (XAI + CB)
 # ---------------------------------------------------------------------------
 
-class TestAIAdvisoryServiceV6:
 
+class TestAIAdvisoryServiceV6:
     def test_score_includes_drift_field(self):
         """AdvisoryOutput must expose drift_detected field."""
         svc = AIAdvisoryService(mode=AIMode.ADVISORY, model_backend=HeuristicModelBackend())
@@ -255,8 +256,8 @@ class TestAIAdvisoryServiceV6:
 # XMSS-Lite Unit Tests
 # ---------------------------------------------------------------------------
 
-class TestXMSSLite:
 
+class TestXMSSLite:
     @pytest.fixture(scope="class")
     def keypair(self):
         """Generate one keypair for the entire class (expensive ~100ms)."""
@@ -318,7 +319,6 @@ class TestXMSSLite:
 
     def test_exhausted_keypair_raises(self):
         """Keypair exhaustion must raise RuntimeError, not silently fail."""
-        import sys
         kp = XMSSLiteKeypair.generate()
         # Artificially exhaust
         kp._index = 1 << TREE_HEIGHT
@@ -331,12 +331,13 @@ class TestXMSSLite:
 # NativeHashPQCBackend via CryptoOrchestrator
 # ---------------------------------------------------------------------------
 
-class TestNativeHashPQCBackend:
 
+class TestNativeHashPQCBackend:
     @pytest.fixture(scope="class")
     def crypto(self):
         """CryptoOrchestrator that forces NativeHashPQCBackend."""
         from deus_oculus.pqc import CryptoOrchestrator, HybridMode, NativeHashPQCBackend
+
         backend = NativeHashPQCBackend()
         return CryptoOrchestrator(mode=HybridMode.POST_QUANTUM, backend=backend)
 

@@ -191,9 +191,7 @@ ROLE_PERMISSIONS: dict[Role, set[Permission]] = {
         Permission.VIEW_SECURITY,
         Permission.MANAGE_SECURITY,
     },
-    Role.SUPER_ADMIN: {
-        p for p in Permission
-    },
+    Role.SUPER_ADMIN: {p for p in Permission},
 }
 
 SEGREGATION_OF_DUTIES: dict[Role, set[Role]] = {
@@ -253,9 +251,7 @@ class AccessControlService:
 
         for existing_role in current_roles:
             if role in SEGREGATION_OF_DUTIES.get(existing_role, set()):
-                raise SegregationOfDutiesError(
-                    f"Cannot assign {role.value} to user with {existing_role.value} (segregation of duties)"
-                )
+                raise SegregationOfDutiesError(f"Cannot assign {role.value} to user with {existing_role.value} (segregation of duties)")
 
         current_roles.add(role)
         self._role_assignments[user_id] = current_roles
@@ -286,9 +282,7 @@ class AccessControlService:
 
     def require_permission(self, user_id: str, permission: Permission) -> None:
         if not self.check_permission(user_id, permission):
-            raise UnauthorizedError(
-                f"User {user_id} does not have permission {permission.value}"
-            )
+            raise UnauthorizedError(f"User {user_id} does not have permission {permission.value}")
 
     def get_user_permissions(self, user_id: str) -> set[Permission]:
         if user_id not in self._role_assignments:
@@ -326,12 +320,14 @@ class AccessControlService:
         return log[-limit:]
 
     def _log_access(self, user_id: str, permission: str, granted: bool) -> None:
-        self._access_log.append({
-            "user_id": user_id,
-            "permission": permission,
-            "granted": granted,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        self._access_log.append(
+            {
+                "user_id": user_id,
+                "permission": permission,
+                "granted": granted,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        )
 
     def get_compliance_status(self) -> dict:
         return {

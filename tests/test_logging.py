@@ -81,8 +81,5 @@ class TestGetLogger:
         get_logger("test.json")
         # Root logger should have at least one handler with JSONFormatter
         root = logging.getLogger()
-        json_handlers = [
-            h for h in root.handlers
-            if isinstance(h.formatter, JSONFormatter)
-        ]
+        json_handlers = [h for h in root.handlers if isinstance(h.formatter, JSONFormatter)]
         assert len(json_handlers) >= 1

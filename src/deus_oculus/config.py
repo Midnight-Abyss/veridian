@@ -40,13 +40,15 @@ class ServiceConfig:
 
 _DEV_SECRETS = frozenset({"dev-jwt-secret", "dev-api-key", ""})
 
-VALID_LEGACY_ENDPOINTS = frozenset({
-    "GET /v1/decisions",
-    "GET /v1/decisions/recent",
-    "GET /v1/audit/recent",
-    "POST /v1/decisions",
-    "POST /v1/decisions/batch",
-})
+VALID_LEGACY_ENDPOINTS = frozenset(
+    {
+        "GET /v1/decisions",
+        "GET /v1/decisions/recent",
+        "GET /v1/audit/recent",
+        "POST /v1/decisions",
+        "POST /v1/decisions/batch",
+    }
+)
 
 
 def _split_csv_items(raw_value: str) -> tuple[str, ...]:
@@ -78,9 +80,7 @@ def validate_service_config(config: ServiceConfig) -> None:
     if config.legacy_api_key_header.lower() == "authorization":
         raise RuntimeError("legacy_api_key_header must not reuse the Authorization header")
 
-    invalid_legacy_endpoints = sorted(
-        _normalized_legacy_endpoint_restrictions(config) - VALID_LEGACY_ENDPOINTS
-    )
+    invalid_legacy_endpoints = sorted(_normalized_legacy_endpoint_restrictions(config) - VALID_LEGACY_ENDPOINTS)
     if invalid_legacy_endpoints:
         raise RuntimeError(
             "legacy_api_key_allowed_endpoints must enumerate supported protected endpoints exactly; "
@@ -90,6 +90,7 @@ def validate_service_config(config: ServiceConfig) -> None:
     # Validate legacy auth context is buildable if enabled
     if config.enable_legacy_api_key:
         from .auth import build_legacy_auth_context
+
         build_legacy_auth_context(config)
 
 
@@ -97,15 +98,9 @@ def check_dev_secrets(config: ServiceConfig) -> list[str]:
     """Return warnings for insecure default secrets. Call at startup."""
     warnings: list[str] = []
     if config.jwt_secret in _DEV_SECRETS:
-        warnings.append(
-            "WARNING: jwt_secret is empty or uses a dev default — "
-            "set DEUS_OCULUS_JWT_SECRET for production"
-        )
+        warnings.append("WARNING: jwt_secret is empty or uses a dev default — set DEUS_OCULUS_JWT_SECRET for production")
     if config.enable_legacy_api_key and config.api_key in _DEV_SECRETS:
-        warnings.append(
-            "WARNING: api_key is empty or uses a dev default — "
-            "set DEUS_OCULUS_API_KEY for production"
-        )
+        warnings.append("WARNING: api_key is empty or uses a dev default — set DEUS_OCULUS_API_KEY for production")
     return warnings
 
 

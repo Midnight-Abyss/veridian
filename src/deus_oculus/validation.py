@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 @dataclass
 class ValidationError:
     """Structured validation error response."""
+
     status: int
     code: str
     message: str

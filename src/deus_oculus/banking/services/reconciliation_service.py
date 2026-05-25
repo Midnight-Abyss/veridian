@@ -48,12 +48,14 @@ class ReconciliationEngine:
 
         if result.difference != Decimal("0.00"):
             result.is_balanced = False
-            result.discrepancies.append({
-                "type": "global_imbalance",
-                "total_debits": str(total_debits),
-                "total_credits": str(total_credits),
-                "difference": str(result.difference),
-            })
+            result.discrepancies.append(
+                {
+                    "type": "global_imbalance",
+                    "total_debits": str(total_debits),
+                    "total_credits": str(total_credits),
+                    "difference": str(result.difference),
+                }
+            )
 
         return result
 
@@ -64,10 +66,12 @@ class ReconciliationEngine:
             account = self._account_service.get_account(account_id)
         except Exception:
             result.is_balanced = False
-            result.discrepancies.append({
-                "type": "account_not_found",
-                "account_id": account_id,
-            })
+            result.discrepancies.append(
+                {
+                    "type": "account_not_found",
+                    "account_id": account_id,
+                }
+            )
             return result
 
         ledger_balance = self._ledger_service.get_balance(account_id)
@@ -81,13 +85,15 @@ class ReconciliationEngine:
 
         if ledger_balance != account_balance:
             result.is_balanced = False
-            result.discrepancies.append({
-                "type": "balance_mismatch",
-                "account_id": account_id,
-                "ledger_balance": str(ledger_balance),
-                "account_balance": str(account_balance),
-                "difference": str(ledger_balance - account_balance),
-            })
+            result.discrepancies.append(
+                {
+                    "type": "balance_mismatch",
+                    "account_id": account_id,
+                    "ledger_balance": str(ledger_balance),
+                    "account_balance": str(account_balance),
+                    "difference": str(ledger_balance - account_balance),
+                }
+            )
 
         entries = self._ledger_service.get_entries(account_id)
         result.ledger_entries_count = len(entries)
@@ -103,10 +109,12 @@ class ReconciliationEngine:
         chain_integrity = self._ledger_service.verify_integrity(account_id)
         if not chain_integrity:
             result.is_balanced = False
-            result.discrepancies.append({
-                "type": "chain_integrity_failure",
-                "account_id": account_id,
-            })
+            result.discrepancies.append(
+                {
+                    "type": "chain_integrity_failure",
+                    "account_id": account_id,
+                }
+            )
 
         return result
 
@@ -120,12 +128,14 @@ class ReconciliationEngine:
             try:
                 self._transaction_service.get_transaction(entry.transaction_id)
             except Exception:
-                orphaned.append({
-                    "entry_id": entry.id,
-                    "transaction_id": entry.transaction_id,
-                    "account_id": entry.account_id,
-                    "amount": str(entry.amount),
-                })
+                orphaned.append(
+                    {
+                        "entry_id": entry.id,
+                        "transaction_id": entry.transaction_id,
+                        "account_id": entry.account_id,
+                        "amount": str(entry.amount),
+                    }
+                )
 
         return orphaned
 
@@ -140,7 +150,9 @@ class ReconciliationEngine:
                 "start": day_start.isoformat(),
                 "end": day_end.isoformat(),
             },
-            "reconciliation": self.reconcile_all().to_dict() if hasattr(self.reconcile_all(), 'to_dict') else {  # type: ignore[attr-defined]
+            "reconciliation": self.reconcile_all().to_dict()
+            if hasattr(self.reconcile_all(), "to_dict")
+            else {  # type: ignore[attr-defined]
                 "is_balanced": self.reconcile_all().is_balanced,
                 "total_debits": str(self.reconcile_all().total_debits),
                 "total_credits": str(self.reconcile_all().total_credits),

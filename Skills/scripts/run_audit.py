@@ -2,14 +2,11 @@
 """Automated critical audit runner for any codebase."""
 
 import subprocess
-import sys
 from pathlib import Path
 
 
 def run(cmd: str, cwd: str | None = None) -> tuple[str, int]:
-    result = subprocess.run(
-        cmd, shell=True, capture_output=True, text=True, cwd=cwd
-    )
+    result = subprocess.run(cmd, shell=True, capture_output=True, text=True, cwd=cwd)
     return result.stdout + result.stderr, result.returncode
 
 
@@ -45,9 +42,7 @@ def phase4_security():
     print("Secrets found:" if secrets.strip() else "No hardcoded secrets found.")
     print(secrets[:500])
 
-    weak_crypto, _ = run(
-        'grep -rn "jwt\\|crypt\\|hash\\|secret" src/*.py 2>/dev/null | head -20'
-    )
+    weak_crypto, _ = run('grep -rn "jwt\\|crypt\\|hash\\|secret" src/*.py 2>/dev/null | head -20')
     print("\nCrypto/auth code references:")
     print(weak_crypto[:500])
 

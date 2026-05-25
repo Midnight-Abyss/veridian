@@ -62,35 +62,41 @@ class ComplianceService:
         alerts = []
 
         if not customer.is_kyc_verified():
-            alerts.append(ComplianceAlert(
-                alert_type="kyc_not_verified",
-                severity="high",
-                description=f"Customer {customer.id} has not completed KYC verification",
-                entity_id=customer.id,
-                entity_type="customer",
-            ))
+            alerts.append(
+                ComplianceAlert(
+                    alert_type="kyc_not_verified",
+                    severity="high",
+                    description=f"Customer {customer.id} has not completed KYC verification",
+                    entity_id=customer.id,
+                    entity_type="customer",
+                )
+            )
 
         if customer.requires_enhanced_due_diligence():
-            alerts.append(ComplianceAlert(
-                alert_type="edd_required",
-                severity="critical",
-                description=f"Customer {customer.id} requires enhanced due diligence",
-                entity_id=customer.id,
-                entity_type="customer",
-                metadata={
-                    "pep_status": customer.pep_status,
-                    "risk_rating": customer.risk_rating.value,
-                },
-            ))
+            alerts.append(
+                ComplianceAlert(
+                    alert_type="edd_required",
+                    severity="critical",
+                    description=f"Customer {customer.id} requires enhanced due diligence",
+                    entity_id=customer.id,
+                    entity_type="customer",
+                    metadata={
+                        "pep_status": customer.pep_status,
+                        "risk_rating": customer.risk_rating.value,
+                    },
+                )
+            )
 
         if customer.sanctions_match:
-            alerts.append(ComplianceAlert(
-                alert_type="sanctions_match",
-                severity="critical",
-                description=f"Customer {customer.id} matched sanctions list",
-                entity_id=customer.id,
-                entity_type="customer",
-            ))
+            alerts.append(
+                ComplianceAlert(
+                    alert_type="sanctions_match",
+                    severity="critical",
+                    description=f"Customer {customer.id} matched sanctions list",
+                    entity_id=customer.id,
+                    entity_type="customer",
+                )
+            )
 
         self._alerts.extend(alerts)
         return alerts
@@ -99,43 +105,49 @@ class ComplianceService:
         alerts = []
 
         if transaction.amount >= self.CTR_THRESHOLD:
-            alerts.append(ComplianceAlert(
-                alert_type="ctr_required",
-                severity="medium",
-                description=f"Transaction {transaction.id} exceeds CTR threshold ({transaction.amount} >= {self.CTR_THRESHOLD})",
-                entity_id=transaction.id,
-                entity_type="transaction",
-                metadata={
-                    "amount": str(transaction.amount),
-                    "threshold": str(self.CTR_THRESHOLD),
-                },
-            ))
+            alerts.append(
+                ComplianceAlert(
+                    alert_type="ctr_required",
+                    severity="medium",
+                    description=f"Transaction {transaction.id} exceeds CTR threshold ({transaction.amount} >= {self.CTR_THRESHOLD})",
+                    entity_id=transaction.id,
+                    entity_type="transaction",
+                    metadata={
+                        "amount": str(transaction.amount),
+                        "threshold": str(self.CTR_THRESHOLD),
+                    },
+                )
+            )
 
         if transaction.type in (TransactionType.WIRE_OUT, TransactionType.WIRE_IN) and transaction.amount >= self.SAR_THRESHOLD:
-            alerts.append(ComplianceAlert(
-                alert_type="wire_monitoring",
-                severity="medium",
-                description=f"Wire transaction {transaction.id} requires monitoring",
-                entity_id=transaction.id,
-                entity_type="transaction",
-                metadata={
-                    "amount": str(transaction.amount),
-                    "type": transaction.type.value,
-                },
-            ))
+            alerts.append(
+                ComplianceAlert(
+                    alert_type="wire_monitoring",
+                    severity="medium",
+                    description=f"Wire transaction {transaction.id} requires monitoring",
+                    entity_id=transaction.id,
+                    entity_type="transaction",
+                    metadata={
+                        "amount": str(transaction.amount),
+                        "type": transaction.type.value,
+                    },
+                )
+            )
 
         if customer and customer.risk_rating in (RiskRating.HIGH, RiskRating.CRITICAL) and transaction.amount >= Decimal("1000.00"):
-            alerts.append(ComplianceAlert(
-                alert_type="high_risk_transaction",
-                severity="high",
-                description=f"High-risk customer {customer.id} initiated transaction {transaction.id}",
-                entity_id=transaction.id,
-                entity_type="transaction",
-                metadata={
-                    "customer_risk": customer.risk_rating.value,
-                    "amount": str(transaction.amount),
-                },
-            ))
+            alerts.append(
+                ComplianceAlert(
+                    alert_type="high_risk_transaction",
+                    severity="high",
+                    description=f"High-risk customer {customer.id} initiated transaction {transaction.id}",
+                    entity_id=transaction.id,
+                    entity_type="transaction",
+                    metadata={
+                        "customer_risk": customer.risk_rating.value,
+                        "amount": str(transaction.amount),
+                    },
+                )
+            )
 
         self._check_structuring(transaction, customer)
         self._check_rapid_transfers(transaction)
@@ -148,9 +160,9 @@ class ComplianceService:
             return
 
         recent = [
-            t for t in self._transaction_history
-            if t.get("customer_id") == customer.id
-            and t.get("amount", Decimal("0")) < self.CTR_THRESHOLD
+            t
+            for t in self._transaction_history
+            if t.get("customer_id") == customer.id and t.get("amount", Decimal("0")) < self.CTR_THRESHOLD
         ]
 
         total = sum(Decimal(str(t.get("amount", 0))) for t in recent)
@@ -170,14 +182,16 @@ class ComplianceService:
             self._alerts.append(alert)
 
     def _check_rapid_transfers(self, transaction: Transaction) -> None:
-        self._transaction_history.append({
-            "transaction_id": transaction.id,
-            "source_account_id": transaction.source_account_id,
-            "dest_account_id": transaction.dest_account_id,
-            "amount": str(transaction.amount),
-            "timestamp": transaction.created_at.isoformat(),
-            "customer_id": transaction.metadata.get("customer_id"),
-        })
+        self._transaction_history.append(
+            {
+                "transaction_id": transaction.id,
+                "source_account_id": transaction.source_account_id,
+                "dest_account_id": transaction.dest_account_id,
+                "amount": str(transaction.amount),
+                "timestamp": transaction.created_at.isoformat(),
+                "customer_id": transaction.metadata.get("customer_id"),
+            }
+        )
 
     def get_alerts(
         self,

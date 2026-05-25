@@ -41,7 +41,9 @@ def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode("utf-8").rstrip("=")
 
 
-def build_jwt(secret: str, issuer: str, audience: str, scopes: list[str], tenants: list[str], sub: str = "tester", exp_s: int = 3600) -> str:
+def build_jwt(
+    secret: str, issuer: str, audience: str, scopes: list[str], tenants: list[str], sub: str = "tester", exp_s: int = 3600
+) -> str:
     header = {"alg": "HS256", "typ": "JWT"}
     payload = {
         "sub": sub,
@@ -333,7 +335,6 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(out["saved"], 2)
         self.assertEqual(out["failed"], 0)
 
-
     def test_batch_limit_configurable(self):
         self._restart_server(db_path=str(Path(self.tempdir.name) / "decisions-batch-limit.db"), max_batch_items=1)
 
@@ -377,7 +378,9 @@ class ApiTests(unittest.TestCase):
             spec["components"]["schemas"]["DecisionEnvelopeRequest"]["$ref"],
             "../../contracts/decision-envelope.schema.json",
         )
-        batch_items_schema = spec["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["items"]
+        batch_items_schema = spec["paths"]["/v1/decisions/batch"]["post"]["requestBody"]["content"]["application/json"]["schema"][
+            "properties"
+        ]["items"]
         self.assertEqual(batch_items_schema["maxItems"], 100)
         self.assertEqual(batch_items_schema["items"]["$ref"], "#/components/schemas/DecisionEnvelopeRequest")
 
@@ -1104,7 +1107,10 @@ class RepositoryBehaviorTests(unittest.TestCase):
 
                 if normalized.startswith("CREATE TABLE"):
                     return
-                if normalized.startswith("INSERT INTO decisions") and "ON CONFLICT (tenant_id, transaction_id) DO NOTHING RETURNING id" in normalized:
+                if (
+                    normalized.startswith("INSERT INTO decisions")
+                    and "ON CONFLICT (tenant_id, transaction_id) DO NOTHING RETURNING id" in normalized
+                ):
                     assert params is not None
                     tenant_id, transaction_id, request_json, response_json, deterministic, final, artifact_hash = params
                     key = (tenant_id, transaction_id)
@@ -1234,7 +1240,10 @@ class RepositoryBehaviorTests(unittest.TestCase):
 
                 if normalized.startswith("CREATE TABLE"):
                     return
-                if normalized.startswith("INSERT INTO decisions") and "ON CONFLICT (tenant_id, transaction_id) DO NOTHING RETURNING id" in normalized:
+                if (
+                    normalized.startswith("INSERT INTO decisions")
+                    and "ON CONFLICT (tenant_id, transaction_id) DO NOTHING RETURNING id" in normalized
+                ):
                     assert params is not None
                     tenant_id, transaction_id, request_json, response_json, deterministic, final, artifact_hash = params
                     self.conn._pending_decisions[(tenant_id, transaction_id)] = {
@@ -1321,7 +1330,9 @@ class RepositoryBehaviorTests(unittest.TestCase):
             def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
                 return None
 
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None) -> None:
+            def save_decision(
+                self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None
+            ) -> None:
                 raise RepositoryTransientError("decision write temporarily unavailable")
 
         server = create_server_for_repo(SaveFailingRepo(), "repo-test-secret-that-is-at-least-32-bytes-long")
@@ -1433,7 +1444,9 @@ class RepositoryBehaviorTests(unittest.TestCase):
             def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
                 return None
 
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None) -> None:
+            def save_decision(
+                self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None
+            ) -> None:
                 raise RepositoryConflictError("decision already exists", existing_response=stored_response)
 
         server = create_server_for_repo(ConflictReplayRepo(), "repo-conflict-secret-that-is-at-least-32-bytes-long")
@@ -1441,7 +1454,9 @@ class RepositoryBehaviorTests(unittest.TestCase):
         thread.start()
         host, port = server.server_address
         base_url = f"http://{host}:{port}"
-        token = build_jwt("repo-conflict-secret-that-is-at-least-32-bytes-long", "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+        token = build_jwt(
+            "repo-conflict-secret-that-is-at-least-32-bytes-long", "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"]
+        )
 
         try:
             req = Request(
@@ -1487,7 +1502,9 @@ class RepositoryBehaviorTests(unittest.TestCase):
             def add_audit_event(self, tenant_id: str, event_type: str, details: dict, transaction_id: str | None = None) -> None:
                 return None
 
-            def save_decision(self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None) -> None:
+            def save_decision(
+                self, tenant_id: str, transaction_id: str, request_payload: dict, response_payload: dict, actor_sub: str | None = None
+            ) -> None:
                 with self._lock:
                     self.saved_request = request_payload
                     self.saved_response = response_payload
@@ -1641,9 +1658,7 @@ class ApiRateLimitTests(unittest.TestCase):
                 results[tenant_id].append(allowed)
 
         threads = [
-            threading.Thread(target=worker, args=(tenant_id,))
-            for tenant_id in tenant_ids
-            for _ in range(concurrent_requests_per_tenant)
+            threading.Thread(target=worker, args=(tenant_id,)) for tenant_id in tenant_ids for _ in range(concurrent_requests_per_tenant)
         ]
         for thread in threads:
             thread.start()

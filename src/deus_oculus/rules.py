@@ -14,6 +14,7 @@ from typing import Any
 @dataclass(frozen=True)
 class RuleSignal:
     """Output from a single rule evaluation."""
+
     rule_id: str
     triggered: bool
     weight: float = 1.0
@@ -23,6 +24,7 @@ class RuleSignal:
 @dataclass(frozen=True)
 class TypologyScore:
     """Aggregated score for a typology composed of multiple rules."""
+
     name: str
     score: float
     triggered_rules: list[str] = field(default_factory=list)
@@ -220,11 +222,13 @@ class TypologyAggregator:
                     triggered_rules.append(rule_id)
 
             score = triggered_weight / total_weight if total_weight > 0 else 0.0
-            scores.append(TypologyScore(
-                name=typo_name,
-                score=round(score, 4),
-                triggered_rules=triggered_rules,
-            ))
+            scores.append(
+                TypologyScore(
+                    name=typo_name,
+                    score=round(score, 4),
+                    triggered_rules=triggered_rules,
+                )
+            )
 
         return scores
 
@@ -262,6 +266,7 @@ class RuleEngine:
     @dataclass
     class Result:
         """Output of rule engine evaluation."""
+
         signals: list[RuleSignal]
         typology_scores: list[TypologyScore]
         composite_score: float

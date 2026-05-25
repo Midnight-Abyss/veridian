@@ -38,6 +38,7 @@ logger = logging.getLogger(__name__)
 # Enums & Data Structures
 # ---------------------------------------------------------------------------
 
+
 class AIMode(Enum):
     OFFLINE = "offline"
     SHADOW = "shadow"
@@ -62,6 +63,7 @@ class AdvisoryOutput:
 # Feature Extraction
 # ---------------------------------------------------------------------------
 
+
 class FeatureExtractor:
     """Extracts normalized feature vectors from a DecisionEnvelope."""
 
@@ -80,28 +82,23 @@ class FeatureExtractor:
             "deterministic_score": getattr(envelope, "deterministic_score", 0.0),
             "typology_count": float(len(envelope.typologies)),
             "rule_signal_count": float(len(envelope.rule_signals)),
-            "triggered_rule_count": float(
-                sum(1 for s in envelope.rule_signals if s.get("triggered", False))
-            ),
+            "triggered_rule_count": float(sum(1 for s in envelope.rule_signals if s.get("triggered", False))),
         }
         typo_scores = [float(t.get("score", 0)) for t in envelope.typologies]
         features["max_typology_score"] = max(typo_scores) if typo_scores else 0.0
-        features["avg_typology_score"] = (
-            sum(typo_scores) / len(typo_scores) if typo_scores else 0.0
-        )
+        features["avg_typology_score"] = sum(typo_scores) / len(typo_scores) if typo_scores else 0.0
         total_signals = len(envelope.rule_signals) or 1
         features["triggered_ratio"] = features["triggered_rule_count"] / total_signals
         return features
 
     def to_vector(self, features: dict[str, float]) -> np.ndarray:
-        return np.array(
-            [[features.get(name, 0.0) for name in self.FEATURE_NAMES]], dtype=np.float32
-        )
+        return np.array([[features.get(name, 0.0) for name in self.FEATURE_NAMES]], dtype=np.float32)
 
 
 # ---------------------------------------------------------------------------
 # Feature Attribution Explainer
 # ---------------------------------------------------------------------------
+
 
 class FeatureAttributionExplainer:
     """
@@ -116,8 +113,8 @@ class FeatureAttributionExplainer:
     """
 
     # NIST-defined thresholds for anomaly significance
-    Z_MAJOR = 2.0   # |Z| > 2.0 → significant anomaly (2σ)
-    Z_EXTREME = 3.0 # |Z| > 3.0 → extreme anomaly (3σ)
+    Z_MAJOR = 2.0  # |Z| > 2.0 → significant anomaly (2σ)
+    Z_EXTREME = 3.0  # |Z| > 3.0 → extreme anomaly (3σ)
 
     # Conservative drift threshold: if mean |Z| across all features > this,
     # declare input as potentially out-of-distribution.
@@ -125,22 +122,22 @@ class FeatureAttributionExplainer:
 
     # Fallback training priors (approximate, based on fraud detection literature)
     _FALLBACK_MEAN = [0.12, 5.0, 8.9, 1.6, 0.87, 0.55, 0.19]
-    _FALLBACK_STD  = [0.11, 1.0, 1.6, 1.2, 0.14, 0.09, 0.13]
+    _FALLBACK_STD = [0.11, 1.0, 1.6, 1.2, 0.14, 0.09, 0.13]
 
     # Human-readable feature labels for explanation strings
     _FEATURE_LABELS = {
         "deterministic_score": "rule engine score",
-        "typology_count":      "fraud typology count",
-        "rule_signal_count":   "total rule signals",
+        "typology_count": "fraud typology count",
+        "rule_signal_count": "total rule signals",
         "triggered_rule_count": "triggered rule count",
-        "max_typology_score":  "peak typology risk score",
-        "avg_typology_score":  "average typology risk",
-        "triggered_ratio":     "rule trigger ratio",
+        "max_typology_score": "peak typology risk score",
+        "avg_typology_score": "average typology risk",
+        "triggered_ratio": "rule trigger ratio",
     }
 
     def __init__(self, meta_path: str | None = None) -> None:
         self._mean: list[float] = self._FALLBACK_MEAN[:]
-        self._std:  list[float] = self._FALLBACK_STD[:]
+        self._std: list[float] = self._FALLBACK_STD[:]
         self._loaded_from_meta = False
         self._load_meta(meta_path)
 
@@ -197,16 +194,10 @@ class FeatureAttributionExplainer:
 
             if score >= 0.5 and abs(z) >= self.Z_EXTREME:
                 direction = "above" if z > 0 else "below"
-                reasons.append(
-                    f"Extreme anomaly in {label}: {val:.3f} "
-                    f"({abs(z):.1f}σ {direction} training baseline)"
-                )
+                reasons.append(f"Extreme anomaly in {label}: {val:.3f} ({abs(z):.1f}σ {direction} training baseline)")
             elif score >= 0.3 and abs(z) >= self.Z_MAJOR:
                 direction = "above" if z > 0 else "below"
-                reasons.append(
-                    f"Elevated {label}: {val:.3f} "
-                    f"({abs(z):.1f}σ {direction} baseline)"
-                )
+                reasons.append(f"Elevated {label}: {val:.3f} ({abs(z):.1f}σ {direction} baseline)")
 
         # Drift detection: if mean Z-score across all features is high,
         # the input distribution has shifted from what the model was trained on.
@@ -229,6 +220,7 @@ class FeatureAttributionExplainer:
 # AI Circuit Breaker
 # ---------------------------------------------------------------------------
 
+
 class AICircuitBreaker:
     """
     Detects model poisoning, adversarial attacks, or runaway scoring.
@@ -246,9 +238,9 @@ class AICircuitBreaker:
     """
 
     WINDOW_SIZE = 100
-    TRIP_THRESHOLD = 0.35    # mean risk_score over window triggers trip
-    RESET_THRESHOLD = 0.10   # mean must fall below this to reset
-    RESET_AFTER_N = 50       # consecutive calls needed to auto-reset
+    TRIP_THRESHOLD = 0.35  # mean risk_score over window triggers trip
+    RESET_THRESHOLD = 0.10  # mean must fall below this to reset
+    RESET_AFTER_N = 50  # consecutive calls needed to auto-reset
 
     def __init__(self) -> None:
         self._window: collections.deque[float] = collections.deque(maxlen=self.WINDOW_SIZE)
@@ -281,8 +273,7 @@ class AICircuitBreaker:
             else:
                 self._clean_since_trip = 0  # reset counter on dirty call
 
-            if (self._clean_since_trip >= self.RESET_AFTER_N
-                    and self.rolling_mean < self.RESET_THRESHOLD):
+            if self._clean_since_trip >= self.RESET_AFTER_N and self.rolling_mean < self.RESET_THRESHOLD:
                 self._tripped = False
                 self._clean_since_trip = 0
                 logger.info(
@@ -292,8 +283,10 @@ class AICircuitBreaker:
             return False
 
         # Check trip condition
-        if (len(self._window) >= self.WINDOW_SIZE // 2  # need at least 50 samples
-                and self.rolling_mean >= self.TRIP_THRESHOLD):
+        if (
+            len(self._window) >= self.WINDOW_SIZE // 2  # need at least 50 samples
+            and self.rolling_mean >= self.TRIP_THRESHOLD
+        ):
             self._tripped = True
             self._clean_since_trip = 0
             logger.warning(
@@ -315,6 +308,7 @@ class AICircuitBreaker:
 # Model Backends
 # ---------------------------------------------------------------------------
 
+
 class ModelBackend(ABC):
     @property
     @abstractmethod
@@ -322,6 +316,7 @@ class ModelBackend(ABC):
     @property
     def backend_type(self) -> str:
         return "abstract"
+
     @abstractmethod
     def predict(self, features: dict[str, float]) -> tuple[float, list[str]]: ...
 
@@ -337,6 +332,7 @@ class ONNXModelBackend(ModelBackend):
         if model_path and Path(model_path).exists():
             try:
                 import onnxruntime as ort
+
                 self.session = ort.InferenceSession(str(model_path))
                 self.input_name = self.session.get_inputs()[0].name
                 self._version = "onnx-v1"
@@ -405,6 +401,7 @@ class HeuristicModelBackend(ModelBackend):
 # AI Advisory Service (orchestrator)
 # ---------------------------------------------------------------------------
 
+
 class AIAdvisoryService:
     """
     Central AI scoring orchestrator with enterprise-grade safeguards:
@@ -454,6 +451,7 @@ class AIAdvisoryService:
         """Try to load the Colab-trained FraudFormer sparse attention model."""
         try:
             from deus_oculus.ml.fraudformer_backend import FraudFormerBackend
+
             ckpt_paths = [
                 Path("models/fraudformer_best.pt"),
                 Path(__file__).resolve().parents[3] / "models" / "fraudformer_best.pt",
@@ -503,9 +501,7 @@ class AIAdvisoryService:
             # Delegate to heuristic fallback transparently
             risk_score, base_reasons = self._heuristic_fallback.predict(features)
             xai_reasons, drift = self.explainer.explain(features, risk_score)
-            all_reasons = base_reasons + xai_reasons + [
-                "CIRCUIT BREAKER ACTIVE: routing to heuristic (possible model drift/poisoning)"
-            ]
+            all_reasons = base_reasons + xai_reasons + ["CIRCUIT BREAKER ACTIVE: routing to heuristic (possible model drift/poisoning)"]
             backend_name = "heuristic-cb-fallback"
             model_ver = self._heuristic_fallback.model_version
         else:
@@ -519,9 +515,7 @@ class AIAdvisoryService:
             self.circuit_breaker.record(risk_score)
             # If it just tripped, annotate but keep this result
             if self.circuit_breaker.is_tripped and not cb_tripped:
-                xai_reasons.append(
-                    "CIRCUIT BREAKER TRIPPED: this was the threshold-crossing event"
-                )
+                xai_reasons.append("CIRCUIT BREAKER TRIPPED: this was the threshold-crossing event")
 
             # High-level heuristic reasons if no XAI attribution at all
             if not xai_reasons and risk_score > 0.5:
@@ -541,7 +535,6 @@ class AIAdvisoryService:
             if transformer_score is not None:
                 backend_name += "+fraudformer-sparse-attn"
             model_ver = self.model_backend.model_version
-
 
         latency_ms = (time.monotonic() - start) * 1000
 
@@ -591,4 +584,3 @@ class AIAdvisoryService:
         if output.circuit_breaker_tripped:
             return False
         return output.risk_score >= 0.75 and output.suggested_decision in ("block", "review")
-

@@ -117,12 +117,14 @@ class WebhookDispatcher:
         self._delivery_log: list[dict] = []
 
     def register_endpoint(self, url: str, events: list[BankingEventType], secret: str | None = None) -> None:
-        self._endpoints.append({
-            "url": url,
-            "events": events,
-            "secret": secret,
-            "active": True,
-        })
+        self._endpoints.append(
+            {
+                "url": url,
+                "events": events,
+                "secret": secret,
+                "active": True,
+            }
+        )
 
     def dispatch(self, event: BankingEvent) -> list[dict]:
         results = []
@@ -153,6 +155,7 @@ class WebhookDispatcher:
                     if endpoint["secret"]:
                         import hashlib
                         import hmac
+
                         signature = hmac.new(
                             endpoint["secret"].encode(),
                             payload,

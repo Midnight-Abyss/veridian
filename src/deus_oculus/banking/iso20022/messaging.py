@@ -249,6 +249,7 @@ class ISO20022MessageBuilder:
 
         try:
             import xml.etree.ElementTree as ET
+
             root = ET.fromstring(xml_content)
         except ET.ParseError as e:
             return [f"Invalid XML: {e}"]

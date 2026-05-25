@@ -208,17 +208,22 @@ def main() -> int:
 
     if args.json_output:
         sorted_lat = sorted(report.latencies_ms) if report.latencies_ms else [0]
-        print(json.dumps({
-            "total_requests": report.total_requests,
-            "successful": report.successful,
-            "failed": report.failed,
-            "elapsed_seconds": round(report.elapsed_seconds, 2),
-            "throughput_rps": round(report.total_requests / max(0.1, report.elapsed_seconds), 1),
-            "p50_ms": round(sorted_lat[len(sorted_lat) // 2], 1),
-            "p95_ms": round(sorted_lat[int(len(sorted_lat) * 0.95)], 1),
-            "p99_ms": round(sorted_lat[int(len(sorted_lat) * 0.99)], 1),
-            "errors": report.errors,
-        }, indent=2))
+        print(
+            json.dumps(
+                {
+                    "total_requests": report.total_requests,
+                    "successful": report.successful,
+                    "failed": report.failed,
+                    "elapsed_seconds": round(report.elapsed_seconds, 2),
+                    "throughput_rps": round(report.total_requests / max(0.1, report.elapsed_seconds), 1),
+                    "p50_ms": round(sorted_lat[len(sorted_lat) // 2], 1),
+                    "p95_ms": round(sorted_lat[int(len(sorted_lat) * 0.95)], 1),
+                    "p99_ms": round(sorted_lat[int(len(sorted_lat) * 0.99)], 1),
+                    "errors": report.errors,
+                },
+                indent=2,
+            )
+        )
     else:
         print(report.summary())
 

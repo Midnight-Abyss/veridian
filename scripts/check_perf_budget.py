@@ -101,9 +101,7 @@ def validate_result_shape(result: dict[str, Any]) -> None:
 
     total_status_counts = sum(int(v) for v in status_counts.values())
     if total_status_counts != requests:
-        raise PerfResultValidationError(
-            f"status_counts total ({total_status_counts}) must equal requests ({requests})"
-        )
+        raise PerfResultValidationError(f"status_counts total ({total_status_counts}) must equal requests ({requests})")
 
     latency = result.get("latency_ms")
     if not isinstance(latency, dict):

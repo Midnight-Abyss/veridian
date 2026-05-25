@@ -98,6 +98,7 @@ def make_handler(repo: Repository, config: ServiceConfig):
     # Import defense orchestrator (fail-open if unavailable)
     try:
         from .defense import DefenseOrchestrator
+
         _defense = DefenseOrchestrator()
     except Exception:
         _defense = None
@@ -257,7 +258,9 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 return None
 
             if required_scope not in ctx.scopes:
-                self._respond_error(method, path, HTTPStatus.FORBIDDEN, "forbidden", f"missing scope: {required_scope}", request_id, start_time)
+                self._respond_error(
+                    method, path, HTTPStatus.FORBIDDEN, "forbidden", f"missing scope: {required_scope}", request_id, start_time
+                )
                 return None
             if ctx.allowed_endpoints is not None and endpoint not in ctx.allowed_endpoints:
                 self._respond_error(
@@ -275,10 +278,14 @@ def make_handler(repo: Repository, config: ServiceConfig):
         def _tenant_id(self, ctx: AuthContext, request_id: str, method: str, path: str, start_time: float) -> str | None:
             tenant_id = self.headers.get("X-Tenant-Id", "").strip()
             if not tenant_id:
-                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "tenant_required", "X-Tenant-Id header is required", request_id, start_time)
+                self._respond_error(
+                    method, path, HTTPStatus.BAD_REQUEST, "tenant_required", "X-Tenant-Id header is required", request_id, start_time
+                )
                 return None
             if tenant_id not in ctx.tenants:
-                self._respond_error(method, path, HTTPStatus.FORBIDDEN, "tenant_forbidden", "credential does not permit this tenant", request_id, start_time)
+                self._respond_error(
+                    method, path, HTTPStatus.FORBIDDEN, "tenant_forbidden", "credential does not permit this tenant", request_id, start_time
+                )
                 return None
             return tenant_id
 
@@ -288,14 +295,19 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 if shared_state.defense_orchestrator is not None:
                     try:
                         from .defense import ThreatEvent, ThreatType
-                        shared_state.defense_orchestrator.record_event(ThreatEvent(
-                            event_type=ThreatType.RATE_LIMIT_HIT,
-                            source_ip=self.client_address[0] if self.client_address else "",
-                            tenant_id=tenant_id,
-                        ))
+
+                        shared_state.defense_orchestrator.record_event(
+                            ThreatEvent(
+                                event_type=ThreatType.RATE_LIMIT_HIT,
+                                source_ip=self.client_address[0] if self.client_address else "",
+                                tenant_id=tenant_id,
+                            )
+                        )
                     except Exception:
                         pass  # Fail-open
-                self._respond_error(method, path, HTTPStatus.TOO_MANY_REQUESTS, "rate_limited", "tenant rate limit exceeded", request_id, start_time)
+                self._respond_error(
+                    method, path, HTTPStatus.TOO_MANY_REQUESTS, "rate_limited", "tenant rate limit exceeded", request_id, start_time
+                )
                 return False
             return True
 
@@ -304,29 +316,66 @@ def make_handler(repo: Repository, config: ServiceConfig):
             try:
                 content_length = int(raw_content_length)
             except ValueError:
-                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_content_length", "Content-Length must be an integer", request_id, start_time)
+                self._respond_error(
+                    method,
+                    path,
+                    HTTPStatus.BAD_REQUEST,
+                    "invalid_content_length",
+                    "Content-Length must be an integer",
+                    request_id,
+                    start_time,
+                )
                 return None
 
             if content_length < 0:
-                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_content_length", "Content-Length must be non-negative", request_id, start_time)
+                self._respond_error(
+                    method,
+                    path,
+                    HTTPStatus.BAD_REQUEST,
+                    "invalid_content_length",
+                    "Content-Length must be non-negative",
+                    request_id,
+                    start_time,
+                )
                 return None
             if content_length == 0:
-                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_json", "request body must not be empty", request_id, start_time)
+                self._respond_error(
+                    method, path, HTTPStatus.BAD_REQUEST, "invalid_json", "request body must not be empty", request_id, start_time
+                )
                 return None
             if content_length > config.max_request_bytes:
-                self._respond_error(method, path, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "payload_too_large", f"request body exceeds {config.max_request_bytes} bytes", request_id, start_time)
+                self._respond_error(
+                    method,
+                    path,
+                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                    "payload_too_large",
+                    f"request body exceeds {config.max_request_bytes} bytes",
+                    request_id,
+                    start_time,
+                )
                 return None
 
             raw_body = self.rfile.read(content_length)
             if len(raw_body) != content_length:
-                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_content_length", "Content-Length does not match request body", request_id, start_time)
+                self._respond_error(
+                    method,
+                    path,
+                    HTTPStatus.BAD_REQUEST,
+                    "invalid_content_length",
+                    "Content-Length does not match request body",
+                    request_id,
+                    start_time,
+                )
                 return None
 
             try:
                 from typing import cast
+
                 return cast("dict[str, Any] | list[Any] | None", json.loads(raw_body.decode("utf-8")))
             except json.JSONDecodeError:
-                self._respond_error(method, path, HTTPStatus.BAD_REQUEST, "invalid_json", "request body must be valid JSON", request_id, start_time)
+                self._respond_error(
+                    method, path, HTTPStatus.BAD_REQUEST, "invalid_json", "request body must be valid JSON", request_id, start_time
+                )
                 return None
 
         def do_GET(self) -> None:
@@ -343,7 +392,9 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 except RepositoryError:
                     is_ready = False
                 if not is_ready:
-                    self._respond_error("GET", "/ready", HTTPStatus.SERVICE_UNAVAILABLE, "db_unavailable", "database unavailable", request_id, start)
+                    self._respond_error(
+                        "GET", "/ready", HTTPStatus.SERVICE_UNAVAILABLE, "db_unavailable", "database unavailable", request_id, start
+                    )
                     return
                 self._respond_json("GET", "/ready", HTTPStatus.OK, {"status": "ready"}, request_id, start)
                 return
@@ -362,13 +413,17 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     posture = shared_state.defense_orchestrator.security_posture()
                     self._respond_json("GET", "/v1/posture", HTTPStatus.OK, posture.to_dict(), request_id, start)
                 else:
-                    self._respond_json("GET", "/v1/posture", HTTPStatus.OK, {"score": 1.0, "grade": "A+", "activeThreats": 0}, request_id, start)
+                    self._respond_json(
+                        "GET", "/v1/posture", HTTPStatus.OK, {"score": 1.0, "grade": "A+", "activeThreats": 0}, request_id, start
+                    )
                 return
             if parsed.path == "/openapi.json":
                 try:
                     body = _read_openapi_spec_bytes()
                 except OSError as exc:
-                    self._respond_error("GET", "/openapi.json", HTTPStatus.INTERNAL_SERVER_ERROR, "openapi_unavailable", str(exc), request_id, start)
+                    self._respond_error(
+                        "GET", "/openapi.json", HTTPStatus.INTERNAL_SERVER_ERROR, "openapi_unavailable", str(exc), request_id, start
+                    )
                     return
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "application/json")
@@ -413,7 +468,15 @@ def make_handler(repo: Repository, config: ServiceConfig):
                     return
                 tx = parse_qs(parsed.query).get("transactionId", [""])[0]
                 if not tx:
-                    self._respond_error("GET", "/v1/decisions", HTTPStatus.BAD_REQUEST, "transaction_required", "transactionId query parameter is required", request_id, start)
+                    self._respond_error(
+                        "GET",
+                        "/v1/decisions",
+                        HTTPStatus.BAD_REQUEST,
+                        "transaction_required",
+                        "transactionId query parameter is required",
+                        request_id,
+                        start,
+                    )
                     return
                 try:
                     existing = repo.get_by_transaction_id(tenant_id, tx)
@@ -438,7 +501,15 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 try:
                     limit = max(1, min(100, int(raw_limit)))
                 except ValueError:
-                    self._respond_error("GET", "/v1/decisions/recent", HTTPStatus.BAD_REQUEST, "invalid_limit", "limit must be an integer", request_id, start)
+                    self._respond_error(
+                        "GET",
+                        "/v1/decisions/recent",
+                        HTTPStatus.BAD_REQUEST,
+                        "invalid_limit",
+                        "limit must be an integer",
+                        request_id,
+                        start,
+                    )
                     return
                 try:
                     items = repo.list_recent(tenant_id, limit)
@@ -459,7 +530,9 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 try:
                     limit = max(1, min(200, int(raw_limit)))
                 except ValueError:
-                    self._respond_error("GET", "/v1/audit/recent", HTTPStatus.BAD_REQUEST, "invalid_limit", "limit must be an integer", request_id, start)
+                    self._respond_error(
+                        "GET", "/v1/audit/recent", HTTPStatus.BAD_REQUEST, "invalid_limit", "limit must be an integer", request_id, start
+                    )
                     return
                 try:
                     items = repo.list_recent_audit(tenant_id, limit)
@@ -509,11 +582,27 @@ def make_handler(repo: Repository, config: ServiceConfig):
 
             if self.path == "/v1/decisions":
                 if not isinstance(payload, dict):
-                    self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "invalid_json", "request body must be a JSON object", request_id, start)
+                    self._respond_error(
+                        "POST",
+                        "/v1/decisions",
+                        HTTPStatus.BAD_REQUEST,
+                        "invalid_json",
+                        "request body must be a JSON object",
+                        request_id,
+                        start,
+                    )
                     return
                 tx_id = payload.get("transactionId")
                 if not isinstance(tx_id, str) or not tx_id:
-                    self._respond_error("POST", "/v1/decisions", HTTPStatus.BAD_REQUEST, "transaction_required", "transactionId is required", request_id, start)
+                    self._respond_error(
+                        "POST",
+                        "/v1/decisions",
+                        HTTPStatus.BAD_REQUEST,
+                        "transaction_required",
+                        "transactionId is required",
+                        request_id,
+                        start,
+                    )
                     return
                 existing, lookup_ok = self._existing_idempotent_response(tenant_id, tx_id, "POST", "/v1/decisions", request_id, start)
                 if not lookup_ok:
@@ -558,11 +647,27 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 return
 
             if not isinstance(payload, dict) or not isinstance(payload.get("items"), list):
-                self._respond_error("POST", "/v1/decisions/batch", HTTPStatus.BAD_REQUEST, "items_required", "request body must include an items array", request_id, start)
+                self._respond_error(
+                    "POST",
+                    "/v1/decisions/batch",
+                    HTTPStatus.BAD_REQUEST,
+                    "items_required",
+                    "request body must include an items array",
+                    request_id,
+                    start,
+                )
                 return
             items = payload["items"]
             if not items:
-                self._respond_error("POST", "/v1/decisions/batch", HTTPStatus.BAD_REQUEST, "items_required", "items array cannot be empty", request_id, start)
+                self._respond_error(
+                    "POST",
+                    "/v1/decisions/batch",
+                    HTTPStatus.BAD_REQUEST,
+                    "items_required",
+                    "items array cannot be empty",
+                    request_id,
+                    start,
+                )
                 return
             if len(items) > config.max_batch_items:
                 self._respond_error(
@@ -643,7 +748,14 @@ def make_handler(repo: Repository, config: ServiceConfig):
                 out_items.append({"index": idx, "transactionId": tx_id, "result": response})
                 saved += 1
 
-            self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), "items": out_items}, request_id, start)
+            self._respond_json(
+                "POST",
+                "/v1/decisions/batch",
+                HTTPStatus.OK,
+                {"saved": saved, "failed": failed, "total": len(items), "items": out_items},
+                request_id,
+                start,
+            )
 
         def log_message(self, fmt: str, *args: object) -> None:
             _log.debug(fmt % args, extra={"client": self.client_address[0]})

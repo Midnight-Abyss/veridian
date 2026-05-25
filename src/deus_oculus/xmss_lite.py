@@ -20,6 +20,7 @@ Usage:
     sig = XMSSLiteSigner.sign(kp, b"audit artifact")
     assert XMSSLiteSigner.verify(kp.public_key, b"audit artifact", sig)
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -32,17 +33,18 @@ from typing import NamedTuple
 # Constants
 # ---------------------------------------------------------------------------
 
-TREE_HEIGHT = 8          # 2^8 = 256 one-time signatures per keypair
-WOTS_W = 16              # Winternitz parameter (chain length = 16)
-WOTS_N = 32              # Hash output length in bytes (SHA3-256 = 32 bytes)
-WOTS_L1 = 64             # ceil(256 / log2(16)) = 64 chain elements
-WOTS_L2 = 3              # checksum chains
-WOTS_L = WOTS_L1 + WOTS_L2   # 67 total chain elements per OTS key
+TREE_HEIGHT = 8  # 2^8 = 256 one-time signatures per keypair
+WOTS_W = 16  # Winternitz parameter (chain length = 16)
+WOTS_N = 32  # Hash output length in bytes (SHA3-256 = 32 bytes)
+WOTS_L1 = 64  # ceil(256 / log2(16)) = 64 chain elements
+WOTS_L2 = 3  # checksum chains
+WOTS_L = WOTS_L1 + WOTS_L2  # 67 total chain elements per OTS key
 
 
 # ---------------------------------------------------------------------------
 # Low-level primitives
 # ---------------------------------------------------------------------------
+
 
 def _h(data: bytes) -> bytes:
     """SHA3-256 primitive — the quantum-resistant hash core."""
@@ -65,6 +67,7 @@ def _chain(x: bytes, start: int, steps: int, pub_seed: bytes, addr: int) -> byte
 # ---------------------------------------------------------------------------
 # Winternitz OTS (WOTS+)
 # ---------------------------------------------------------------------------
+
 
 def _base_w(msg: bytes, w: int = WOTS_W, length: int = WOTS_L1) -> list[int]:
     """Convert message bytes to base-w digits."""
@@ -96,19 +99,18 @@ def _checksum(msg_digits: list[int], w: int = WOTS_W) -> list[int]:
 
 class WOTSKeyPair(NamedTuple):
     """One-Time Signature keypair for a single Merkle leaf."""
-    private_key: list[bytes]   # WOTS_L secret chain starts
-    public_key: list[bytes]    # WOTS_L chain endpoints
-    pub_seed: bytes            # public randomness seed
+
+    private_key: list[bytes]  # WOTS_L secret chain starts
+    public_key: list[bytes]  # WOTS_L chain endpoints
+    pub_seed: bytes  # public randomness seed
     leaf_index: int
 
 
 def _wots_keygen(seed: bytes, leaf_index: int, pub_seed: bytes) -> WOTSKeyPair:
     """Generate a WOTS+ keypair for a single leaf."""
     priv = [_prf(seed, leaf_index * WOTS_L + i) for i in range(WOTS_L)]
-    pub = [_chain(sk, 0, WOTS_W - 1, pub_seed, leaf_index * WOTS_L + i)
-           for i, sk in enumerate(priv)]
-    return WOTSKeyPair(private_key=priv, public_key=pub,
-                       pub_seed=pub_seed, leaf_index=leaf_index)
+    pub = [_chain(sk, 0, WOTS_W - 1, pub_seed, leaf_index * WOTS_L + i) for i, sk in enumerate(priv)]
+    return WOTSKeyPair(private_key=priv, public_key=pub, pub_seed=pub_seed, leaf_index=leaf_index)
 
 
 def _wots_sign(kp: WOTSKeyPair, msg_hash: bytes) -> list[bytes]:
@@ -116,22 +118,15 @@ def _wots_sign(kp: WOTSKeyPair, msg_hash: bytes) -> list[bytes]:
     digits = _base_w(msg_hash)
     csum_digits = _checksum(digits)
     all_digits = digits + csum_digits
-    return [
-        _chain(kp.private_key[i], 0, all_digits[i], kp.pub_seed, kp.leaf_index * WOTS_L + i)
-        for i in range(WOTS_L)
-    ]
+    return [_chain(kp.private_key[i], 0, all_digits[i], kp.pub_seed, kp.leaf_index * WOTS_L + i) for i in range(WOTS_L)]
 
 
-def _wots_verify(sig: list[bytes], msg_hash: bytes, pub: list[bytes],
-                 pub_seed: bytes, leaf_index: int) -> bool:
+def _wots_verify(sig: list[bytes], msg_hash: bytes, pub: list[bytes], pub_seed: bytes, leaf_index: int) -> bool:
     """Verify a WOTS+ signature by recovering the public key."""
     digits = _base_w(msg_hash)
     csum_digits = _checksum(digits)
     all_digits = digits + csum_digits
-    recovered = [
-        _chain(sig[i], all_digits[i], WOTS_W - 1 - all_digits[i], pub_seed, leaf_index * WOTS_L + i)
-        for i in range(WOTS_L)
-    ]
+    recovered = [_chain(sig[i], all_digits[i], WOTS_W - 1 - all_digits[i], pub_seed, leaf_index * WOTS_L + i) for i in range(WOTS_L)]
     return recovered == pub
 
 
@@ -139,15 +134,13 @@ def _wots_verify(sig: list[bytes], msg_hash: bytes, pub: list[bytes],
 # Merkle Tree
 # ---------------------------------------------------------------------------
 
+
 def _build_merkle_tree(leaves: list[bytes]) -> list[list[bytes]]:
     """Build a complete Merkle tree from leaf nodes. Returns all tree levels."""
     tree: list[list[bytes]] = [leaves]
     current = leaves
     while len(current) > 1:
-        next_level = [
-            _h(current[i] + current[i + 1])
-            for i in range(0, len(current), 2)
-        ]
+        next_level = [_h(current[i] + current[i + 1]) for i in range(0, len(current), 2)]
         tree.append(next_level)
         current = next_level
     return tree
@@ -167,15 +160,14 @@ def _merkle_auth_path(tree: list[list[bytes]], leaf_index: int) -> list[bytes]:
     return auth
 
 
-def _merkle_verify_root(leaf_hash: bytes, auth_path: list[bytes],
-                         leaf_index: int) -> bytes:
+def _merkle_verify_root(leaf_hash: bytes, auth_path: list[bytes], leaf_index: int) -> bytes:
     """Recover the Merkle root from a leaf hash and authentication path."""
     current = leaf_hash
     idx = leaf_index
     for sibling in auth_path:
         if idx & 1:  # current is right child
             current = _h(sibling + current)
-        else:        # current is left child
+        else:  # current is left child
             current = _h(current + sibling)
         idx >>= 1
     return current
@@ -185,31 +177,30 @@ def _merkle_verify_root(leaf_hash: bytes, auth_path: list[bytes],
 # XMSS-Lite Public API
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class XMSSLiteKeypair:
     """A stateful XMSS-lite keypair with TREE_HEIGHT=8 (256 OTS uses)."""
-    _seed: bytes                      # master secret seed (private)
-    pub_seed: bytes                   # public randomness
-    root: bytes                       # Merkle root = public key
-    _leaf_keys: list[WOTSKeyPair]     # pre-generated OTS leaf keys
-    _tree: list[list[bytes]]          # Merkle tree structure
-    _index: int = field(default=0)    # next available leaf index
+
+    _seed: bytes  # master secret seed (private)
+    pub_seed: bytes  # public randomness
+    root: bytes  # Merkle root = public key
+    _leaf_keys: list[WOTSKeyPair]  # pre-generated OTS leaf keys
+    _tree: list[list[bytes]]  # Merkle tree structure
+    _index: int = field(default=0)  # next available leaf index
 
     @classmethod
-    def generate(cls) -> "XMSSLiteKeypair":
+    def generate(cls) -> XMSSLiteKeypair:
         """Generate a fresh XMSS-lite keypair. ~100ms for height=8."""
         seed = secrets.token_bytes(32)
         pub_seed = secrets.token_bytes(32)
-        n_leaves = 1 << TREE_HEIGHT   # 256
+        n_leaves = 1 << TREE_HEIGHT  # 256
 
         # Generate all OTS keypairs
         leaf_keys = [_wots_keygen(seed, i, pub_seed) for i in range(n_leaves)]
 
         # Build Merkle tree from WOTS public key hashes
-        leaf_hashes = [
-            _h(b"".join(kp.public_key) + pub_seed + struct.pack(">H", i))
-            for i, kp in enumerate(leaf_keys)
-        ]
+        leaf_hashes = [_h(b"".join(kp.public_key) + pub_seed + struct.pack(">H", i)) for i, kp in enumerate(leaf_keys)]
         tree = _build_merkle_tree(leaf_hashes)
         root = tree[-1][0]
 
@@ -241,11 +232,12 @@ class XMSSLiteKeypair:
 @dataclass(frozen=True)
 class XMSSLiteSignature:
     """A serializable XMSS-lite signature bundle."""
+
     leaf_index: int
-    msg_hash: bytes                 # SHA3-256 of the message
-    wots_sig: list[bytes]           # WOTS+ signature (WOTS_L chains)
-    auth_path: list[bytes]          # Merkle authentication path
-    pub_seed: bytes                 # public seed from keypair
+    msg_hash: bytes  # SHA3-256 of the message
+    wots_sig: list[bytes]  # WOTS+ signature (WOTS_L chains)
+    auth_path: list[bytes]  # Merkle authentication path
+    pub_seed: bytes  # public seed from keypair
 
     def to_bytes(self) -> bytes:
         """Compact binary serialization."""
@@ -259,19 +251,20 @@ class XMSSLiteSignature:
         return b"XMSS" + b"".join(parts)
 
     @classmethod
-    def from_bytes(cls, data: bytes) -> "XMSSLiteSignature":
+    def from_bytes(cls, data: bytes) -> XMSSLiteSignature:
         """Deserialize from compact binary format."""
         if not data.startswith(b"XMSS"):
             raise ValueError("Invalid XMSS-lite signature magic bytes")
         offset = 4
-        leaf_index = struct.unpack_from(">H", data, offset)[0]; offset += 2
-        msg_hash = data[offset:offset + WOTS_N]; offset += WOTS_N
-        pub_seed = data[offset:offset + WOTS_N]; offset += WOTS_N
-        wots_sig = [data[offset + i * WOTS_N: offset + (i + 1) * WOTS_N]
-                    for i in range(WOTS_L)]
+        leaf_index = struct.unpack_from(">H", data, offset)[0]
+        offset += 2
+        msg_hash = data[offset : offset + WOTS_N]
+        offset += WOTS_N
+        pub_seed = data[offset : offset + WOTS_N]
+        offset += WOTS_N
+        wots_sig = [data[offset + i * WOTS_N : offset + (i + 1) * WOTS_N] for i in range(WOTS_L)]
         offset += WOTS_L * WOTS_N
-        auth_path = [data[offset + i * WOTS_N: offset + (i + 1) * WOTS_N]
-                     for i in range(TREE_HEIGHT)]
+        auth_path = [data[offset + i * WOTS_N : offset + (i + 1) * WOTS_N] for i in range(TREE_HEIGHT)]
         return cls(
             leaf_index=leaf_index,
             msg_hash=msg_hash,
@@ -298,7 +291,7 @@ class XMSSLiteSigner:
                 "Generate a new keypair with XMSSLiteKeypair.generate()."
             )
         idx = kp._index
-        kp._index += 1                         # advance state (stateful!)
+        kp._index += 1  # advance state (stateful!)
 
         ots_kp = kp._leaf_keys[idx]
         msg_hash = _h(message)
@@ -336,21 +329,19 @@ class XMSSLiteSigner:
             csum_digits = _checksum(digits)
             all_digits = digits + csum_digits
             recovered_pub = [
-                _chain(sig.wots_sig[i], all_digits[i], WOTS_W - 1 - all_digits[i],
-                        sig.pub_seed, sig.leaf_index * WOTS_L + i)
+                _chain(sig.wots_sig[i], all_digits[i], WOTS_W - 1 - all_digits[i], sig.pub_seed, sig.leaf_index * WOTS_L + i)
                 for i in range(WOTS_L)
             ]
 
             # 3. Hash recovered WOTS public key to get leaf node
-            leaf_hash = _h(
-                b"".join(recovered_pub) + sig.pub_seed + struct.pack(">H", sig.leaf_index)
-            )
+            leaf_hash = _h(b"".join(recovered_pub) + sig.pub_seed + struct.pack(">H", sig.leaf_index))
 
             # 4. Recompute Merkle root using authentication path
             recovered_root = _merkle_verify_root(leaf_hash, sig.auth_path, sig.leaf_index)
 
             # 5. Compare with known public key (constant-time)
             import hmac as _hmac
+
             return _hmac.compare_digest(recovered_root, public_key)
         except Exception:
             return False

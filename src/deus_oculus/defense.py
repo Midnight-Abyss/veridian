@@ -50,8 +50,10 @@ from typing import Any
 # Threat Taxonomy
 # ---------------------------------------------------------------------------
 
+
 class ThreatType(Enum):
     """Categorized threat event types."""
+
     AUTH_FAILURE = "auth_failure"
     AUTH_BRUTE_FORCE = "auth_brute_force"
     RATE_LIMIT_HIT = "rate_limit_hit"
@@ -67,6 +69,7 @@ class ThreatType(Enum):
 
 class SeverityLevel(Enum):
     """Threat severity classification."""
+
     LOW = 1
     MEDIUM = 2
     HIGH = 3
@@ -91,6 +94,7 @@ class SeverityLevel(Enum):
 
 class DefenseAction(Enum):
     """Actions the defense system can take."""
+
     TIGHTEN_RATE_LIMIT = "tighten_rate_limit"
     BLOCK_SOURCE_IP = "block_source_ip"
     REQUIRE_STRONGER_AUTH = "require_stronger_auth"
@@ -106,9 +110,11 @@ class DefenseAction(Enum):
 # Data Structures
 # ---------------------------------------------------------------------------
 
+
 @dataclass
 class ThreatEvent:
     """A single observed threat event."""
+
     event_type: ThreatType
     source_ip: str = ""
     tenant_id: str = ""
@@ -124,11 +130,12 @@ class ThreatEvent:
 @dataclass
 class AttackPattern:
     """Detected attack pattern from aggregated threat events."""
+
     pattern_id: str
     threat_type: ThreatType
     source_fingerprint: str  # Hashed source identifier
-    frequency: int           # Events in window
-    velocity: float          # Events per minute
+    frequency: int  # Events in window
+    velocity: float  # Events per minute
     first_seen: float
     last_seen: float
     severity: SeverityLevel
@@ -145,17 +152,13 @@ class AttackPattern:
         velocity_component = min(1.0, self.velocity / 10)
         severity_component = self.severity.value / 4.0
         recency = max(0, 1.0 - (time.time() - self.last_seen) / 3600)
-        return min(1.0, (
-            freq_component * 0.25
-            + velocity_component * 0.30
-            + severity_component * 0.30
-            + recency * 0.15
-        ))
+        return min(1.0, (freq_component * 0.25 + velocity_component * 0.30 + severity_component * 0.30 + recency * 0.15))
 
 
 @dataclass
 class DefenseMutation:
     """A defensive parameter change triggered by threat intelligence."""
+
     action: DefenseAction
     reason: str
     pattern_id: str
@@ -168,8 +171,9 @@ class DefenseMutation:
 @dataclass
 class SecurityPosture:
     """Overall security posture assessment."""
-    score: float                    # 0.0 (compromised) - 1.0 (hardened)
-    grade: str                      # A+ through F
+
+    score: float  # 0.0 (compromised) - 1.0 (hardened)
+    grade: str  # A+ through F
     active_threats: int
     active_patterns: int
     active_mutations: int
@@ -193,6 +197,7 @@ class SecurityPosture:
 # ---------------------------------------------------------------------------
 # Threat Tracker
 # ---------------------------------------------------------------------------
+
 
 class ThreatTracker:
     """Tracks and aggregates threat events into attack patterns.
@@ -229,10 +234,7 @@ class ThreatTracker:
         window_start = now - self._window
 
         # Count events from this source in the window
-        window_events = [
-            e for e in self._events
-            if self._source_fingerprint(e) == fp and e.timestamp > window_start
-        ]
+        window_events = [e for e in self._events if self._source_fingerprint(e) == fp and e.timestamp > window_start]
 
         frequency = len(window_events)
         if frequency < 3:
@@ -279,6 +281,7 @@ class ThreatTracker:
 # Attack Pivot Engine
 # ---------------------------------------------------------------------------
 
+
 class AttackPivotEngine:
     """Converts attack patterns into defensive intelligence.
 
@@ -297,77 +300,93 @@ class AttackPivotEngine:
         # --- Rate limit tightening ---
         if pattern.threat_type in (ThreatType.RATE_LIMIT_HIT, ThreatType.SUSPICIOUS_VELOCITY):
             reduction_factor = max(0.25, 1.0 - score)
-            mutations.append(DefenseMutation(
-                action=DefenseAction.TIGHTEN_RATE_LIMIT,
-                reason=f"Velocity attack detected ({pattern.velocity:.1f}/min) from {pattern.source_fingerprint}",
-                pattern_id=pattern.pattern_id,
-                parameters={"reduction_factor": reduction_factor, "source": pattern.source_fingerprint},
-                expires_at=time.time() + 3600,  # 1 hour
-            ))
+            mutations.append(
+                DefenseMutation(
+                    action=DefenseAction.TIGHTEN_RATE_LIMIT,
+                    reason=f"Velocity attack detected ({pattern.velocity:.1f}/min) from {pattern.source_fingerprint}",
+                    pattern_id=pattern.pattern_id,
+                    parameters={"reduction_factor": reduction_factor, "source": pattern.source_fingerprint},
+                    expires_at=time.time() + 3600,  # 1 hour
+                )
+            )
 
         # --- Source blocking ---
         if score > 0.7 and pattern.threat_type in (
-            ThreatType.AUTH_BRUTE_FORCE, ThreatType.TENANT_ESCALATION,
-            ThreatType.PATH_TRAVERSAL, ThreatType.PAYLOAD_INJECTION,
+            ThreatType.AUTH_BRUTE_FORCE,
+            ThreatType.TENANT_ESCALATION,
+            ThreatType.PATH_TRAVERSAL,
+            ThreatType.PAYLOAD_INJECTION,
         ):
-            mutations.append(DefenseMutation(
-                action=DefenseAction.BLOCK_SOURCE_IP,
-                reason=f"High-severity attack pattern: {pattern.threat_type.value} (score={score:.2f})",
-                pattern_id=pattern.pattern_id,
-                parameters={"source": pattern.source_fingerprint, "duration_seconds": 7200},
-                expires_at=time.time() + 7200,  # 2 hours
-            ))
+            mutations.append(
+                DefenseMutation(
+                    action=DefenseAction.BLOCK_SOURCE_IP,
+                    reason=f"High-severity attack pattern: {pattern.threat_type.value} (score={score:.2f})",
+                    pattern_id=pattern.pattern_id,
+                    parameters={"source": pattern.source_fingerprint, "duration_seconds": 7200},
+                    expires_at=time.time() + 7200,  # 2 hours
+                )
+            )
 
         # --- Auth strengthening ---
         if pattern.threat_type in (ThreatType.AUTH_FAILURE, ThreatType.MALFORMED_JWT, ThreatType.AUTH_BRUTE_FORCE):
-            mutations.append(DefenseMutation(
-                action=DefenseAction.REQUIRE_STRONGER_AUTH,
-                reason=f"Auth attack pattern: {pattern.frequency} failures in {pattern.duration_seconds:.0f}s",
-                pattern_id=pattern.pattern_id,
-                parameters={
-                    "require_recent_jwt": True,
-                    "max_jwt_age_seconds": max(60, int(300 * (1 - score))),
-                },
-                expires_at=time.time() + 1800,  # 30 min
-            ))
+            mutations.append(
+                DefenseMutation(
+                    action=DefenseAction.REQUIRE_STRONGER_AUTH,
+                    reason=f"Auth attack pattern: {pattern.frequency} failures in {pattern.duration_seconds:.0f}s",
+                    pattern_id=pattern.pattern_id,
+                    parameters={
+                        "require_recent_jwt": True,
+                        "max_jwt_age_seconds": max(60, int(300 * (1 - score))),
+                    },
+                    expires_at=time.time() + 1800,  # 30 min
+                )
+            )
 
         # --- Deep inspection ---
         if pattern.threat_type in (ThreatType.PAYLOAD_INJECTION, ThreatType.SCHEMA_VIOLATION):
-            mutations.append(DefenseMutation(
-                action=DefenseAction.ENABLE_DEEP_INSPECTION,
-                reason=f"Injection attempt detected ({pattern.frequency} events)",
-                pattern_id=pattern.pattern_id,
-                parameters={"inspect_mode": "strict", "log_full_payloads": True},
-                expires_at=time.time() + 3600,
-            ))
+            mutations.append(
+                DefenseMutation(
+                    action=DefenseAction.ENABLE_DEEP_INSPECTION,
+                    reason=f"Injection attempt detected ({pattern.frequency} events)",
+                    pattern_id=pattern.pattern_id,
+                    parameters={"inspect_mode": "strict", "log_full_payloads": True},
+                    expires_at=time.time() + 3600,
+                )
+            )
 
         # --- Tenant quarantine ---
         if pattern.threat_type == ThreatType.TENANT_ESCALATION and score > 0.8:
-            mutations.append(DefenseMutation(
-                action=DefenseAction.QUARANTINE_TENANT,
-                reason=f"Tenant escalation attempt (score={score:.2f})",
-                pattern_id=pattern.pattern_id,
-                parameters={"quarantine_mode": "read_only"},
-                expires_at=time.time() + 3600,
-            ))
+            mutations.append(
+                DefenseMutation(
+                    action=DefenseAction.QUARANTINE_TENANT,
+                    reason=f"Tenant escalation attempt (score={score:.2f})",
+                    pattern_id=pattern.pattern_id,
+                    parameters={"quarantine_mode": "read_only"},
+                    expires_at=time.time() + 3600,
+                )
+            )
 
         # --- Key rotation ---
         if pattern.threat_type == ThreatType.REPLAY_ATTACK and score > 0.5:
-            mutations.append(DefenseMutation(
-                action=DefenseAction.ROTATE_KEYS,
-                reason="Replay attack detected — rotating signing keys",
-                pattern_id=pattern.pattern_id,
-                parameters={"rotate_jwt": True, "rotate_api_keys": True},
-            ))
+            mutations.append(
+                DefenseMutation(
+                    action=DefenseAction.ROTATE_KEYS,
+                    reason="Replay attack detected — rotating signing keys",
+                    pattern_id=pattern.pattern_id,
+                    parameters={"rotate_jwt": True, "rotate_api_keys": True},
+                )
+            )
 
         # --- Alert escalation ---
         if pattern.severity in (SeverityLevel.HIGH, SeverityLevel.CRITICAL) and score > 0.6:
-            mutations.append(DefenseMutation(
-                action=DefenseAction.ESCALATE_ALERT,
-                reason=f"High-severity pattern requires human review: {pattern.threat_type.value}",
-                pattern_id=pattern.pattern_id,
-                parameters={"channels": ["pagerduty", "slack"], "priority": pattern.severity.value},
-            ))
+            mutations.append(
+                DefenseMutation(
+                    action=DefenseAction.ESCALATE_ALERT,
+                    reason=f"High-severity pattern requires human review: {pattern.threat_type.value}",
+                    pattern_id=pattern.pattern_id,
+                    parameters={"channels": ["pagerduty", "slack"], "priority": pattern.severity.value},
+                )
+            )
 
         return mutations
 
@@ -375,6 +394,7 @@ class AttackPivotEngine:
 # ---------------------------------------------------------------------------
 # Defense Mutator
 # ---------------------------------------------------------------------------
+
 
 class DefenseMutator:
     """Applies and tracks defensive parameter mutations.
@@ -456,13 +476,20 @@ class DefenseMutator:
 # Posture Scorer
 # ---------------------------------------------------------------------------
 
+
 class PostureScorer:
     """Computes overall security posture from threat intelligence."""
 
     GRADE_THRESHOLDS = [  # noqa: RUF012
-        (0.95, "A+"), (0.90, "A"), (0.85, "A-"),
-        (0.80, "B+"), (0.75, "B"), (0.70, "B-"),
-        (0.60, "C"), (0.50, "D"), (0.0, "F"),
+        (0.95, "A+"),
+        (0.90, "A"),
+        (0.85, "A-"),
+        (0.80, "B+"),
+        (0.75, "B"),
+        (0.70, "B-"),
+        (0.60, "C"),
+        (0.50, "D"),
+        (0.0, "F"),
     ]
 
     def score(
@@ -479,7 +506,7 @@ class PostureScorer:
             max_threat = max(p.threat_score for p in active_patterns)
             threat_deduction = max_threat * 0.3
             pattern_deduction = min(0.2, len(active_patterns) * 0.03)
-            base_score -= (threat_deduction + pattern_deduction)
+            base_score -= threat_deduction + pattern_deduction
 
         # Bonus for active defenses (shows the system is responding)
         if active_mutations > 0:
@@ -527,6 +554,7 @@ class PostureScorer:
 # ---------------------------------------------------------------------------
 # Defense Orchestrator (Main Entry Point)
 # ---------------------------------------------------------------------------
+
 
 class DefenseOrchestrator:
     """Self-repairing adaptive defense system.

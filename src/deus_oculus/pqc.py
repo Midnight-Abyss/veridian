@@ -38,10 +38,12 @@ from typing import Any, Protocol
 # Enums & Config
 # --------------------------------------------------------------------------
 
+
 class HybridMode(Enum):
     CLASSICAL = "classical"
     POST_QUANTUM = "pq"
     HYBRID = "hybrid"
+
 
 class PQCAlgorithm(Enum):
     ML_DSA_65 = "ML-DSA-65"
@@ -49,15 +51,18 @@ class PQCAlgorithm(Enum):
     SLH_DSA_SHA2_128S = "SLH-DSA-SHA2-128s"
     SLH_DSA_SHAKE_256F = "SLH-DSA-SHAKE-256f"
 
+
 class HashAlgorithm(Enum):
     SHA256 = "SHA-256"
     SHA3_256 = "SHA3-256"
     SHA3_512 = "SHA3-512"
     SHAKE256 = "SHAKE-256"
 
+
 # --------------------------------------------------------------------------
 # Data Structures
 # --------------------------------------------------------------------------
+
 
 @dataclass(frozen=True)
 class PQCSignature:
@@ -82,6 +87,7 @@ class PQCSignature:
             "mode": self.mode,
         }
 
+
 @dataclass(frozen=True)
 class KeyPair:
     key_id: str
@@ -96,9 +102,11 @@ class KeyPair:
     def needs_rotation(self) -> bool:
         return self.rotation_due_at > 0 and time.time() >= self.rotation_due_at
 
+
 # --------------------------------------------------------------------------
 # PQC Signing Backend Protocol
 # --------------------------------------------------------------------------
+
 
 class PQCBackend(Protocol):
     def generate_keypair(self, algorithm: PQCAlgorithm) -> tuple[bytes, bytes]: ...
@@ -118,6 +126,7 @@ class LibOQSPQCBackend:
         self._liboqs: Any | None = None
         try:
             import liboqs
+
             self._liboqs = liboqs
             self._signer = liboqs.Signer(self._get_oqs_alg())
         except Exception:
@@ -143,6 +152,7 @@ class LibOQSPQCBackend:
     def verify(self, public_key: bytes, message: bytes, signature: bytes, algorithm: PQCAlgorithm) -> bool:
         self._ensure_oqs()
         return bool(self._liboqs.verify(public_key, message, signature))  # type: ignore[union-attr]
+
 
 class SimulatedPQCBackend:
     """Simulated PQC backend using SHA-3 HMAC for development/testing.
@@ -187,6 +197,7 @@ class SimulatedPQCBackend:
 # Native Hash-Based PQC Backend (XMSS-lite, pure Python)
 # --------------------------------------------------------------------------
 
+
 class NativeHashPQCBackend:
     """Production-grade PQC backend using pure-Python XMSS-lite.
 
@@ -199,7 +210,8 @@ class NativeHashPQCBackend:
     """
 
     def __init__(self) -> None:
-        from .xmss_lite import XMSSLiteKeypair, XMSSLiteSigner, XMSSLiteSignature
+        from .xmss_lite import XMSSLiteKeypair, XMSSLiteSignature, XMSSLiteSigner
+
         self._keygen = XMSSLiteKeypair
         self._signer = XMSSLiteSigner
         self._sig_cls = XMSSLiteSignature
@@ -235,6 +247,7 @@ class NativeHashPQCBackend:
 # Quantum-Resistant Hashing
 # --------------------------------------------------------------------------
 
+
 class QuantumResistantHasher:
     """Provides quantum-resistant hashing for audit artifacts.
 
@@ -261,14 +274,17 @@ class QuantumResistantHasher:
         computed = QuantumResistantHasher.hash(data, algorithm)
         return hmac.compare_digest(computed, expected)
 
+
 # --------------------------------------------------------------------------
 # Key Store (Thread-Safe)
 # --------------------------------------------------------------------------
+
 
 class InMemoryKeyStore:
     def __init__(self) -> None:
         self._keys: dict[str, KeyPair] = {}
         import threading
+
         self._lock = threading.Lock()
 
     def store(self, kp: KeyPair) -> None:
@@ -291,9 +307,11 @@ class InMemoryKeyStore:
         with self._lock:
             return [kp for kp in self._keys.values() if kp.needs_rotation]
 
+
 # --------------------------------------------------------------------------
 # Crypto Orchestrator
 # --------------------------------------------------------------------------
+
 
 class CryptoOrchestrator:
     """Orchestrates hybrid classical + post-quantum cryptographic operations.
@@ -317,6 +335,7 @@ class CryptoOrchestrator:
         # Priority: liboqs (fastest, native NIST) → NativeHashPQCBackend (pure-Python XMSS-lite) → SimulatedPQCBackend (dev only)
         if backend is None:
             import logging as _logging
+
             _log = _logging.getLogger(__name__)
             try:
                 backend = LibOQSPQCBackend()
@@ -418,9 +437,7 @@ class CryptoOrchestrator:
             expected = hmac.new(kp.classical_secret, data, hashlib.sha256).hexdigest()
             classical_ok = hmac.compare_digest(expected, signature.classical_sig)
         if signature.mode in ("pq", "hybrid") and signature.pq_sig:
-            pq_ok = self._backend.verify(
-                kp.pq_public, data, bytes.fromhex(signature.pq_sig), self.pq_algorithm
-            )
+            pq_ok = self._backend.verify(kp.pq_public, data, bytes.fromhex(signature.pq_sig), self.pq_algorithm)
         return classical_ok and pq_ok
 
     def hash_artifact(self, data: bytes) -> str:

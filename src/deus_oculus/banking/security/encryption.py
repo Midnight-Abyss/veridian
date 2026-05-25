@@ -79,8 +79,8 @@ class EncryptionService:
 
                 aad = associated_data.encode() if associated_data else None
                 return aesgcm.decrypt(nonce, ciphertext, aad).decode()
-            except ImportError:
-                raise EncryptionError("cryptography library required for AES-256-GCM decryption")
+            except ImportError as err:
+                raise EncryptionError("cryptography library required for AES-256-GCM decryption") from err
         elif algorithm == "fallback-xor":
             data = base64.b64decode(encrypted["data"])
             key = self._get_key(encrypted["version"])
@@ -107,11 +107,13 @@ class EncryptionService:
         return hmac.compare_digest(expected, signature)
 
     def rotate_key(self) -> None:
-        self._key_history.append({
-            "version": self._key_version,
-            "retired_at": datetime.now(timezone.utc).isoformat(),
-            "key_hash": hashlib.sha256(self._master_key).hexdigest()[:16],
-        })
+        self._key_history.append(
+            {
+                "version": self._key_version,
+                "retired_at": datetime.now(timezone.utc).isoformat(),
+                "key_hash": hashlib.sha256(self._master_key).hexdigest()[:16],
+            }
+        )
 
         self._master_key = os.urandom(32)
         self._key_version += 1

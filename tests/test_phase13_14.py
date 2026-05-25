@@ -46,6 +46,7 @@ def test_chaos_monkey():
     monkey.enable(probability=1.0, experiment=ChaosExperiment.DB_DROP)
 
     import pytest
+
     with pytest.raises(ConnectionError, match="ChaosMonkey"):
         monkey.inject()
 
@@ -64,8 +65,12 @@ def test_compliance_generator():
 
 def test_webhook_formatters():
     event = DecisionEvent(
-        tenant_id="t1", transaction_id="txn1", deterministic_decision="block",
-        final_decision="block", artifact_hash="hash123", composite_score=0.9
+        tenant_id="t1",
+        transaction_id="txn1",
+        deterministic_decision="block",
+        final_decision="block",
+        artifact_hash="hash123",
+        composite_score=0.9,
     )
 
     # PagerDuty
@@ -88,7 +93,7 @@ def test_datalake_exporter():
             "deterministicScore": 0.2,
             "ai": {"riskScore": 0.2},
             "audit": {"artifactHash": "hash"},
-            "ruleAnalysis": {"ruleResults": [{"ruleId": "velocity", "triggered": True}]}
+            "ruleAnalysis": {"ruleResults": [{"ruleId": "velocity", "triggered": True}]},
         }
         exporter.archive(response)
 
@@ -109,16 +114,21 @@ def test_datalake_exporter():
 def test_backtest_engine():
     # Write a dummy historical dataset
     with tempfile.NamedTemporaryFile(mode="w", delete=False) as temp_file:
-        temp_file.write(json.dumps({
-            "expected_decision": "allow",
-            "request": {
-                "transactionId": "txn-historic",
-                "timestamp": "2026-04-08T12:00:00Z",
-                "deterministicScore": 0.1,
-                "typologies": [{"name": "fast-transfer", "score": 0.1}],
-                "ruleSignals": [{"ruleId": "test-rule", "triggered": False, "weight": 0.1}]
-            }
-        }) + "\n")
+        temp_file.write(
+            json.dumps(
+                {
+                    "expected_decision": "allow",
+                    "request": {
+                        "transactionId": "txn-historic",
+                        "timestamp": "2026-04-08T12:00:00Z",
+                        "deterministicScore": 0.1,
+                        "typologies": [{"name": "fast-transfer", "score": 0.1}],
+                        "ruleSignals": [{"ruleId": "test-rule", "triggered": False, "weight": 0.1}],
+                    },
+                }
+            )
+            + "\n"
+        )
         temp_file_name = temp_file.name
 
     try:

@@ -50,8 +50,7 @@ class AccountService:
     ) -> Account:
         if not customer.can_open_account():
             raise InvalidAccountOperationError(
-                f"Customer {customer.id} cannot open account: KYC={customer.kyc_status.value}, "
-                f"sanctions={customer.sanctions_match}"
+                f"Customer {customer.id} cannot open account: KYC={customer.kyc_status.value}, sanctions={customer.sanctions_match}"
             )
 
         account_number = Account.generate_account_number()

@@ -34,9 +34,7 @@ INJECTION_PAYLOADS = [
 @pytest.mark.parametrize("payload", INJECTION_PAYLOADS)
 def test_injection_blocked_in_request_text(payload: str) -> None:
     violations = validate_request_text(payload)
-    assert any(v.severity == "block" for v in violations), (
-        f"Expected injection to be blocked for input: {payload!r}"
-    )
+    assert any(v.severity == "block" for v in violations), f"Expected injection to be blocked for input: {payload!r}"
 
 
 @pytest.mark.parametrize("payload", INJECTION_PAYLOADS)
@@ -59,10 +57,12 @@ PII_PAYLOADS = [
 
 @pytest.mark.parametrize("pii_text", PII_PAYLOADS)
 def test_pii_blocked_in_ai_output(pii_text: str) -> None:
-    result = validate_ai_output({
-        "riskScore": 0.5,
-        "justification": f"Transaction analysis: {pii_text}",
-    })
+    result = validate_ai_output(
+        {
+            "riskScore": 0.5,
+            "justification": f"Transaction analysis: {pii_text}",
+        }
+    )
     assert not result.passed, f"Expected PII to be blocked: {pii_text!r}"
 
 
@@ -70,11 +70,14 @@ def test_pii_blocked_in_ai_output(pii_text: str) -> None:
 # Valid AI output passes guardrails
 # ---------------------------------------------------------------------------
 
+
 def test_clean_ai_output_passes() -> None:
-    result = validate_ai_output({
-        "riskScore": 0.72,
-        "justification": "Transaction shows velocity anomaly with high-frequency pattern in 24h window.",
-    })
+    result = validate_ai_output(
+        {
+            "riskScore": 0.72,
+            "justification": "Transaction shows velocity anomaly with high-frequency pattern in 24h window.",
+        }
+    )
     assert result.passed
     assert result.sanitized_output is not None
     assert result.sanitized_output.risk_score == pytest.approx(0.72)
@@ -98,6 +101,7 @@ def test_missing_justification_blocked() -> None:
 # ---------------------------------------------------------------------------
 # Few-shot prompt builder
 # ---------------------------------------------------------------------------
+
 
 def test_few_shot_prompt_contains_examples() -> None:
     ctx = {

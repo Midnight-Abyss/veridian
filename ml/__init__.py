@@ -1,15 +1,15 @@
 """ML pipeline for Deus Oculus fraud detection model training."""
 
 from .data.synthetic import SyntheticDataGenerator
-from .features.engine import FeatureEngineer
-from .training.trainer import ModelTrainer
 from .evaluation.evaluator import ModelEvaluator
+from .features.engine import FeatureEngineer
 from .monitoring.drift import DriftDetector
+from .training.trainer import ModelTrainer
 
 __all__ = [
-    "SyntheticDataGenerator",
-    "FeatureEngineer",
-    "ModelTrainer",
-    "ModelEvaluator",
     "DriftDetector",
+    "FeatureEngineer",
+    "ModelEvaluator",
+    "ModelTrainer",
+    "SyntheticDataGenerator",
 ]

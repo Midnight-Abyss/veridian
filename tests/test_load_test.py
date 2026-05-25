@@ -36,7 +36,6 @@ class LoadTestHarnessTests(unittest.TestCase):
         self.assertGreater(out["duration_s"], 0.0)
         self.assertGreater(out["throughput_rps"], 0.0)
 
-
     def test_run_load_defensively_handles_worker_exceptions(self):
         with patch.object(lt, "send_once", side_effect=RuntimeError("boom")):
             out = lt.run_load(
@@ -49,7 +48,6 @@ class LoadTestHarnessTests(unittest.TestCase):
 
         self.assertEqual(out["requests"], 3)
         self.assertEqual(out["status_counts"].get(0), 3)
-
 
     def test_run_load_rejects_invalid_arguments(self):
         with self.assertRaisesRegex(ValueError, "requests_total"):
@@ -73,7 +71,6 @@ class LoadTestHarnessTests(unittest.TestCase):
         self.assertEqual(status, 429)
         self.assertGreaterEqual(elapsed_ms, 0.0)
 
-
     def test_send_once_passes_timeout_to_urlopen(self):
         class _Resp:
             status = 200
@@ -94,7 +91,6 @@ class LoadTestHarnessTests(unittest.TestCase):
         self.assertGreaterEqual(elapsed_ms, 0.0)
         _, kwargs = mocked.call_args
         self.assertEqual(kwargs.get("timeout"), 3.5)
-
 
     def test_send_once_records_socket_timeout_as_zero_status(self):
         with patch.object(lt, "urlopen", side_effect=TimeoutError("timed out")):

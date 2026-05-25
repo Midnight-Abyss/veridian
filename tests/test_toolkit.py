@@ -67,18 +67,29 @@ class TestToolkitCommands:
 
     def test_all_commands_registered(self):
         expected = {
-            "evaluate", "batch", "posture", "sign", "hash", "threat",
-            "health", "serve", "status", "help",
-            "federate", "chaos", "backtest", "report",
+            "evaluate",
+            "batch",
+            "posture",
+            "sign",
+            "hash",
+            "threat",
+            "health",
+            "serve",
+            "status",
+            "help",
+            "federate",
+            "chaos",
+            "backtest",
+            "report",
         }
         assert expected == set(COMMANDS.keys())
 
     def test_main_with_command(self):
-        with patch.object(sys, 'argv', ['toolkit', 'status']):
+        with patch.object(sys, "argv", ["toolkit", "status"]):
             result = main()
             assert result == 0
 
     def test_main_unknown_command(self):
-        with patch.object(sys, 'argv', ['toolkit', 'nonexistent']):
+        with patch.object(sys, "argv", ["toolkit", "nonexistent"]):
             result = main()
             assert result == 1

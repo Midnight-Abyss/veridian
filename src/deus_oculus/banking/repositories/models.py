@@ -78,7 +78,9 @@ class AccountModel(Base):  # type: ignore[misc,valid-type]
     last_activity_at = Column(DateTime, nullable=True)
 
     customer = relationship("CustomerModel", back_populates="accounts")
-    source_transactions = relationship("TransactionModel", foreign_keys="TransactionModel.source_account_id", back_populates="source_account")
+    source_transactions = relationship(
+        "TransactionModel", foreign_keys="TransactionModel.source_account_id", back_populates="source_account"
+    )
     dest_transactions = relationship("TransactionModel", foreign_keys="TransactionModel.dest_account_id", back_populates="dest_account")
     ledger_entries = relationship("LedgerEntryModel", back_populates="account")
 

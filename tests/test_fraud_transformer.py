@@ -1,27 +1,25 @@
 """Tests for sub-quadratic sparse attention and FraudFormer architecture."""
+
 from __future__ import annotations
 
-import math
 import pytest
 import torch
-import torch.nn as nn
 
+from deus_oculus.ml.fraud_transformer import (
+    FraudFeatureTokenizer,
+    FraudFormer,
+    SwiGLUFFN,
+)
 from deus_oculus.ml.sparse_attention import (
     HybridSparseAttention,
     LinearAttention,
     SlidingWindowAttention,
 )
-from deus_oculus.ml.fraud_transformer import (
-    FraudFeatureTokenizer,
-    FraudFormer,
-    FraudTransformerBlock,
-    SwiGLUFFN,
-)
-
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _rand(B: int, n: int, d: int) -> torch.Tensor:
     return torch.randn(B, n, d)
@@ -31,8 +29,8 @@ def _rand(B: int, n: int, d: int) -> torch.Tensor:
 # SlidingWindowAttention
 # ---------------------------------------------------------------------------
 
-class TestSlidingWindowAttention:
 
+class TestSlidingWindowAttention:
     def test_output_shape(self):
         attn = SlidingWindowAttention(d_model=32, n_heads=4, window=2)
         x = _rand(2, 8, 32)
@@ -78,8 +76,8 @@ class TestSlidingWindowAttention:
 # LinearAttention
 # ---------------------------------------------------------------------------
 
-class TestLinearAttention:
 
+class TestLinearAttention:
     def test_output_shape(self):
         attn = LinearAttention(d_model=32, n_heads=4)
         out = attn(_rand(2, 10, 32))
@@ -114,8 +112,8 @@ class TestLinearAttention:
 # HybridSparseAttention
 # ---------------------------------------------------------------------------
 
-class TestHybridSparseAttention:
 
+class TestHybridSparseAttention:
     def test_output_shape(self):
         attn = HybridSparseAttention(d_model=32, n_heads=4, window=2)
         assert attn(_rand(2, 8, 32)).shape == (2, 8, 32)
@@ -135,7 +133,7 @@ class TestHybridSparseAttention:
         At n=512, w=8, d=64: SW=9,216 << std=33,554,432
         """
         n, w, d = 512, 8, 64
-        sw_ops  = n * (2*w+1) * d
+        sw_ops = n * (2 * w + 1) * d
         std_ops = n * n * d
         assert sw_ops < std_ops, f"SlidingWindow must be cheaper: {sw_ops} vs {std_ops}"
 
@@ -144,8 +142,8 @@ class TestHybridSparseAttention:
 # SwiGLU FFN
 # ---------------------------------------------------------------------------
 
-class TestSwiGLUFFN:
 
+class TestSwiGLUFFN:
     def test_output_shape(self):
         ffn = SwiGLUFFN(d_model=32, d_ff=128)
         assert ffn(_rand(2, 8, 32)).shape == (2, 8, 32)
@@ -159,11 +157,11 @@ class TestSwiGLUFFN:
 # FraudFeatureTokenizer
 # ---------------------------------------------------------------------------
 
-class TestFraudFeatureTokenizer:
 
+class TestFraudFeatureTokenizer:
     def test_output_shape(self):
         tok = FraudFeatureTokenizer(d_model=64)
-        x = torch.randn(2, 10, 7)    # (B, n_transactions, 7 features)
+        x = torch.randn(2, 10, 7)  # (B, n_transactions, 7 features)
         out = tok(x)
         assert out.shape == (2, 10, 64)
 
@@ -176,8 +174,8 @@ class TestFraudFeatureTokenizer:
 # FraudFormer — Full Model
 # ---------------------------------------------------------------------------
 
-class TestFraudFormer:
 
+class TestFraudFormer:
     @pytest.fixture(scope="class")
     def small_model(self):
         return FraudFormer(d_model=32, n_heads=4, n_layers=2, d_ff=64, window=2, max_seq_len=8)
@@ -186,9 +184,9 @@ class TestFraudFormer:
         x = torch.randn(2, 8, 7)
         out = small_model(x)
         assert "sequence_logit" in out
-        assert "token_logits"   in out
-        assert "sequence_prob"  in out
-        assert "token_probs"    in out
+        assert "token_logits" in out
+        assert "sequence_prob" in out
+        assert "token_probs" in out
 
     def test_sequence_output_shape(self, small_model):
         x = torch.randn(3, 8, 7)
@@ -204,13 +202,13 @@ class TestFraudFormer:
         x = torch.randn(4, 8, 7)
         out = small_model(x)
         assert (out["sequence_prob"] >= 0).all() and (out["sequence_prob"] <= 1).all()
-        assert (out["token_probs"]   >= 0).all() and (out["token_probs"]   <= 1).all()
+        assert (out["token_probs"] >= 0).all() and (out["token_probs"] <= 1).all()
 
     def test_no_nan_forward(self, small_model):
         x = torch.randn(4, 8, 7)
         out = small_model(x)
         for v in out.values():
-            assert not torch.isnan(v).any(), f"NaN in output"
+            assert not torch.isnan(v).any(), "NaN in output"
 
     def test_backprop(self, small_model):
         x = torch.randn(2, 8, 7)
@@ -227,8 +225,8 @@ class TestFraudFormer:
     def test_complexity_report_format(self, small_model):
         report = small_model.complexity_report(16)
         assert "SlidingWindow" in report
-        assert "LinearAttn"    in report
-        assert "Speedup"       in report
+        assert "LinearAttn" in report
+        assert "Speedup" in report
 
     def test_sub_quadratic_speedup_at_large_n(self):
         """At large n, sparse ops must be cheaper than standard attention."""

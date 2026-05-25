@@ -1,7 +1,7 @@
 """Initial banking schema migration."""
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "002_banking_schema"
 down_revision = "001_initial_schema"

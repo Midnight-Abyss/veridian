@@ -39,7 +39,9 @@ class LedgerEntry:
     metadata: dict = field(default_factory=dict)
 
     def compute_hash(self) -> str:
-        payload = f"{self.previous_hash}{self.transaction_id}{self.account_id}{self.amount}{self.timestamp.isoformat()}{self.entry_type.value}"
+        payload = (
+            f"{self.previous_hash}{self.transaction_id}{self.account_id}{self.amount}{self.timestamp.isoformat()}{self.entry_type.value}"
+        )
         return hashlib.sha256(payload.encode()).hexdigest()
 
     def seal(self, previous_hash: str) -> None:

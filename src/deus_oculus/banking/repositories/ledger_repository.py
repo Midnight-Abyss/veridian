@@ -55,11 +55,7 @@ class LedgerRepository:
         return [self._to_domain(m) for m in models]
 
     def get_by_transaction(self, transaction_id: str) -> list[LedgerEntry]:
-        models = (
-            self._session.query(LedgerEntryModel)
-            .filter_by(transaction_id=transaction_id)
-            .all()
-        )
+        models = self._session.query(LedgerEntryModel).filter_by(transaction_id=transaction_id).all()
         return [self._to_domain(m) for m in models]
 
     def get_by_date_range(
@@ -81,12 +77,7 @@ class LedgerRepository:
         return [self._to_domain(m) for m in models]
 
     def get_latest_entry(self, account_id: str) -> LedgerEntry | None:
-        model = (
-            self._session.query(LedgerEntryModel)
-            .filter_by(account_id=account_id)
-            .order_by(LedgerEntryModel.timestamp.desc())
-            .first()
-        )
+        model = self._session.query(LedgerEntryModel).filter_by(account_id=account_id).order_by(LedgerEntryModel.timestamp.desc()).first()
         if not model:
             return None
         return self._to_domain(model)

@@ -17,10 +17,10 @@ Design choices:
   - Rotary Position Embedding (RoPE) — no learned position table
   - Label smoothing for calibrated probabilities
 """
+
 from __future__ import annotations
 
-import math
-from typing import Optional, cast
+from typing import cast
 
 import torch
 import torch.nn as nn
@@ -28,26 +28,26 @@ import torch.nn.functional as F
 
 from .sparse_attention import HybridSparseAttention
 
-
 # ---------------------------------------------------------------------------
 # Rotary Position Embedding (RoPE)
 # ---------------------------------------------------------------------------
 
+
 def _precompute_rope(seq_len: int, d_head: int, device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
     """Precompute sin/cos for RoPE. Returns (cos, sin) each (seq_len, d_head)."""
     theta = 1.0 / (10000 ** (torch.arange(0, d_head, 2, device=device).float() / d_head))
-    pos   = torch.arange(seq_len, device=device).float()
-    freqs = torch.outer(pos, theta)                  # (seq_len, d_head//2)
-    cos   = torch.cat([freqs.cos(), freqs.cos()], dim=-1)  # (seq_len, d_head)
-    sin   = torch.cat([freqs.sin(), freqs.sin()], dim=-1)
+    pos = torch.arange(seq_len, device=device).float()
+    freqs = torch.outer(pos, theta)  # (seq_len, d_head//2)
+    cos = torch.cat([freqs.cos(), freqs.cos()], dim=-1)  # (seq_len, d_head)
+    sin = torch.cat([freqs.sin(), freqs.sin()], dim=-1)
     return cos, sin
 
 
 def _apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:
     """Apply rotary embedding to query/key tensors. x: (B, H, n, d_head)."""
     d = x.shape[-1]
-    x1 = x[..., :d//2]
-    x2 = x[..., d//2:]
+    x1 = x[..., : d // 2]
+    x2 = x[..., d // 2 :]
     rotated = torch.cat([-x2, x1], dim=-1)
     return x * cos.unsqueeze(0).unsqueeze(0) + rotated * sin.unsqueeze(0).unsqueeze(0)
 
@@ -56,25 +56,28 @@ def _apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.
 # SwiGLU Feed-Forward Network
 # ---------------------------------------------------------------------------
 
+
 class SwiGLUFFN(nn.Module):
     """
     SwiGLU activation: FFN(x) = (Wx ⊙ σ(Vx)) · W2
     Used in LLaMA, PaLM — outperforms GELU FFN on sequence tasks.
     """
+
     def __init__(self, d_model: int, d_ff: int, dropout: float = 0.1):
         super().__init__()
-        self.gate  = nn.Linear(d_model, d_ff, bias=False)
+        self.gate = nn.Linear(d_model, d_ff, bias=False)
         self.value = nn.Linear(d_model, d_ff, bias=False)
-        self.proj  = nn.Linear(d_ff, d_model, bias=False)
-        self.drop  = nn.Dropout(dropout)
+        self.proj = nn.Linear(d_ff, d_model, bias=False)
+        self.drop = nn.Dropout(dropout)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return cast(torch.Tensor, self.proj(self.drop(F.silu(self.gate(x)) * self.value(x))))
+        return cast("torch.Tensor", self.proj(self.drop(F.silu(self.gate(x)) * self.value(x))))
 
 
 # ---------------------------------------------------------------------------
 # Transformer Block (Pre-LN)
 # ---------------------------------------------------------------------------
+
 
 class FraudTransformerBlock(nn.Module):
     """Pre-LayerNorm transformer block with hybrid sparse attention + SwiGLU."""
@@ -89,12 +92,12 @@ class FraudTransformerBlock(nn.Module):
     ):
         super().__init__()
         self.norm1 = nn.LayerNorm(d_model)
-        self.attn  = HybridSparseAttention(d_model, n_heads, window, dropout)
+        self.attn = HybridSparseAttention(d_model, n_heads, window, dropout)
         self.norm2 = nn.LayerNorm(d_model)
-        self.ffn   = SwiGLUFFN(d_model, d_ff, dropout)
-        self.drop  = nn.Dropout(dropout)
+        self.ffn = SwiGLUFFN(d_model, d_ff, dropout)
+        self.drop = nn.Dropout(dropout)
 
-    def forward(self, x: torch.Tensor, mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
         # Pre-LN residual: attention
         x = x + self.drop(self.attn(self.norm1(x), mask))
         # Pre-LN residual: FFN
@@ -106,6 +109,7 @@ class FraudTransformerBlock(nn.Module):
 # Feature Tokenizer (tabular → token sequence)
 # ---------------------------------------------------------------------------
 
+
 class FraudFeatureTokenizer(nn.Module):
     """
     Converts 7-feature transaction vectors into d_model embeddings.
@@ -116,8 +120,12 @@ class FraudFeatureTokenizer(nn.Module):
     """
 
     FEATURE_NAMES = (
-        "deterministic_score", "typology_count", "rule_signal_count",
-        "triggered_rule_count", "max_typology_score", "avg_typology_score",
+        "deterministic_score",
+        "typology_count",
+        "rule_signal_count",
+        "triggered_rule_count",
+        "max_typology_score",
+        "avg_typology_score",
         "triggered_ratio",
     )
     N_FEATURES = len(FEATURE_NAMES)
@@ -125,9 +133,7 @@ class FraudFeatureTokenizer(nn.Module):
     def __init__(self, d_model: int):
         super().__init__()
         # One embedding per feature (scalar → d_model)
-        self.embeddings = nn.ModuleList([
-            nn.Linear(1, d_model, bias=True) for _ in range(self.N_FEATURES)
-        ])
+        self.embeddings = nn.ModuleList([nn.Linear(1, d_model, bias=True) for _ in range(self.N_FEATURES)])
         self.norm = nn.LayerNorm(d_model)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -136,16 +142,17 @@ class FraudFeatureTokenizer(nn.Module):
         Returns: (B, n_transactions, d_model)
         """
         parts = [
-            self.embeddings[i](x[..., i:i+1])   # (B, n, d_model)
+            self.embeddings[i](x[..., i : i + 1])  # (B, n, d_model)
             for i in range(self.N_FEATURES)
         ]
         # Sum all feature embeddings → one token per transaction
-        return cast(torch.Tensor, self.norm(torch.stack(parts, dim=-1).sum(dim=-1)))
+        return cast("torch.Tensor", self.norm(torch.stack(parts, dim=-1).sum(dim=-1)))
 
 
 # ---------------------------------------------------------------------------
 # FraudFormer — Full Model
 # ---------------------------------------------------------------------------
+
 
 class FraudFormer(nn.Module):
     """
@@ -163,18 +170,18 @@ class FraudFormer(nn.Module):
 
     def __init__(
         self,
-        d_model: int    = 64,
-        n_heads: int    = 4,
-        n_layers: int   = 4,
-        d_ff: int       = 256,
-        window: int     = 4,
-        dropout: float  = 0.1,
+        d_model: int = 64,
+        n_heads: int = 4,
+        n_layers: int = 4,
+        d_ff: int = 256,
+        window: int = 4,
+        dropout: float = 0.1,
         max_seq_len: int = 32,
     ):
         super().__init__()
-        self.d_model     = d_model
-        self.n_heads     = n_heads
-        self.n_layers    = n_layers
+        self.d_model = d_model
+        self.n_heads = n_heads
+        self.n_layers = n_layers
         self.max_seq_len = max_seq_len
 
         # [FRAUD_CLS] global token — prepended to every sequence
@@ -187,10 +194,7 @@ class FraudFormer(nn.Module):
         self.emb_drop = nn.Dropout(dropout)
 
         # Transformer blocks
-        self.blocks = nn.ModuleList([
-            FraudTransformerBlock(d_model, n_heads, d_ff, window, dropout)
-            for _ in range(n_layers)
-        ])
+        self.blocks = nn.ModuleList([FraudTransformerBlock(d_model, n_heads, d_ff, window, dropout) for _ in range(n_layers)])
 
         # Final LN
         self.norm = nn.LayerNorm(d_model)
@@ -221,7 +225,7 @@ class FraudFormer(nn.Module):
     def forward(
         self,
         features: torch.Tensor,
-        mask: Optional[torch.Tensor] = None,
+        mask: torch.Tensor | None = None,
     ) -> dict[str, torch.Tensor]:
         """
         Args:
@@ -234,14 +238,14 @@ class FraudFormer(nn.Module):
             sequence_prob:  (B,)   — sigmoid(sequence_logit)
             token_probs:    (B, n) — sigmoid(token_logits)
         """
-        B, n, _ = features.shape
+        B, _n, _ = features.shape
 
         # Tokenize features → (B, n, d_model)
         tok = self.emb_drop(self.tokenizer(features))
 
         # Prepend [FRAUD_CLS] global token → (B, n+1, d_model)
         cls = self.cls_token.expand(B, -1, -1)
-        x   = torch.cat([cls, tok], dim=1)
+        x = torch.cat([cls, tok], dim=1)
 
         # Extend mask for CLS token (never masked)
         if mask is not None:
@@ -257,17 +261,17 @@ class FraudFormer(nn.Module):
         x = self.norm(x)
 
         # Extract CLS and token representations
-        cls_out   = x[:, 0, :]    # (B, d_model)
-        token_out = x[:, 1:, :]   # (B, n, d_model)
+        cls_out = x[:, 0, :]  # (B, d_model)
+        token_out = x[:, 1:, :]  # (B, n, d_model)
 
-        seq_logit   = self.seq_head(cls_out).squeeze(-1)        # (B,)
-        token_logit = self.token_head(token_out).squeeze(-1)    # (B, n)
+        seq_logit = self.seq_head(cls_out).squeeze(-1)  # (B,)
+        token_logit = self.token_head(token_out).squeeze(-1)  # (B, n)
 
         return {
             "sequence_logit": seq_logit,
-            "token_logits":   token_logit,
-            "sequence_prob":  torch.sigmoid(seq_logit),
-            "token_probs":    torch.sigmoid(token_logit),
+            "token_logits": token_logit,
+            "sequence_prob": torch.sigmoid(seq_logit),
+            "token_probs": torch.sigmoid(token_logit),
         }
 
     @property
@@ -282,7 +286,7 @@ class FraudFormer(nn.Module):
             if isinstance(first_block, FraudTransformerBlock):
                 w = first_block.attn.local_attn.window
         d = self.d_model
-        sw_ops  = seq_len * (2 * w + 1) * d
+        sw_ops = seq_len * (2 * w + 1) * d
         lin_ops = seq_len * d * d
         std_ops = seq_len * seq_len * d
         return (

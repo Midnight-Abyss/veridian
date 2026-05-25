@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 
 class EventTopic(Enum):
     """Well-known event topics for the platform."""
+
     DECISION_CREATED = "decision.created"
     DECISION_BLOCKED = "decision.blocked"
     DECISION_REVIEWED = "decision.reviewed"
@@ -37,6 +38,7 @@ class EventTopic(Enum):
 @dataclass(frozen=True)
 class StreamEvent:
     """An event published to the event bus."""
+
     topic: str
     key: str  # partition key (tenant_id or transaction_id)
     payload: dict[str, Any]
@@ -44,13 +46,16 @@ class StreamEvent:
     source: str = "deus-oculus"
 
     def to_json(self) -> str:
-        return json.dumps({
-            "topic": self.topic,
-            "key": self.key,
-            "payload": self.payload,
-            "timestamp": self.timestamp,
-            "source": self.source,
-        }, sort_keys=True)
+        return json.dumps(
+            {
+                "topic": self.topic,
+                "key": self.key,
+                "payload": self.payload,
+                "timestamp": self.timestamp,
+                "source": self.source,
+            },
+            sort_keys=True,
+        )
 
 
 EventHandler = Callable[[StreamEvent], None]
@@ -95,9 +100,13 @@ class InMemoryEventBus(EventBus):
             try:
                 handler(event)
             except Exception:
-                logger.exception("event_handler_error", extra={
-                    "topic": event.topic, "key": event.key,
-                })
+                logger.exception(
+                    "event_handler_error",
+                    extra={
+                        "topic": event.topic,
+                        "key": event.key,
+                    },
+                )
 
     def subscribe(self, topic: str, handler: EventHandler) -> None:
         with self._lock:
@@ -158,14 +167,19 @@ class AsyncEventBus(EventBus):
                 try:
                     self._inner.publish(event)
                 except Exception:
-                    logger.exception("async_publish_error", extra={
-                        "topic": event.topic, "key": event.key,
-                    })
+                    logger.exception(
+                        "async_publish_error",
+                        extra={
+                            "topic": event.topic,
+                            "key": event.key,
+                        },
+                    )
 
 
 # -------------------------------------------------------------------
 # Decision event helpers
 # -------------------------------------------------------------------
+
 
 def decision_event(
     tenant_id: str,

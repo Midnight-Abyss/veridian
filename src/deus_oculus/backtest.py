@@ -35,10 +35,10 @@ class BacktestEngine:
             "total": 0,
             "matched": 0,
             "mismatched": 0,
-            "true_positives": 0,    # Blocked and expected block
-            "false_positives": 0,   # Blocked but expected allow
-            "true_negatives": 0,    # Allowed and expected allow
-            "false_negatives": 0,   # Allowed but expected block
+            "true_positives": 0,  # Blocked and expected block
+            "false_positives": 0,  # Blocked but expected allow
+            "true_negatives": 0,  # Allowed and expected allow
+            "false_negatives": 0,  # Allowed but expected block
             "latency_ms_avg": 0.0,
         }
 

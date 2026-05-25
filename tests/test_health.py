@@ -44,6 +44,7 @@ class TestHealthChecker:
 
     def test_uptime_increases(self):
         import time
+
         checker = HealthChecker()
         time.sleep(0.01)
         assert checker.uptime() > 0

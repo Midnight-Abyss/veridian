@@ -87,4 +87,3 @@ class DeusOculusClient:
     def evaluate_a_batch_of_transactions(self, tenant_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         """POST /v1/decisions/batch — Evaluate a batch of transactions"""
         return self._request("POST", "/v1/decisions/batch", self._headers(tenant_id), payload)
-

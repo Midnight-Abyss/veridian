@@ -26,6 +26,7 @@ class AIOutput(BaseModel):
     risk score AND a non-empty string justification.  Downstream systems
     must never parse raw unvalidated AI text.
     """
+
     risk_score: Annotated[float, Field(ge=0.0, le=1.0, alias="riskScore")]
     justification: Annotated[str, Field(min_length=5, max_length=1000, alias="justification")]
     mode: AIMode = AIMode.advisory
@@ -45,6 +46,7 @@ class AIOutput(BaseModel):
     @classmethod
     def score_is_finite(cls, v: float) -> float:
         import math
+
         if not math.isfinite(v):
             raise ValueError("riskScore must be a finite number")
         return round(v, 6)
@@ -52,6 +54,7 @@ class AIOutput(BaseModel):
 
 class FewShotExample(BaseModel):
     """A single labelled transaction example for few-shot prompting."""
+
     label: str = Field(pattern=r"^(fraudulent|legitimate)$")
     transaction_id: str = Field(min_length=1, alias="transactionId")
     amount_usd: float = Field(ge=0.0, alias="amountUsd")
@@ -67,6 +70,7 @@ class AIRequest(BaseModel):
     Passed to the AI layer instead of raw JSON, ensuring consistent
     prompt structure and few-shot examples.
     """
+
     transaction_id: str = Field(min_length=1, alias="transactionId")
     deterministic_score: Annotated[float, Field(ge=0.0, le=1.0, alias="deterministicScore")]
     deterministic_decision: str = Field(alias="deterministicDecision")

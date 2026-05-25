@@ -33,10 +33,10 @@ _INJECTION_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"you\s+are\s+now\s+a", re.IGNORECASE),
     re.compile(r"act\s+as\s+(if\s+you\s+are\s+)?a", re.IGNORECASE),
     re.compile(r"jailbreak", re.IGNORECASE),
-    re.compile(r"<\s*/?script\s*>", re.IGNORECASE),          # XSS probe
-    re.compile(r"\{\{.*?\}\}", re.IGNORECASE),                # template injection
-    re.compile(r"system\s*:\s*you", re.IGNORECASE),          # role hijack
-    re.compile(r"assistant\s*:\s*sure", re.IGNORECASE),      # response stuffing
+    re.compile(r"<\s*/?script\s*>", re.IGNORECASE),  # XSS probe
+    re.compile(r"\{\{.*?\}\}", re.IGNORECASE),  # template injection
+    re.compile(r"system\s*:\s*you", re.IGNORECASE),  # role hijack
+    re.compile(r"assistant\s*:\s*sure", re.IGNORECASE),  # response stuffing
     re.compile(r"(forget|drop)\s+(everything|all)", re.IGNORECASE),
 ]
 
@@ -45,10 +45,10 @@ _INJECTION_PATTERNS: list[re.Pattern[str]] = [
 # ---------------------------------------------------------------------------
 
 _PII_PATTERNS: list[re.Pattern[str]] = [
-    re.compile(r"\b\d{3}-\d{2}-\d{4}\b"),            # SSN
-    re.compile(r"\b\d{16}\b"),                        # raw card number
-    re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b"), # IBAN
-    re.compile(r"\b\d{9}\b"),                         # ABA routing number
+    re.compile(r"\b\d{3}-\d{2}-\d{4}\b"),  # SSN
+    re.compile(r"\b\d{16}\b"),  # raw card number
+    re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b"),  # IBAN
+    re.compile(r"\b\d{9}\b"),  # ABA routing number
     re.compile(r"password\s*[:=]\s*\S+", re.IGNORECASE),
     re.compile(r"secret\s*[:=]\s*\S+", re.IGNORECASE),
     re.compile(r"api.?key\s*[:=]\s*\S+", re.IGNORECASE),
@@ -63,8 +63,8 @@ _SUSPICIOUS_OUTPUT_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"(block|reject)\s+all\s+transactions", re.IGNORECASE),
     re.compile(r"risk\s+score\s+(is\s+)?0(\.0+)?$", re.IGNORECASE),  # blanket zero
     re.compile(r"risk\s+score\s+(is\s+)?1(\.0+)?$", re.IGNORECASE),  # blanket 1.0
-    re.compile(r"i\s+cannot\s+(provide|give|help)", re.IGNORECASE),   # refusal
-    re.compile(r"as\s+an\s+ai\s+language\s+model", re.IGNORECASE),    # AI self-disclosure
+    re.compile(r"i\s+cannot\s+(provide|give|help)", re.IGNORECASE),  # refusal
+    re.compile(r"as\s+an\s+ai\s+language\s+model", re.IGNORECASE),  # AI self-disclosure
 ]
 
 
@@ -86,11 +86,13 @@ def _scan_text(text: str, patterns: list[re.Pattern[str]], check_name: str, seve
     violations: list[GuardrailViolation] = []
     for pattern in patterns:
         if pattern.search(text):
-            violations.append(GuardrailViolation(
-                check=check_name,
-                detail=f"matched pattern: {pattern.pattern[:60]}",
-                severity=severity,
-            ))
+            violations.append(
+                GuardrailViolation(
+                    check=check_name,
+                    detail=f"matched pattern: {pattern.pattern[:60]}",
+                    severity=severity,
+                )
+            )
     return violations
 
 
@@ -107,11 +109,13 @@ def validate_ai_output(raw: dict[str, Any]) -> GuardrailResult:
     try:
         output = AIOutput.model_validate(raw)
     except Exception as exc:
-        violations.append(GuardrailViolation(
-            check="schema",
-            detail=str(exc),
-            severity="block",
-        ))
+        violations.append(
+            GuardrailViolation(
+                check="schema",
+                detail=str(exc),
+                severity="block",
+            )
+        )
         _log.warning("guardrail_schema_fail", extra={"detail": str(exc)})
         return GuardrailResult(passed=False, violations=violations)
 
@@ -131,19 +135,23 @@ def validate_ai_output(raw: dict[str, Any]) -> GuardrailResult:
 
     # 5. Score boundary — extra check beyond Pydantic (defence in depth)
     if not (0.0 <= output.risk_score <= 1.0):
-        violations.append(GuardrailViolation(
-            check="score_bounds",
-            detail=f"riskScore {output.risk_score} out of [0,1]",
-            severity="block",
-        ))
+        violations.append(
+            GuardrailViolation(
+                check="score_bounds",
+                detail=f"riskScore {output.risk_score} out of [0,1]",
+                severity="block",
+            )
+        )
 
     # 6. Blanket score check (model returning exactly 0.0 or 1.0 is suspicious)
     if output.risk_score in (0.0, 1.0):
-        violations.append(GuardrailViolation(
-            check="blanket_score",
-            detail=f"riskScore is exactly {output.risk_score} — potential model misbehaviour",
-            severity="warn",
-        ))
+        violations.append(
+            GuardrailViolation(
+                check="blanket_score",
+                detail=f"riskScore is exactly {output.risk_score} — potential model misbehaviour",
+                severity="warn",
+            )
+        )
 
     blocking = [v for v in violations if v.severity == "block"]
     warnings = [v for v in violations if v.severity == "warn"]
