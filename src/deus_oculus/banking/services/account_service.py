@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
+from typing import TYPE_CHECKING
 
-from ..account import Account, AccountError, AccountFrozenError, AccountClosedError, InsufficientFundsError, InvalidAccountOperationError
-from ..customer import Customer
+from ..account import Account, AccountError, InvalidAccountOperationError
 from ..enums import AccountStatus, AccountType
+
+if TYPE_CHECKING:
+    from ..customer import Customer
 
 
 class AccountNotFoundError(AccountError):
@@ -111,7 +112,7 @@ class AccountService:
         account = self.get_account(account_id)
         account.credit(amount)
 
-    def apply_interest(self, account_id: str, rate: Optional[Decimal] = None) -> Decimal:
+    def apply_interest(self, account_id: str, rate: Decimal | None = None) -> Decimal:
         account = self.get_account(account_id)
         return account.apply_interest(rate)
 

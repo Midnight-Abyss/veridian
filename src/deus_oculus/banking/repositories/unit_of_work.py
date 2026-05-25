@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from typing import Generator
+from typing import TYPE_CHECKING
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -15,6 +15,9 @@ from .dispute_repository import DisputeRepository
 from .ledger_repository import LedgerRepository
 from .models import Base
 from .transaction_repository import TransactionRepository
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 
 class UnitOfWork:

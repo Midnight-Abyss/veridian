@@ -6,7 +6,6 @@ import hashlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional
 
 
 class IncidentSeverity(str, Enum):
@@ -49,10 +48,10 @@ class SecurityIncident:
     title: str = ""
     description: str = ""
     detected_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    triaged_at: Optional[datetime] = None
-    contained_at: Optional[datetime] = None
-    resolved_at: Optional[datetime] = None
-    closed_at: Optional[datetime] = None
+    triaged_at: datetime | None = None
+    contained_at: datetime | None = None
+    resolved_at: datetime | None = None
+    closed_at: datetime | None = None
     detected_by: str = ""
     assigned_to: str = ""
     affected_systems: list = field(default_factory=list)
@@ -79,8 +78,8 @@ class IncidentResponseService:
         title: str,
         description: str = "",
         detected_by: str = "system",
-        affected_systems: Optional[list] = None,
-        indicators: Optional[list] = None,
+        affected_systems: list | None = None,
+        indicators: list | None = None,
     ) -> SecurityIncident:
         incident_id = f"INC-{datetime.now(timezone.utc).strftime('%Y%m%d')}-{hashlib.sha256(f'{title}{datetime.now(timezone.utc).isoformat()}'.encode()).hexdigest()[:8]}"
 
@@ -153,8 +152,8 @@ class IncidentResponseService:
 
     def list_incidents(
         self,
-        status: Optional[IncidentStatus] = None,
-        severity: Optional[IncidentSeverity] = None,
+        status: IncidentStatus | None = None,
+        severity: IncidentSeverity | None = None,
         limit: int = 100,
     ) -> list[SecurityIncident]:
         incidents = list(self._incidents.values())
@@ -179,10 +178,10 @@ class IncidentResponseService:
 
         for i in incidents:
             if i.triaged_at:
-                mttd += (i.triaged_at - i.detected_at).total_seconds()
+                mttd += (i.triaged_at - i.detected_at).total_seconds()  # type: ignore[assignment]
                 resolved_count += 1
             if i.resolved_at:
-                mttr += (i.resolved_at - i.detected_at).total_seconds()
+                mttr += (i.resolved_at - i.detected_at).total_seconds()  # type: ignore[assignment]
 
         return {
             "total_incidents": len(incidents),
@@ -232,7 +231,7 @@ class SecurityMonitoringService:
             "triggered_count": 0,
         })
 
-    def evaluate_event(self, event: dict) -> Optional[SecurityIncident]:
+    def evaluate_event(self, event: dict) -> SecurityIncident | None:
         for rule in self._rules:
             if not rule["enabled"]:
                 continue
@@ -265,22 +264,22 @@ class SecurityMonitoringService:
 
     def _check_condition(self, condition: str, event: dict) -> bool:
         if condition == "failed_login_threshold":
-            return event.get("failed_logins", 0) >= 5
+            return event.get("failed_logins", 0) >= 5  # type: ignore[no-any-return]
         elif condition == "large_transaction":
-            return event.get("amount", 0) >= 10000
+            return event.get("amount", 0) >= 10000  # type: ignore[no-any-return]
         elif condition == "unusual_hours":
             hour = event.get("hour", 12)
-            return hour < 6 or hour > 22
+            return hour < 6 or hour > 22  # type: ignore[no-any-return]
         elif condition == "geo_anomaly":
-            return event.get("geo_mismatch", False)
+            return event.get("geo_mismatch", False)  # type: ignore[no-any-return]
         elif condition == "velocity_anomaly":
-            return event.get("transaction_count", 0) > 10
+            return event.get("transaction_count", 0) > 10  # type: ignore[no-any-return]
         elif condition == "account_takeover":
-            return event.get("device_change", False) and event.get("location_change", False)
+            return event.get("device_change", False) and event.get("location_change", False)  # type: ignore[no-any-return]
         elif condition == "data_exfiltration":
-            return event.get("data_volume_mb", 0) > 100
+            return event.get("data_volume_mb", 0) > 100  # type: ignore[no-any-return]
         elif condition == "privilege_escalation":
-            return event.get("privilege_change", False)
+            return event.get("privilege_change", False)  # type: ignore[no-any-return]
         else:
             return False
 

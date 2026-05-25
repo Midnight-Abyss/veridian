@@ -8,7 +8,7 @@ from scripts.gen_jwt import build_jwt
 def _decode_b64url(text: str) -> dict:
     padding = "=" * ((4 - len(text) % 4) % 4)
     raw = base64.urlsafe_b64decode((text + padding).encode("utf-8"))
-    return json.loads(raw.decode("utf-8"))
+    return json.loads(raw.decode("utf-8"))  # type: ignore[no-any-return]
 
 
 class JwtGeneratorTests(unittest.TestCase):

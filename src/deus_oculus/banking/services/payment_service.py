@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
+from typing import TYPE_CHECKING
 
 from ..enums import TransactionType
-from ..transaction import Transaction, InvalidTransactionError
-from .account_service import AccountService
-from .ledger_service import LedgerService
-from .transaction_service import TransactionService
+from ..transaction import InvalidTransactionError, Transaction
+
+if TYPE_CHECKING:
+    from .account_service import AccountService
+    from .ledger_service import LedgerService
+    from .transaction_service import TransactionService
 
 
 class PaymentLimits:
@@ -62,9 +63,9 @@ class PaymentService:
         amount: Decimal,
         currency: str = "USD",
         description: str = "",
-        idempotency_key: Optional[str] = None,
-        metadata: Optional[dict] = None,
-        originating_ip: Optional[str] = None,
+        idempotency_key: str | None = None,
+        metadata: dict | None = None,
+        originating_ip: str | None = None,
     ) -> Transaction:
         self._check_daily_limit(source_account_id, amount, self._limits.SINGLE_TRANSFER_LIMIT)
 
@@ -73,10 +74,7 @@ class PaymentService:
 
         if source.currency != dest.currency:
             raise InvalidTransactionError("Currency mismatch between accounts")
-        if source.customer_id == dest.customer_id:
-            tx_type = TransactionType.INTERNAL_TRANSFER
-        else:
-            tx_type = TransactionType.TRANSFER
+        tx_type = TransactionType.INTERNAL_TRANSFER if source.customer_id == dest.customer_id else TransactionType.TRANSFER
 
         idem_key = idempotency_key or str(uuid.uuid4())
 
@@ -102,8 +100,8 @@ class PaymentService:
         amount: Decimal,
         currency: str = "USD",
         description: str = "",
-        idempotency_key: Optional[str] = None,
-        metadata: Optional[dict] = None,
+        idempotency_key: str | None = None,
+        metadata: dict | None = None,
     ) -> Transaction:
         idem_key = idempotency_key or str(uuid.uuid4())
 
@@ -125,9 +123,9 @@ class PaymentService:
         amount: Decimal,
         currency: str = "USD",
         description: str = "",
-        idempotency_key: Optional[str] = None,
-        metadata: Optional[dict] = None,
-        originating_ip: Optional[str] = None,
+        idempotency_key: str | None = None,
+        metadata: dict | None = None,
+        originating_ip: str | None = None,
     ) -> Transaction:
         self._check_daily_limit(source_account_id, amount, self._limits.SINGLE_TRANSFER_LIMIT)
 
@@ -155,9 +153,9 @@ class PaymentService:
         amount: Decimal,
         currency: str = "USD",
         description: str = "",
-        idempotency_key: Optional[str] = None,
-        metadata: Optional[dict] = None,
-        originating_ip: Optional[str] = None,
+        idempotency_key: str | None = None,
+        metadata: dict | None = None,
+        originating_ip: str | None = None,
         fee: Decimal = Decimal("25.00"),
     ) -> Transaction:
         self._check_daily_limit(source_account_id, amount, self._limits.SINGLE_WIRE_LIMIT)
@@ -201,9 +199,9 @@ class PaymentService:
         direction: str = "credit",
         currency: str = "USD",
         description: str = "",
-        idempotency_key: Optional[str] = None,
-        metadata: Optional[dict] = None,
-        originating_ip: Optional[str] = None,
+        idempotency_key: str | None = None,
+        metadata: dict | None = None,
+        originating_ip: str | None = None,
     ) -> Transaction:
         self._check_daily_limit(source_account_id, amount, self._limits.SINGLE_ACH_LIMIT)
 
@@ -231,7 +229,7 @@ class PaymentService:
         account_id: str,
         amount: Decimal,
         description: str = "Service fee",
-        idempotency_key: Optional[str] = None,
+        idempotency_key: str | None = None,
     ) -> Transaction:
         idem_key = idempotency_key or str(uuid.uuid4())
 
@@ -250,7 +248,7 @@ class PaymentService:
         account_id: str,
         amount: Decimal,
         description: str = "Interest payment",
-        idempotency_key: Optional[str] = None,
+        idempotency_key: str | None = None,
     ) -> Transaction:
         idem_key = idempotency_key or str(uuid.uuid4())
 

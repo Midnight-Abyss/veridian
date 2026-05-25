@@ -7,7 +7,6 @@ import hashlib
 import hmac
 import os
 from datetime import datetime, timezone
-from typing import Optional
 
 
 class EncryptionError(Exception):
@@ -19,7 +18,7 @@ class KeyRotationError(EncryptionError):
 
 
 class EncryptionService:
-    def __init__(self, master_key: Optional[str] = None) -> None:
+    def __init__(self, master_key: str | None = None) -> None:
         if master_key:
             self._master_key = base64.b64decode(master_key)
         else:
@@ -37,7 +36,7 @@ class EncryptionService:
     def last_rotation(self) -> datetime:
         return self._last_rotation
 
-    def encrypt(self, plaintext: str, associated_data: Optional[str] = None) -> dict:
+    def encrypt(self, plaintext: str, associated_data: str | None = None) -> dict:
         try:
             import cryptography
             from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -66,7 +65,7 @@ class EncryptionService:
                 "encrypted_at": datetime.now(timezone.utc).isoformat(),
             }
 
-    def decrypt(self, encrypted: dict, associated_data: Optional[str] = None) -> str:
+    def decrypt(self, encrypted: dict, associated_data: str | None = None) -> str:
         algorithm = encrypted.get("algorithm", "")
 
         if algorithm == "AES-256-GCM":
@@ -99,11 +98,11 @@ class EncryptionService:
         else:
             raise EncryptionError(f"Unsupported hash algorithm: {algorithm}")
 
-    def hmac_sign(self, data: str, key: Optional[bytes] = None) -> str:
+    def hmac_sign(self, data: str, key: bytes | None = None) -> str:
         signing_key = key or self._master_key
         return hmac.new(signing_key, data.encode(), hashlib.sha256).hexdigest()
 
-    def hmac_verify(self, data: str, signature: str, key: Optional[bytes] = None) -> bool:
+    def hmac_verify(self, data: str, signature: str, key: bytes | None = None) -> bool:
         expected = self.hmac_sign(data, key)
         return hmac.compare_digest(expected, signature)
 

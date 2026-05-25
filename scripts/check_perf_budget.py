@@ -24,7 +24,7 @@ class PerfBudgetArgumentError(ValueError):
 def _load_json(path: str) -> dict:
     if path == "-":
         try:
-            return json.load(sys.stdin)
+            return json.load(sys.stdin)  # type: ignore[no-any-return]
         except JSONDecodeError as exc:
             raise PerfResultValidationError("stdin input is not valid JSON") from exc
 
@@ -34,7 +34,7 @@ def _load_json(path: str) -> dict:
         raise PerfResultValidationError(f"input file not found: {path}") from exc
 
     try:
-        return json.loads(raw)
+        return json.loads(raw)  # type: ignore[no-any-return]
     except JSONDecodeError as exc:
         raise PerfResultValidationError(f"input file is not valid JSON: {path}") from exc
 

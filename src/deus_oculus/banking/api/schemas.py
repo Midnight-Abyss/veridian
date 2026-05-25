@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -12,20 +11,20 @@ class CreateCustomerRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=5, max_length=255)
-    phone: Optional[str] = None
-    date_of_birth: Optional[str] = None
-    nationality: Optional[str] = None
-    external_id: Optional[str] = None
-    address: Optional[dict] = None
+    phone: str | None = None
+    date_of_birth: str | None = None
+    nationality: str | None = None
+    external_id: str | None = None
+    address: dict | None = None
 
 
 class CustomerResponse(BaseModel):
     id: str
-    external_id: Optional[str] = None
+    external_id: str | None = None
     first_name: str
     last_name: str
     email: str
-    phone: Optional[str] = None
+    phone: str | None = None
     kyc_status: str
     risk_rating: str
     risk_score: float
@@ -67,13 +66,13 @@ class AccountResponse(BaseModel):
 
 
 class CreateTransactionRequest(BaseModel):
-    source_account_id: Optional[str] = None
-    dest_account_id: Optional[str] = None
+    source_account_id: str | None = None
+    dest_account_id: str | None = None
     amount: str
     currency: str = "USD"
     description: str = ""
-    idempotency_key: Optional[str] = None
-    metadata: Optional[dict] = None
+    idempotency_key: str | None = None
+    metadata: dict | None = None
 
     @field_validator("amount")
     @classmethod
@@ -81,7 +80,7 @@ class CreateTransactionRequest(BaseModel):
         amount = Decimal(v)
         if amount <= 0:
             raise ValueError("Amount must be positive")
-        if amount.as_tuple().exponent < -2:
+        if amount.as_tuple().exponent < -2:  # type: ignore[operator]
             raise ValueError("Amount cannot have more than 2 decimal places")
         return v
 
@@ -91,16 +90,16 @@ class TransactionResponse(BaseModel):
     idempotency_key: str
     type: str
     status: str
-    source_account_id: Optional[str] = None
-    dest_account_id: Optional[str] = None
+    source_account_id: str | None = None
+    dest_account_id: str | None = None
     amount: str
     currency: str
     description: str
-    fraud_score: Optional[float] = None
-    fraud_decision: Optional[str] = None
+    fraud_score: float | None = None
+    fraud_decision: str | None = None
     created_at: str
-    completed_at: Optional[str] = None
-    reference_number: Optional[str] = None
+    completed_at: str | None = None
+    reference_number: str | None = None
 
 
 class TransferRequest(BaseModel):
@@ -109,7 +108,7 @@ class TransferRequest(BaseModel):
     amount: str
     currency: str = "USD"
     description: str = ""
-    idempotency_key: Optional[str] = None
+    idempotency_key: str | None = None
 
 
 class DepositRequest(BaseModel):
@@ -117,7 +116,7 @@ class DepositRequest(BaseModel):
     amount: str
     currency: str = "USD"
     description: str = ""
-    idempotency_key: Optional[str] = None
+    idempotency_key: str | None = None
 
 
 class WithdrawalRequest(BaseModel):
@@ -125,7 +124,7 @@ class WithdrawalRequest(BaseModel):
     amount: str
     currency: str = "USD"
     description: str = ""
-    idempotency_key: Optional[str] = None
+    idempotency_key: str | None = None
 
 
 class WireTransferRequest(BaseModel):
@@ -134,7 +133,7 @@ class WireTransferRequest(BaseModel):
     amount: str
     currency: str = "USD"
     description: str = ""
-    idempotency_key: Optional[str] = None
+    idempotency_key: str | None = None
     fee: str = "25.00"
 
 
@@ -172,4 +171,4 @@ class BalanceResponse(BaseModel):
 class ErrorResponse(BaseModel):
     error: str
     message: str
-    detail: Optional[str] = None
+    detail: str | None = None

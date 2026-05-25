@@ -10,12 +10,10 @@ from __future__ import annotations
 import pytest
 
 from deus_oculus.guardrails import (
-    GuardrailViolation,
     build_few_shot_prompt,
     validate_ai_output,
     validate_request_text,
 )
-
 
 # ---------------------------------------------------------------------------
 # Prompt injection detection

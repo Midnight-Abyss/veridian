@@ -202,7 +202,7 @@ def build_few_shot_prompt(transaction_context: dict[str, Any], examples: list[di
 
     shots = examples or _DEFAULT_EXAMPLES
     shot_block = "\n".join(
-        f"[{ex['label'].upper()}] txId={ex['transactionId']} "
+        f"[{ex['label'].upper()}] txId={ex['transactionId']} "  # type: ignore[union-attr]
         f"amount=${ex['amountUsd']:,.2f} avg=${ex['monthlyAverageUsd']:,.2f} "
         f"| {ex['anomalyDescription']}"
         for ex in shots

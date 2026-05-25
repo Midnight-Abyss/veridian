@@ -6,7 +6,6 @@ import csv
 import io
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
 
 
 class StatementGenerator:
@@ -17,8 +16,8 @@ class StatementGenerator:
     def generate_csv(
         self,
         account_id: str,
-        from_date: Optional[datetime] = None,
-        to_date: Optional[datetime] = None,
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
     ) -> str:
         account = self._account_service.get_account(account_id)
         entries = self._ledger_service.get_statement(account_id, from_date, to_date, limit=10000)
@@ -66,8 +65,8 @@ class StatementGenerator:
     def generate_summary(
         self,
         account_id: str,
-        from_date: Optional[datetime] = None,
-        to_date: Optional[datetime] = None,
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
     ) -> dict:
         account = self._account_service.get_account(account_id)
         entries = self._ledger_service.get_statement(account_id, from_date, to_date, limit=10000)

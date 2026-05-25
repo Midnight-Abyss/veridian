@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Optional
 
 from .enums import KYCStatus, RiskRating
 
@@ -40,7 +39,7 @@ class Address:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Address":
+    def from_dict(cls, data: dict) -> Address:
         return cls(
             street=data.get("street", ""),
             city=data.get("city", ""),
@@ -58,16 +57,16 @@ class Customer:
     last_name: str = ""
     email: str = ""
     phone: str = ""
-    date_of_birth: Optional[str] = None
+    date_of_birth: str | None = None
     nationality: str = ""
     address: Address = field(default_factory=Address)
     kyc_status: KYCStatus = KYCStatus.NOT_STARTED
-    kyc_verified_at: Optional[datetime] = None
-    kyc_expires_at: Optional[datetime] = None
+    kyc_verified_at: datetime | None = None
+    kyc_expires_at: datetime | None = None
     risk_rating: RiskRating = RiskRating.LOW
     risk_score: float = 0.0
     sanctions_screened: bool = False
-    sanctions_last_check: Optional[datetime] = None
+    sanctions_last_check: datetime | None = None
     sanctions_match: bool = False
     pep_status: bool = False
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
@@ -87,9 +86,7 @@ class Customer:
     def is_kyc_verified(self) -> bool:
         if self.kyc_status != KYCStatus.VERIFIED:
             return False
-        if self.kyc_expires_at and datetime.now(timezone.utc) > self.kyc_expires_at:
-            return False
-        return True
+        return not (self.kyc_expires_at and datetime.now(timezone.utc) > self.kyc_expires_at)
 
     def can_open_account(self) -> bool:
         return self.is_kyc_verified() and not self.sanctions_match
@@ -99,9 +96,7 @@ class Customer:
             return True
         if self.risk_rating in (RiskRating.HIGH, RiskRating.CRITICAL):
             return True
-        if self.sanctions_match:
-            return True
-        return False
+        return bool(self.sanctions_match)
 
     def complete_kyc(self, verified: bool = True) -> None:
         if verified:

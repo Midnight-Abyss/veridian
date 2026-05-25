@@ -64,7 +64,7 @@ class LoadTestHarnessTests(unittest.TestCase):
             url="http://example/v1/decisions",
             code=429,
             msg="too many requests",
-            hdrs=None,
+            hdrs=None,  # type: ignore[arg-type]
             fp=io.BytesIO(b"{}"),
         )
         with patch.object(lt, "urlopen", side_effect=err):

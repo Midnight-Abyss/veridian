@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any
 
 import uvicorn
@@ -66,7 +66,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
         _defense = None
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):  # noqa: ANN202
+    async def lifespan(app: FastAPI):
         _log.info("server_starting", extra={
             "service": "deus-oculus",
             "version": "0.4.0",
@@ -78,7 +78,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
         _log.info("server_stopping")
         if hasattr(repo, "close"):
             try:
-                repo.close()  # type: ignore[attr-defined]
+                repo.close()
             except Exception:
                 pass
 
@@ -124,10 +124,8 @@ def create_app(config: ServiceConfig) -> FastAPI:
             ctx = decode_jwt(token, config)
 
         legacy_ctx: AuthContext | None = None
-        try:
+        with suppress(RuntimeError):
             legacy_ctx = build_legacy_auth_context(config)
-        except RuntimeError:
-            pass
         if (
             ctx is None
             and legacy_ctx is not None
@@ -176,7 +174,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
             )
         return tenant_id
 
-    def _check_rate(tenant_id: str, request_id: str) -> None:
+    def _check_rate(request: Request, tenant_id: str, request_id: str) -> None:
         if not rate_limiter.allow(tenant_id):
             if _defense is not None:
                 try:
@@ -204,7 +202,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
     # ------------------------------------------------------------------ #
 
     @app.middleware("http")
-    async def observe_metrics(request: Request, call_next):  # noqa: ANN001, ANN202
+    async def observe_metrics(request: Request, call_next):
         start = time.perf_counter()
         response: Response = await call_next(request)
         duration = time.perf_counter() - start
@@ -216,11 +214,11 @@ def create_app(config: ServiceConfig) -> FastAPI:
     # ------------------------------------------------------------------ #
 
     @app.get("/health", tags=["ops"])
-    async def health():  # noqa: ANN202
+    async def health():
         return {"status": "ok"}
 
     @app.get("/ready", tags=["ops"])
-    async def ready():  # noqa: ANN202
+    async def ready():
         try:
             ok = repo.ping()
         except RepositoryError:
@@ -230,7 +228,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
         return {"status": "ready"}
 
     @app.get("/metrics", tags=["ops"], response_class=PlainTextResponse)
-    async def prometheus_metrics():  # noqa: ANN202
+    async def prometheus_metrics():
         return PlainTextResponse(
             metrics.render_prometheus(),
             media_type="text/plain; version=0.0.4",
@@ -238,7 +236,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
         )
 
     @app.get("/v1/posture", tags=["security"])
-    async def posture():  # noqa: ANN202
+    async def posture():
         if _defense is not None:
             p = _defense.security_posture()
             return p.to_dict()
@@ -253,7 +251,7 @@ def create_app(config: ServiceConfig) -> FastAPI:
         request_id = _request_id(request)
         ctx = _authorize(request, request_id, "decisions:read")
         tenant_id = _resolve_tenant(request, ctx, request_id)
-        _check_rate(tenant_id, request_id)
+        _check_rate(request, tenant_id, request_id)
         if not transactionId:
             return _error("transaction_required", "transactionId query parameter is required", 400, request_id)
         try:
@@ -266,11 +264,11 @@ def create_app(config: ServiceConfig) -> FastAPI:
         return _ok(existing, request_id)
 
     @app.get("/v1/decisions/recent", tags=["decisions"])
-    async def list_recent(request: Request, limit: str = "20"):  # noqa: ANN202
+    async def list_recent(request: Request, limit: str = "20"):
         request_id = _request_id(request)
         ctx = _authorize(request, request_id, "decisions:read")
         tenant_id = _resolve_tenant(request, ctx, request_id)
-        _check_rate(tenant_id, request_id)
+        _check_rate(request, tenant_id, request_id)
         try:
             lim = max(1, min(100, int(limit)))
         except ValueError:
@@ -282,11 +280,11 @@ def create_app(config: ServiceConfig) -> FastAPI:
         return _ok({"items": items}, request_id)
 
     @app.get("/v1/audit/recent", tags=["audit"])
-    async def list_audit(request: Request, limit: str = "50"):  # noqa: ANN202
+    async def list_audit(request: Request, limit: str = "50"):
         request_id = _request_id(request)
         ctx = _authorize(request, request_id, "audit:read")
         tenant_id = _resolve_tenant(request, ctx, request_id)
-        _check_rate(tenant_id, request_id)
+        _check_rate(request, tenant_id, request_id)
         try:
             lim = max(1, min(200, int(limit)))
         except ValueError:
@@ -298,11 +296,11 @@ def create_app(config: ServiceConfig) -> FastAPI:
         return _ok({"items": items}, request_id)
 
     @app.post("/v1/decisions", tags=["decisions"])
-    async def post_decision(request: Request):  # noqa: ANN202
+    async def post_decision(request: Request):
         request_id = _request_id(request)
         ctx = _authorize(request, request_id, "decisions:write")
         tenant_id = _resolve_tenant(request, ctx, request_id)
-        _check_rate(tenant_id, request_id)
+        _check_rate(request, tenant_id, request_id)
 
         if int(request.headers.get("content-length", "0")) > config.max_request_bytes:
             return _error("payload_too_large", f"request body exceeds {config.max_request_bytes} bytes", 413, request_id)
@@ -366,11 +364,11 @@ def create_app(config: ServiceConfig) -> FastAPI:
         return _ok(response, request_id)
 
     @app.post("/v1/decisions/batch", tags=["decisions"])
-    async def post_batch(request: Request):  # noqa: ANN202
+    async def post_batch(request: Request):
         request_id = _request_id(request)
         ctx = _authorize(request, request_id, "decisions:write")
         tenant_id = _resolve_tenant(request, ctx, request_id)
-        _check_rate(tenant_id, request_id)
+        _check_rate(request, tenant_id, request_id)
 
         try:
             body: dict[str, Any] = await request.json()

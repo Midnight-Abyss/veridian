@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Callable, Optional
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class BankingEventType(str, Enum):
@@ -35,7 +39,7 @@ class BankingEvent:
         event_type: BankingEventType,
         entity_id: str,
         data: dict,
-        tenant_id: Optional[str] = None,
+        tenant_id: str | None = None,
     ) -> None:
         self.id = f"evt_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}_{entity_id[:8]}"
         self.type = event_type
@@ -84,15 +88,13 @@ class EventBus:
             handlers_to_call.extend(self._global_handlers)
 
         for handler in handlers_to_call:
-            try:
+            with contextlib.suppress(Exception):
                 handler(event)
-            except Exception:
-                pass
 
     def get_events(
         self,
-        event_type: Optional[BankingEventType] = None,
-        entity_id: Optional[str] = None,
+        event_type: BankingEventType | None = None,
+        entity_id: str | None = None,
         limit: int = 100,
     ) -> list[BankingEvent]:
         events = self._event_history
@@ -114,7 +116,7 @@ class WebhookDispatcher:
         self._endpoints: list[dict] = []
         self._delivery_log: list[dict] = []
 
-    def register_endpoint(self, url: str, events: list[BankingEventType], secret: Optional[str] = None) -> None:
+    def register_endpoint(self, url: str, events: list[BankingEventType], secret: str | None = None) -> None:
         self._endpoints.append({
             "url": url,
             "events": events,
@@ -138,8 +140,8 @@ class WebhookDispatcher:
                 }
 
                 try:
-                    import urllib.request
                     import urllib.error
+                    import urllib.request
 
                     payload = event.to_json().encode()
                     req = urllib.request.Request(
@@ -149,8 +151,8 @@ class WebhookDispatcher:
                     )
 
                     if endpoint["secret"]:
-                        import hmac
                         import hashlib
+                        import hmac
                         signature = hmac.new(
                             endpoint["secret"].encode(),
                             payload,

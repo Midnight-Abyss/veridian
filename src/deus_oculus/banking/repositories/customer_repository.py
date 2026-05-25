@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
-from sqlalchemy.orm import Session
+from typing import TYPE_CHECKING
 
 from ..customer import Address, Customer, KYCStatus, RiskRating
 from .models import CustomerModel
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 class CustomerRepository:
@@ -41,13 +42,13 @@ class CustomerRepository:
         self._session.add(model)
         return customer
 
-    def get_by_id(self, customer_id: str) -> Optional[Customer]:
+    def get_by_id(self, customer_id: str) -> Customer | None:
         model = self._session.query(CustomerModel).filter_by(id=customer_id).first()
         if not model:
             return None
         return self._to_domain(model)
 
-    def get_by_email(self, email: str) -> Optional[Customer]:
+    def get_by_email(self, email: str) -> Customer | None:
         model = self._session.query(CustomerModel).filter_by(email=email).first()
         if not model:
             return None
@@ -90,7 +91,7 @@ class CustomerRepository:
         return customer
 
     def count(self) -> int:
-        return self._session.query(CustomerModel).count()
+        return self._session.query(CustomerModel).count()  # type: ignore[no-any-return]
 
     def _to_domain(self, model: CustomerModel) -> Customer:
         return Customer(

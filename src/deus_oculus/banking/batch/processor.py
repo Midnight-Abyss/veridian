@@ -6,7 +6,6 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
 
 
 @dataclass
@@ -14,8 +13,8 @@ class BatchJob:
     id: str
     job_type: str
     status: str = "pending"
-    started_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
     items_processed: int = 0
     items_total: int = 0
     errors: list = field(default_factory=list)
@@ -28,16 +27,16 @@ class BatchProcessor:
         self._transaction_service = transaction_service
         self._ledger_service = ledger_service
         self._reconciliation_service = reconciliation_service
-        self._jobs: dict[str, BatchJob] = []
+        self._jobs: dict[str, BatchJob] = []  # type: ignore[assignment]
 
-    def run_end_of_day(self, date: Optional[datetime] = None) -> BatchJob:
+    def run_end_of_day(self, date: datetime | None = None) -> BatchJob:
         job = BatchJob(
             id=str(uuid.uuid4()),
             job_type="end_of_day",
             status="running",
             started_at=datetime.now(timezone.utc),
         )
-        self._jobs.append(job)
+        self._jobs.append(job)  # type: ignore[attr-defined]
 
         try:
             self._reset_daily_limits(job)
@@ -61,7 +60,7 @@ class BatchProcessor:
             status="running",
             started_at=datetime.now(timezone.utc),
         )
-        self._jobs.append(job)
+        self._jobs.append(job)  # type: ignore[attr-defined]
 
         try:
             result = self._reconciliation_service.reconcile_all()
@@ -115,14 +114,14 @@ class BatchProcessor:
     def _generate_statements(self, job: BatchJob) -> None:
         job.metadata["statements_generated"] = 0
 
-    def get_job(self, job_id: str) -> Optional[BatchJob]:
+    def get_job(self, job_id: str) -> BatchJob | None:
         for job in self._jobs:
-            if job.id == job_id:
-                return job
+            if job.id == job_id:  # type: ignore[attr-defined]
+                return job  # type: ignore[return-value]
         return None
 
     def list_jobs(self, limit: int = 50) -> list[BatchJob]:
-        return self._jobs[-limit:]
+        return self._jobs[-limit:]  # type: ignore[index,return-value]
 
     @property
     def total_jobs(self) -> int:

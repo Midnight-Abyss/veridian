@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import threading
 import uuid
-from datetime import datetime, timezone
-from decimal import Decimal
-from typing import Optional
+from typing import TYPE_CHECKING
 
-from ..enums import TransactionStatus, TransactionType, EntryType
-from ..transaction import Transaction, TransactionError, IdempotencyConflictError, InvalidTransactionError
-from .account_service import AccountService
-from .ledger_service import LedgerService
+from ..enums import EntryType, TransactionStatus, TransactionType
+from ..transaction import IdempotencyConflictError, InvalidTransactionError, Transaction, TransactionError
+
+if TYPE_CHECKING:
+    from decimal import Decimal
+
+    from .account_service import AccountService
+    from .ledger_service import LedgerService
 
 
 class TransactionService:
@@ -33,7 +35,7 @@ class TransactionService:
             raise TransactionError(f"Transaction {transaction_id} not found")
         return self._transactions[transaction_id]
 
-    def get_transaction_by_idempotency_key(self, idempotency_key: str) -> Optional[Transaction]:
+    def get_transaction_by_idempotency_key(self, idempotency_key: str) -> Transaction | None:
         if idempotency_key in self._idempotency_keys:
             return self._transactions[self._idempotency_keys[idempotency_key]]
         return None
@@ -51,12 +53,12 @@ class TransactionService:
         tx_type: TransactionType,
         amount: Decimal,
         idempotency_key: str,
-        source_account_id: Optional[str] = None,
-        dest_account_id: Optional[str] = None,
+        source_account_id: str | None = None,
+        dest_account_id: str | None = None,
         currency: str = "USD",
         description: str = "",
-        metadata: Optional[dict] = None,
-        originating_ip: Optional[str] = None,
+        metadata: dict | None = None,
+        originating_ip: str | None = None,
     ) -> Transaction:
         with self._global_lock:
             if idempotency_key in self._idempotency_keys:
@@ -99,39 +101,38 @@ class TransactionService:
 
         locks = sorted([source_lock, dest_lock], key=id)
 
-        with locks[0]:
-            with locks[1]:
-                source = self._account_service.get_account(transaction.source_account_id)
-                dest = self._account_service.get_account(transaction.dest_account_id)
+        with locks[0], locks[1]:
+            source = self._account_service.get_account(transaction.source_account_id)
+            dest = self._account_service.get_account(transaction.dest_account_id)
 
-                if source.currency != dest.currency:
-                    raise InvalidTransactionError("Currency mismatch between accounts")
+            if source.currency != dest.currency:
+                raise InvalidTransactionError("Currency mismatch between accounts")
 
-                source_balance_before = source.balance
-                dest_balance_before = dest.balance
+            source_balance_before = source.balance
+            dest_balance_before = dest.balance
 
-                source.debit(transaction.amount)
-                dest.credit(transaction.amount)
+            source.debit(transaction.amount)
+            dest.credit(transaction.amount)
 
-                source_balance_after = source.balance
-                dest_balance_after = dest.balance
+            source_balance_after = source.balance
+            dest_balance_after = dest.balance
 
-                self._ledger_service.create_double_entry(
-                    transaction_id=transaction.id,
-                    debit_account_id=transaction.source_account_id,
-                    credit_account_id=transaction.dest_account_id,
-                    amount=transaction.amount,
-                    currency=transaction.currency,
-                    debit_balance_before=source_balance_before,
-                    debit_balance_after=source_balance_after,
-                    credit_balance_before=dest_balance_before,
-                    credit_balance_after=dest_balance_after,
-                    description=transaction.description,
-                    metadata=transaction.metadata,
-                )
+            self._ledger_service.create_double_entry(
+                transaction_id=transaction.id,
+                debit_account_id=transaction.source_account_id,
+                credit_account_id=transaction.dest_account_id,
+                amount=transaction.amount,
+                currency=transaction.currency,
+                debit_balance_before=source_balance_before,
+                debit_balance_after=source_balance_after,
+                credit_balance_before=dest_balance_before,
+                credit_balance_after=dest_balance_after,
+                description=transaction.description,
+                metadata=transaction.metadata,
+            )
 
-                transaction.complete()
-                return transaction
+            transaction.complete()
+            return transaction
 
     def process_deposit(
         self,

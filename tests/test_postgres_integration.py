@@ -27,7 +27,7 @@ def repo():
     yield r
     # Cleanup tables after tests
     try:
-        import psycopg  # type: ignore[import-untyped]
+        import psycopg
         with psycopg.connect(DB_URL) as conn:
             with conn.cursor() as cur:
                 cur.execute("DROP TABLE IF EXISTS audit_events")
@@ -108,7 +108,7 @@ class TestPostgresBatchFlow:
             tx_id = f"pg-batch-{i:03d}"
             req = {**SAMPLE_REQUEST, "transactionId": tx_id}
             resp = {**SAMPLE_RESPONSE}
-            resp["audit"] = {**resp["audit"], "artifactHash": f"hash-{i}"}
+            resp["audit"] = {**resp["audit"], "artifactHash": f"hash-{i}"}  # type: ignore[dict-item]
             repo.save_decision(TENANT, tx_id, req, resp)
 
         items = repo.list_recent(TENANT, limit=50)

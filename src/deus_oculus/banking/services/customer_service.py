@@ -4,9 +4,8 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
 
-from ..customer import Customer, CustomerError, KYCValidationError, Address
+from ..customer import Address, Customer, CustomerError
 
 
 class CustomerNotFoundError(CustomerError):
@@ -27,7 +26,7 @@ class CustomerService:
             raise CustomerNotFoundError(f"Customer {customer_id} not found")
         return self._customers[customer_id]
 
-    def get_customer_by_email(self, email: str) -> Optional[Customer]:
+    def get_customer_by_email(self, email: str) -> Customer | None:
         if email in self._emails:
             return self._customers[self._emails[email]]
         return None
@@ -37,11 +36,11 @@ class CustomerService:
         first_name: str,
         last_name: str,
         email: str,
-        phone: Optional[str] = None,
-        date_of_birth: Optional[str] = None,
-        nationality: Optional[str] = None,
-        external_id: Optional[str] = None,
-        address: Optional[Address] = None,
+        phone: str | None = None,
+        date_of_birth: str | None = None,
+        nationality: str | None = None,
+        external_id: str | None = None,
+        address: Address | None = None,
     ) -> Customer:
         if email in self._emails:
             raise DuplicateCustomerError(f"Customer with email {email} already exists")
@@ -67,11 +66,11 @@ class CustomerService:
     def update_customer(
         self,
         customer_id: str,
-        first_name: Optional[str] = None,
-        last_name: Optional[str] = None,
-        phone: Optional[str] = None,
-        address: Optional[Address] = None,
-        nationality: Optional[str] = None,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        phone: str | None = None,
+        address: Address | None = None,
+        nationality: str | None = None,
     ) -> Customer:
         customer = self.get_customer(customer_id)
 

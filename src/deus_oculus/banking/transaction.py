@@ -6,7 +6,6 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
 
 from .enums import TransactionStatus, TransactionType
 
@@ -29,26 +28,26 @@ class Transaction:
     idempotency_key: str
     type: TransactionType
     status: TransactionStatus = TransactionStatus.PENDING
-    source_account_id: Optional[str] = None
-    dest_account_id: Optional[str] = None
+    source_account_id: str | None = None
+    dest_account_id: str | None = None
     amount: Decimal = Decimal("0.00")
     currency: str = "USD"
     description: str = ""
     metadata: dict = field(default_factory=dict)
-    fraud_score: Optional[float] = None
-    fraud_decision: Optional[str] = None
-    fraud_reason: Optional[str] = None
+    fraud_score: float | None = None
+    fraud_decision: str | None = None
+    fraud_reason: str | None = None
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    processed_at: Optional[datetime] = None
-    completed_at: Optional[datetime] = None
-    failed_at: Optional[datetime] = None
-    reversed_at: Optional[datetime] = None
-    reversal_transaction_id: Optional[str] = None
+    processed_at: datetime | None = None
+    completed_at: datetime | None = None
+    failed_at: datetime | None = None
+    reversed_at: datetime | None = None
+    reversal_transaction_id: str | None = None
     reference_number: str = ""
     fee_amount: Decimal = Decimal("0.00")
-    exchange_rate: Optional[Decimal] = None
-    originating_ip: Optional[str] = None
-    user_agent: Optional[str] = None
+    exchange_rate: Decimal | None = None
+    originating_ip: str | None = None
+    user_agent: str | None = None
 
     @staticmethod
     def generate_reference() -> str:
@@ -77,7 +76,7 @@ class Transaction:
     def validate(self) -> None:
         if self.amount <= Decimal("0.00"):
             raise InvalidTransactionError("Transaction amount must be positive")
-        if self.amount.as_tuple().exponent < -2:
+        if self.amount.as_tuple().exponent < -2:  # type: ignore[operator]
             raise InvalidTransactionError("Amount cannot have more than 2 decimal places")
         if self.type in (TransactionType.TRANSFER, TransactionType.INTERNAL_TRANSFER,
                          TransactionType.WIRE_OUT, TransactionType.ACH_DEBIT):
@@ -85,12 +84,10 @@ class Transaction:
                 raise InvalidTransactionError("Source account required for this transaction type")
             if not self.dest_account_id:
                 raise InvalidTransactionError("Destination account required for this transaction type")
-        if self.type in (TransactionType.DEPOSIT, TransactionType.WIRE_IN, TransactionType.ACH_CREDIT):
-            if not self.dest_account_id:
-                raise InvalidTransactionError("Destination account required for this transaction type")
-        if self.type in (TransactionType.WITHDRAWAL,):
-            if not self.source_account_id:
-                raise InvalidTransactionError("Source account required for this transaction type")
+        if self.type in (TransactionType.DEPOSIT, TransactionType.WIRE_IN, TransactionType.ACH_CREDIT) and not self.dest_account_id:
+            raise InvalidTransactionError("Destination account required for this transaction type")
+        if self.type in (TransactionType.WITHDRAWAL,) and not self.source_account_id:
+            raise InvalidTransactionError("Source account required for this transaction type")
 
     def start_processing(self) -> None:
         self._assert_pending()

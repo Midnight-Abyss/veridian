@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Optional
 
 
 @dataclass
@@ -157,12 +156,12 @@ class SecurityPolicy:
         Path(path).write_text(self.to_json())
 
     @classmethod
-    def load(cls, path: str) -> "SecurityPolicy":
+    def load(cls, path: str) -> SecurityPolicy:
         data = json.loads(Path(path).read_text())
         return cls(**data)
 
     @classmethod
-    def defaults(cls) -> "SecurityPolicy":
+    def defaults(cls) -> SecurityPolicy:
         return cls()
 
     def validate(self) -> list[str]:

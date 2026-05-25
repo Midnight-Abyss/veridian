@@ -1,4 +1,4 @@
-.PHONY: all build test clean run-bank run-cli lint fmt
+.PHONY: all build test clean run-bank run-cli lint fmt validate-infra py-test py-lint py-typecheck py-ci
 
 BINARY_BANK=bin/deus-oculus-bank
 BINARY_CLI=bin/deus-oculus
@@ -45,3 +45,17 @@ docker-build:
 
 docker-run:
 	docker run -p 8080:8080 deus-oculus-bank:latest
+
+validate-infra:
+	python scripts/validate_infra.py
+
+py-test:
+	python -m pytest tests/ -q --tb=short
+
+py-lint:
+	python -m ruff check src tests
+
+py-typecheck:
+	python -m mypy src tests --ignore-missing-imports
+
+py-ci: py-lint py-typecheck py-test validate-infra

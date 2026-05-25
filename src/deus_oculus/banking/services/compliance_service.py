@@ -5,11 +5,13 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
+from typing import TYPE_CHECKING
 
-from ..customer import Customer, KYCStatus, RiskRating
+from ..customer import Customer, RiskRating
 from ..enums import TransactionType
-from ..transaction import Transaction
+
+if TYPE_CHECKING:
+    from ..transaction import Transaction
 
 
 class ComplianceAlert:
@@ -20,7 +22,7 @@ class ComplianceAlert:
         description: str,
         entity_id: str,
         entity_type: str,
-        metadata: Optional[dict] = None,
+        metadata: dict | None = None,
     ) -> None:
         self.id = hashlib.sha256(f"{alert_type}{entity_id}{datetime.now(timezone.utc).isoformat()}".encode()).hexdigest()[:16]
         self.alert_type = alert_type
@@ -93,7 +95,7 @@ class ComplianceService:
         self._alerts.extend(alerts)
         return alerts
 
-    def screen_transaction(self, transaction: Transaction, customer: Optional[Customer] = None) -> list[ComplianceAlert]:
+    def screen_transaction(self, transaction: Transaction, customer: Customer | None = None) -> list[ComplianceAlert]:
         alerts = []
 
         if transaction.amount >= self.CTR_THRESHOLD:
@@ -109,33 +111,31 @@ class ComplianceService:
                 },
             ))
 
-        if transaction.type in (TransactionType.WIRE_OUT, TransactionType.WIRE_IN):
-            if transaction.amount >= self.SAR_THRESHOLD:
-                alerts.append(ComplianceAlert(
-                    alert_type="wire_monitoring",
-                    severity="medium",
-                    description=f"Wire transaction {transaction.id} requires monitoring",
-                    entity_id=transaction.id,
-                    entity_type="transaction",
-                    metadata={
-                        "amount": str(transaction.amount),
-                        "type": transaction.type.value,
-                    },
-                ))
+        if transaction.type in (TransactionType.WIRE_OUT, TransactionType.WIRE_IN) and transaction.amount >= self.SAR_THRESHOLD:
+            alerts.append(ComplianceAlert(
+                alert_type="wire_monitoring",
+                severity="medium",
+                description=f"Wire transaction {transaction.id} requires monitoring",
+                entity_id=transaction.id,
+                entity_type="transaction",
+                metadata={
+                    "amount": str(transaction.amount),
+                    "type": transaction.type.value,
+                },
+            ))
 
-        if customer and customer.risk_rating in (RiskRating.HIGH, RiskRating.CRITICAL):
-            if transaction.amount >= Decimal("1000.00"):
-                alerts.append(ComplianceAlert(
-                    alert_type="high_risk_transaction",
-                    severity="high",
-                    description=f"High-risk customer {customer.id} initiated transaction {transaction.id}",
-                    entity_id=transaction.id,
-                    entity_type="transaction",
-                    metadata={
-                        "customer_risk": customer.risk_rating.value,
-                        "amount": str(transaction.amount),
-                    },
-                ))
+        if customer and customer.risk_rating in (RiskRating.HIGH, RiskRating.CRITICAL) and transaction.amount >= Decimal("1000.00"):
+            alerts.append(ComplianceAlert(
+                alert_type="high_risk_transaction",
+                severity="high",
+                description=f"High-risk customer {customer.id} initiated transaction {transaction.id}",
+                entity_id=transaction.id,
+                entity_type="transaction",
+                metadata={
+                    "customer_risk": customer.risk_rating.value,
+                    "amount": str(transaction.amount),
+                },
+            ))
 
         self._check_structuring(transaction, customer)
         self._check_rapid_transfers(transaction)
@@ -143,7 +143,7 @@ class ComplianceService:
         self._alerts.extend(alerts)
         return alerts
 
-    def _check_structuring(self, transaction: Transaction, customer: Optional[Customer]) -> None:
+    def _check_structuring(self, transaction: Transaction, customer: Customer | None) -> None:
         if not customer:
             return
 
@@ -181,10 +181,10 @@ class ComplianceService:
 
     def get_alerts(
         self,
-        entity_id: Optional[str] = None,
-        alert_type: Optional[str] = None,
-        severity: Optional[str] = None,
-        status: Optional[str] = None,
+        entity_id: str | None = None,
+        alert_type: str | None = None,
+        severity: str | None = None,
+        status: str | None = None,
     ) -> list[ComplianceAlert]:
         alerts = self._alerts
 
@@ -199,7 +199,7 @@ class ComplianceService:
 
         return alerts
 
-    def resolve_alert(self, alert_id: str, notes: str = "") -> Optional[ComplianceAlert]:
+    def resolve_alert(self, alert_id: str, notes: str = "") -> ComplianceAlert | None:
         for alert in self._alerts:
             if alert.id == alert_id:
                 alert.status = "resolved"

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime, timezone
-from typing import Optional
-
-from sqlalchemy.orm import Session
+from typing import TYPE_CHECKING
 
 from .models import AuditLogModel
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 class AuditRepository:
@@ -20,11 +21,11 @@ class AuditRepository:
         entity_type: str,
         entity_id: str,
         action: str,
-        user_id: Optional[str] = None,
-        previous_state: Optional[dict] = None,
-        new_state: Optional[dict] = None,
-        ip_address: Optional[str] = None,
-        user_agent: Optional[str] = None,
+        user_id: str | None = None,
+        previous_state: dict | None = None,
+        new_state: dict | None = None,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
     ) -> AuditLogModel:
         previous_hash = self.get_head_hash()
 
@@ -49,7 +50,7 @@ class AuditRepository:
         return model
 
     def get_by_entity(self, entity_type: str, entity_id: str, limit: int = 100) -> list[AuditLogModel]:
-        return (
+        return (  # type: ignore[no-any-return]
             self._session.query(AuditLogModel)
             .filter_by(entity_type=entity_type, entity_id=entity_id)
             .order_by(AuditLogModel.timestamp.desc())
@@ -58,7 +59,7 @@ class AuditRepository:
         )
 
     def get_by_action(self, action: str, limit: int = 100) -> list[AuditLogModel]:
-        return (
+        return (  # type: ignore[no-any-return]
             self._session.query(AuditLogModel)
             .filter_by(action=action)
             .order_by(AuditLogModel.timestamp.desc())
@@ -67,7 +68,7 @@ class AuditRepository:
         )
 
     def get_by_user(self, user_id: str, limit: int = 100) -> list[AuditLogModel]:
-        return (
+        return (  # type: ignore[no-any-return]
             self._session.query(AuditLogModel)
             .filter_by(user_id=user_id)
             .order_by(AuditLogModel.timestamp.desc())
@@ -81,7 +82,7 @@ class AuditRepository:
         to_date: datetime,
         limit: int = 100,
     ) -> list[AuditLogModel]:
-        return (
+        return (  # type: ignore[no-any-return]
             self._session.query(AuditLogModel)
             .filter(
                 AuditLogModel.timestamp >= from_date,
@@ -118,4 +119,4 @@ class AuditRepository:
         return True
 
     def count(self) -> int:
-        return self._session.query(AuditLogModel).count()
+        return self._session.query(AuditLogModel).count()  # type: ignore[no-any-return]

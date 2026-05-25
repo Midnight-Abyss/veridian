@@ -6,25 +6,23 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     Column,
     DateTime,
     Float,
     ForeignKey,
     Index,
-    Integer,
-    JSON,
     Numeric,
     String,
     Text,
-    UniqueConstraint,
 )
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
 
 
-class CustomerModel(Base):
+class CustomerModel(Base):  # type: ignore[misc,valid-type]
     __tablename__ = "customers"
 
     id = Column(String(36), primary_key=True)
@@ -52,7 +50,7 @@ class CustomerModel(Base):
     accounts = relationship("AccountModel", back_populates="customer")
 
 
-class AccountModel(Base):
+class AccountModel(Base):  # type: ignore[misc,valid-type]
     __tablename__ = "accounts"
     __table_args__ = (
         Index("idx_accounts_customer", "customer_id"),
@@ -85,7 +83,7 @@ class AccountModel(Base):
     ledger_entries = relationship("LedgerEntryModel", back_populates="account")
 
 
-class TransactionModel(Base):
+class TransactionModel(Base):  # type: ignore[misc,valid-type]
     __tablename__ = "transactions"
     __table_args__ = (
         Index("idx_transactions_source", "source_account_id"),
@@ -126,7 +124,7 @@ class TransactionModel(Base):
     reversal_transaction = relationship("TransactionModel", remote_side=[id])
 
 
-class LedgerEntryModel(Base):
+class LedgerEntryModel(Base):  # type: ignore[misc,valid-type]
     __tablename__ = "ledger_entries"
     __table_args__ = (
         Index("idx_ledger_account", "account_id"),
@@ -152,7 +150,7 @@ class LedgerEntryModel(Base):
     account = relationship("AccountModel", back_populates="ledger_entries")
 
 
-class ComplianceAlertModel(Base):
+class ComplianceAlertModel(Base):  # type: ignore[misc,valid-type]
     __tablename__ = "compliance_alerts"
     __table_args__ = (
         Index("idx_compliance_entity", "entity_id"),
@@ -171,7 +169,7 @@ class ComplianceAlertModel(Base):
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
 
 
-class AuditLogModel(Base):
+class AuditLogModel(Base):  # type: ignore[misc,valid-type]
     __tablename__ = "audit_logs"
     __table_args__ = (
         Index("idx_audit_entity", "entity_type", "entity_id"),
@@ -194,7 +192,7 @@ class AuditLogModel(Base):
     previous_hash = Column(String(64), nullable=False)
 
 
-class DisputeModel(Base):
+class DisputeModel(Base):  # type: ignore[misc,valid-type]
     __tablename__ = "disputes"
     __table_args__ = (
         Index("idx_dispute_transaction", "transaction_id"),

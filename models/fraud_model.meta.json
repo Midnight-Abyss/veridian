@@ -1,21 +1,21 @@
 {
   "scaler_mean": [
-    0.12157060950994492,
-    5.0,
-    8.927512168884277,
-    1.608032464981079,
-    0.8737232089042664,
-    0.5503027439117432,
-    0.18889544904232025
+    0.3220696618354372,
+    0.858995905999819,
+    8.176168153444095,
+    1.614323011899741,
+    0.16978654640119153,
+    0.13199851168914345,
+    0.1618752653217606
   ],
   "scaler_scale": [
-    0.11449509114027023,
-    1.0,
-    1.6400425434112549,
-    1.1636391878128052,
-    0.1378905326128006,
-    0.09159357845783234,
-    0.131605863571167
+    0.21477510594284377,
+    1.0645617927338091,
+    1.7533577164583152,
+    2.0957427883785638,
+    0.198665701915557,
+    0.17223948555131297,
+    0.19700223518879909
   ],
   "model_classes": [
     0,
@@ -30,19 +30,21 @@
     "avg_typology_score",
     "triggered_ratio"
   ],
-  "n_estimators": 100,
-  "max_depth": 4,
-  "trained_at": 1779126427.424271,
+  "trained_at": 1779171662.8864427,
+  "algorithm": "LightGBM+Isotonic+SMOTE",
+  "auc_roc_cv": {
+    "mean": 0.9295299680455894,
+    "std": 0.016384083264222932
+  },
   "training_data_sources": [
-    "datasets/engineered_combined.csv",
-    "datasets/creditcard.csv (284,807 rows)",
-    "datasets/credit_card_fraud_1.3m.csv (1,296,675 rows)",
-    "datasets/ieee_cis_fraud_590k.csv (590,540 rows)"
+    "kaggle:mlg-ulb/creditcardfraud (284807 rows)",
+    "kaggle:ealaxi/paysim1 (500000 rows)"
   ],
-  "total_training_samples": 2172022,
-  "training_samples_used": 100000,
+  "total_training_samples": 784807,
   "label_distribution": {
-    "legit (0)": 2143361,
-    "fraud (1)": 28661
-  }
+    "legit (0)": 784082,
+    "fraud (1)": 725
+  },
+  "fraud_prevalence_pct": 0.0924,
+  "model_version": "0.7.0-organic"
 }

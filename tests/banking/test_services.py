@@ -4,15 +4,14 @@ from decimal import Decimal
 
 import pytest
 
-from deus_oculus.banking.account import AccountError, InsufficientFundsError, InvalidAccountOperationError
-from deus_oculus.banking.customer import Address, Customer
+from deus_oculus.banking.account import InsufficientFundsError, InvalidAccountOperationError
 from deus_oculus.banking.enums import AccountStatus, AccountType, TransactionStatus, TransactionType
 from deus_oculus.banking.services.account_service import AccountNotFoundError, AccountService
 from deus_oculus.banking.services.compliance_service import ComplianceService
 from deus_oculus.banking.services.customer_service import CustomerNotFoundError, CustomerService, DuplicateCustomerError
 from deus_oculus.banking.services.ledger_service import LedgerService
-from deus_oculus.banking.services.payment_service import PaymentLimitExceededError, PaymentService
-from deus_oculus.banking.services.transaction_service import IdempotencyConflictError, TransactionService
+from deus_oculus.banking.services.payment_service import PaymentService
+from deus_oculus.banking.services.transaction_service import TransactionService
 
 
 @pytest.fixture
@@ -336,7 +335,6 @@ class TestComplianceService:
         assert any(a.alert_type == "sanctions_match" for a in alerts)
 
     def test_resolve_alert(self, compliance_service):
-        alert = compliance_service._alerts
         compliance_service._alerts.append(type("Alert", (), {
             "id": "alert-1",
             "alert_type": "test",

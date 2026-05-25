@@ -79,7 +79,7 @@ class TestAttackPivotEngine:
             "is_active": True,
         }
         defaults.update(kwargs)
-        return AttackPattern(**defaults)
+        return AttackPattern(**defaults)  # type: ignore[arg-type]
 
     def test_brute_force_generates_block(self):
         engine = AttackPivotEngine()

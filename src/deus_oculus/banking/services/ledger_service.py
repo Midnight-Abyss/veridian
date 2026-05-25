@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
-from decimal import Decimal
-from typing import Optional
+from typing import TYPE_CHECKING
 
 from ..enums import EntryType
-from ..ledger import LedgerChain, LedgerEntry, ChainIntegrityError, DoubleEntryViolationError
+from ..ledger import DoubleEntryViolationError, LedgerChain, LedgerEntry
+
+if TYPE_CHECKING:
+    from datetime import datetime
+    from decimal import Decimal
 
 
 class LedgerService:
@@ -35,7 +37,7 @@ class LedgerService:
         balance_before: Decimal,
         balance_after: Decimal,
         description: str = "",
-        metadata: Optional[dict] = None,
+        metadata: dict | None = None,
     ) -> LedgerEntry:
         entry = LedgerEntry(
             id=str(uuid.uuid4()),
@@ -67,7 +69,7 @@ class LedgerService:
         credit_balance_before: Decimal,
         credit_balance_after: Decimal,
         description: str = "",
-        metadata: Optional[dict] = None,
+        metadata: dict | None = None,
     ) -> tuple[LedgerEntry, LedgerEntry]:
         if debit_account_id == credit_account_id:
             raise DoubleEntryViolationError("Debit and credit accounts must be different")
@@ -109,7 +111,7 @@ class LedgerService:
     def get_transaction_entries(self, transaction_id: str) -> list[LedgerEntry]:
         return self._global_chain.get_entries_for_transaction(transaction_id)
 
-    def verify_integrity(self, account_id: Optional[str] = None) -> bool:
+    def verify_integrity(self, account_id: str | None = None) -> bool:
         if account_id:
             return self.get_chain(account_id).verify_integrity()
         return self._global_chain.verify_integrity()
@@ -120,8 +122,8 @@ class LedgerService:
     def get_statement(
         self,
         account_id: str,
-        from_date: Optional[datetime] = None,
-        to_date: Optional[datetime] = None,
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
         limit: int = 100,
     ) -> list[LedgerEntry]:
         entries = self.get_entries(account_id)

@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
 
-from ..account import AccountError, AccountFrozenError, AccountClosedError, InsufficientFundsError, InvalidAccountOperationError, AccountNotFoundError
-from ..customer import Customer, KYCStatus, RiskRating, Address, CustomerError, KYCValidationError
+from ..account import (
+    AccountError,
+    AccountNotFoundError,
+    InsufficientFundsError,
+    InvalidAccountOperationError,
+)
+from ..customer import Address, CustomerError
 from ..enums import AccountType
 from .schemas import (
     AccountResponse,
@@ -16,10 +20,8 @@ from .schemas import (
     ComplianceAlertResponse,
     CreateAccountRequest,
     CreateCustomerRequest,
-    CreateTransactionRequest,
     CustomerResponse,
     DepositRequest,
-    ErrorResponse,
     LedgerEntryResponse,
     TransactionResponse,
     TransferRequest,
@@ -333,9 +335,9 @@ def list_customer_accounts(customer_id: str):
 @router.post("/transfers", response_model=TransactionResponse, status_code=201)
 def transfer(req: TransferRequest):
     payment_service = _get_service("payment_service")
-    fraud_service = _get_service("fraud_service")
-    compliance_service = _get_service("compliance_service")
-    customer_service = _get_service("customer_service")
+    _get_service("fraud_service")
+    _get_service("compliance_service")
+    _get_service("customer_service")
 
     try:
         transaction = payment_service.transfer(
@@ -556,10 +558,10 @@ def get_ledger(account_id: str, limit: int = Query(default=100, le=500)):
 
 @router.get("/compliance/alerts", response_model=list[ComplianceAlertResponse])
 def get_compliance_alerts(
-    entity_id: Optional[str] = None,
-    alert_type: Optional[str] = None,
-    severity: Optional[str] = None,
-    status: Optional[str] = None,
+    entity_id: str | None = None,
+    alert_type: str | None = None,
+    severity: str | None = None,
+    status: str | None = None,
 ):
     compliance_service = _get_service("compliance_service")
     alerts = compliance_service.get_alerts(
@@ -612,13 +614,10 @@ def banking_health():
 
 
 @router.post("/reconciliation/run")
-def run_reconciliation(account_id: Optional[str] = None):
+def run_reconciliation(account_id: str | None = None):
     reconciliation_service = _get_service("reconciliation_service")
 
-    if account_id:
-        result = reconciliation_service.reconcile_account(account_id)
-    else:
-        result = reconciliation_service.reconcile_all()
+    result = reconciliation_service.reconcile_account(account_id) if account_id else reconciliation_service.reconcile_all()
 
     return {
         "is_balanced": result.is_balanced,
@@ -694,8 +693,8 @@ def list_batch_jobs(limit: int = Query(default=50, le=100)):
 @router.get("/accounts/{account_id}/statement/csv")
 def generate_statement_csv(
     account_id: str,
-    from_date: Optional[str] = None,
-    to_date: Optional[str] = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
 ):
     from datetime import datetime as dt
 
@@ -715,8 +714,8 @@ def generate_statement_csv(
 @router.get("/accounts/{account_id}/statement/summary")
 def generate_statement_summary(
     account_id: str,
-    from_date: Optional[str] = None,
-    to_date: Optional[str] = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
 ):
     from datetime import datetime as dt
 
@@ -736,7 +735,7 @@ def create_dispute(
     amount: str,
     reason: str,
     currency: str = "USD",
-    evidence: Optional[dict] = None,
+    evidence: dict | None = None,
 ):
     import uuid
 
@@ -744,7 +743,7 @@ def create_dispute(
     transaction_service = _get_service("transaction_service")
 
     try:
-        transaction = transaction_service.get_transaction(transaction_id)
+        transaction_service.get_transaction(transaction_id)
     except Exception as e:
         _handle_error(e, 404)
 
@@ -796,7 +795,7 @@ def get_dispute(dispute_id: str):
 
 
 @router.post("/disputes/{dispute_id}/resolve")
-def resolve_dispute(dispute_id: str, resolution: str, resolved_by: Optional[str] = None):
+def resolve_dispute(dispute_id: str, resolution: str, resolved_by: str | None = None):
     dispute_service = _get_service("dispute_repository")
     dispute = dispute_service.update_status(
         dispute_id=dispute_id,

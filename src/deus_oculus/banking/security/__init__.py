@@ -1,17 +1,18 @@
 """Security module."""
 
 from .access_control import (
+    SEGREGATION_OF_DUTIES,
     AccessControlError,
     AccessControlService,
     Permission,
     Role,
-    SEGREGATION_OF_DUTIES,
     SegregationOfDutiesError,
     UnauthorizedError,
 )
 from .encryption import EncryptionError, EncryptionService, KeyRotationError
 
 __all__ = [
+    "SEGREGATION_OF_DUTIES",
     "AccessControlError",
     "AccessControlService",
     "EncryptionError",
@@ -19,7 +20,6 @@ __all__ = [
     "KeyRotationError",
     "Permission",
     "Role",
-    "SEGREGATION_OF_DUTIES",
     "SegregationOfDutiesError",
     "UnauthorizedError",
 ]

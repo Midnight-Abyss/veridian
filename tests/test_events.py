@@ -62,7 +62,7 @@ class TestInMemoryEventBus:
 
     def test_handler_exception_does_not_crash(self):
         bus = InMemoryEventBus()
-        bus.subscribe(EventTopic.DECISION_CREATED.value, lambda e: 1 / 0)
+        bus.subscribe(EventTopic.DECISION_CREATED.value, lambda e: 1 / 0)  # type: ignore[arg-type]
         bus.publish(_make_event())  # should not raise
         assert len(bus.get_history()) == 1
 

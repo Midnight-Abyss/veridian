@@ -6,8 +6,10 @@ Prometheus rendering, and shared handler state.
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
+import os
 import threading
 import time
 from collections import defaultdict, deque
@@ -247,7 +249,5 @@ class RedisRateLimiter:
 
     def reset(self, tenant_id: str) -> None:
         if self._client:
-            try:
+            with contextlib.suppress(Exception):
                 self._client.delete(f"deus:ratelimit:{tenant_id}")
-            except Exception:
-                pass

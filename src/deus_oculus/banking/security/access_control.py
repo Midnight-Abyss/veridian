@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import hashlib
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional
 
 
 class Role(str, Enum):
@@ -314,8 +312,8 @@ class AccessControlService:
 
     def get_access_log(
         self,
-        user_id: Optional[str] = None,
-        permission: Optional[str] = None,
+        user_id: str | None = None,
+        permission: str | None = None,
         limit: int = 100,
     ) -> list[dict]:
         log = self._access_log

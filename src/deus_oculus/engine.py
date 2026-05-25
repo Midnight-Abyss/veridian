@@ -62,7 +62,7 @@ def canonical_json_hash(payload: dict[str, Any], algo: str = "sha256") -> str:
 @lru_cache(maxsize=1)
 def _decision_request_contract() -> dict[str, Any]:
     with _DECISION_REQUEST_CONTRACT_PATH.open("r", encoding="utf-8") as f:
-        return json.load(f)
+        return json.load(f)  # type: ignore[no-any-return]
 
 
 def _deterministic_decision(score: float) -> Decision:

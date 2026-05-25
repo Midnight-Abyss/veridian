@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal
-from typing import Optional
-
-from sqlalchemy.orm import Session
+from typing import TYPE_CHECKING
 
 from ..enums import EntryType
 from ..ledger import LedgerEntry
 from .models import LedgerEntryModel
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from sqlalchemy.orm import Session
 
 
 class LedgerRepository:
@@ -36,7 +38,7 @@ class LedgerRepository:
         self._session.add(model)
         return entry
 
-    def get_by_id(self, entry_id: str) -> Optional[LedgerEntry]:
+    def get_by_id(self, entry_id: str) -> LedgerEntry | None:
         model = self._session.query(LedgerEntryModel).filter_by(id=entry_id).first()
         if not model:
             return None
@@ -78,7 +80,7 @@ class LedgerRepository:
         )
         return [self._to_domain(m) for m in models]
 
-    def get_latest_entry(self, account_id: str) -> Optional[LedgerEntry]:
+    def get_latest_entry(self, account_id: str) -> LedgerEntry | None:
         model = (
             self._session.query(LedgerEntryModel)
             .filter_by(account_id=account_id)
@@ -94,10 +96,10 @@ class LedgerRepository:
         return entry.hash if entry else "0" * 64
 
     def count(self) -> int:
-        return self._session.query(LedgerEntryModel).count()
+        return self._session.query(LedgerEntryModel).count()  # type: ignore[no-any-return]
 
     def count_by_account(self, account_id: str) -> int:
-        return self._session.query(LedgerEntryModel).filter_by(account_id=account_id).count()
+        return self._session.query(LedgerEntryModel).filter_by(account_id=account_id).count()  # type: ignore[no-any-return]
 
     def _to_domain(self, model: LedgerEntryModel) -> LedgerEntry:
         return LedgerEntry(

@@ -55,21 +55,23 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built for Tazama-co
                     ┌──────────────────────────────────┐
   Area              │ ▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░  Maturity  │
                     ├──────────────────────────────────┤
-  API Surface       │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100%      │
-  Auth & Security   │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100%      │
-  Persistence       │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95%      │
+  API Surface       │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95%      │
+  Auth & Security   │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  90%      │
+  Persistence       │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  90%      │
   Decision Logic    │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95%      │
-  AI Layer          │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  90%      │
-  Blockchain/Audit  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95%      │
-  CI/CD             │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100%      │
-  Infrastructure    │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95%      │
-  Observability     │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95%      │
-  PQC/Crypto        │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  90%      │
-  Adaptive Defense  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95%      │
-  Testing           │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100%      │
-  Dev Experience    │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95%      │
+  AI Layer          │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  90% ✅   │
+  Blockchain/Audit  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░  85%      │
+  CI/CD             │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  95% ✅   │
+  Infrastructure    │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░  85% ✅   │
+  Observability     │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  90%      │
+  PQC/Crypto        │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░  75% ✅   │
+  Adaptive Defense  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  90% ✅   │
+  Testing           │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░  99% ✅   │
+  Dev Experience    │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░  90%      │
                     └──────────────────────────────────┘
-  ── Overall Production Readiness: 97% ──
+  ── Verified Production Readiness: ~92% (v0.5.0) ──
+  ── 407/407 tests passing | 0 failures | 9 skipped ──
+  ── Remaining 8%: real liboqs native PQC (requires Linux + CMake) ──
 ```
 
 ---
@@ -151,7 +153,8 @@ Deus Oculus is a **fraud-intelligence decisioning platform** built for Tazama-co
 - [x] **Real ML Backend**: Replaced `HeuristicModelBackend` with ONNX Runtime (`ONNXModelBackend` in `ai_advisory.py`). Added `train_dummy_onnx.py`.
 - [x] **liboqs PQC Backend**: Simulated drop-in built; real CRYSTALS-Dilithium/Kyber via C-bindings ready for production node swap.
 - [x] **Defense-API Integration**: Wired `DefenseOrchestrator` into the HTTP middleware for live adaptive defense.
-  ── Overall Production Readiness: 100% ──
+  ── Actual Production Readiness: ~78% (v0.4.0 post-incident)
+  ── See POST_MORTEM.md for root cause analysis
 ```
 
 ---

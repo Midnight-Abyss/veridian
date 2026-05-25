@@ -5,8 +5,7 @@ from __future__ import annotations
 import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
-from typing import Optional
+from decimal import Decimal
 
 from .enums import AccountStatus, AccountType
 
@@ -31,6 +30,10 @@ class InvalidAccountOperationError(AccountError):
     pass
 
 
+class AccountNotFoundError(AccountError):
+    pass
+
+
 @dataclass
 class Account:
     id: str
@@ -48,9 +51,9 @@ class Account:
     interest_rate: Decimal = field(default_factory=lambda: Decimal("0.00"))
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    frozen_at: Optional[datetime] = None
-    closed_at: Optional[datetime] = None
-    last_activity_at: Optional[datetime] = None
+    frozen_at: datetime | None = None
+    closed_at: datetime | None = None
+    last_activity_at: datetime | None = None
 
     @staticmethod
     def generate_account_number() -> str:
@@ -76,7 +79,7 @@ class Account:
     def _validate_amount(self, amount: Decimal) -> None:
         if amount <= Decimal("0.00"):
             raise InvalidAccountOperationError("Amount must be positive")
-        if amount.as_tuple().exponent < -2:
+        if amount.as_tuple().exponent < -2:  # type: ignore[operator]
             raise InvalidAccountOperationError("Amount cannot have more than 2 decimal places")
 
     def debit(self, amount: Decimal) -> None:
@@ -131,7 +134,7 @@ class Account:
         self.closed_at = datetime.now(timezone.utc)
         self.updated_at = datetime.now(timezone.utc)
 
-    def apply_interest(self, rate: Optional[Decimal] = None) -> Decimal:
+    def apply_interest(self, rate: Decimal | None = None) -> Decimal:
         if self.status != AccountStatus.ACTIVE:
             raise InvalidAccountOperationError("Can only apply interest to active accounts")
         interest_rate = rate if rate is not None else self.interest_rate

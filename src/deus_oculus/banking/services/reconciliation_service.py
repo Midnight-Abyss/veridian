@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
 
 from ..enums import EntryType
 
@@ -112,7 +111,7 @@ class ReconciliationEngine:
         return result
 
     def verify_transaction_integrity(self, transaction_id: str) -> bool:
-        return self._ledger_service.verify_double_entry(transaction_id)
+        return self._ledger_service.verify_double_entry(transaction_id)  # type: ignore[no-any-return]
 
     def find_orphaned_entries(self) -> list[dict]:
         orphaned = []
@@ -130,7 +129,7 @@ class ReconciliationEngine:
 
         return orphaned
 
-    def generate_daily_report(self, date: Optional[datetime] = None) -> dict:
+    def generate_daily_report(self, date: datetime | None = None) -> dict:
         check_date = date or datetime.now(timezone.utc)
         day_start = check_date.replace(hour=0, minute=0, second=0, microsecond=0)
         day_end = check_date.replace(hour=23, minute=59, second=59, microsecond=999999)
@@ -141,7 +140,7 @@ class ReconciliationEngine:
                 "start": day_start.isoformat(),
                 "end": day_end.isoformat(),
             },
-            "reconciliation": self.reconcile_all().to_dict() if hasattr(self.reconcile_all(), 'to_dict') else {
+            "reconciliation": self.reconcile_all().to_dict() if hasattr(self.reconcile_all(), 'to_dict') else {  # type: ignore[attr-defined]
                 "is_balanced": self.reconcile_all().is_balanced,
                 "total_debits": str(self.reconcile_all().total_debits),
                 "total_credits": str(self.reconcile_all().total_credits),

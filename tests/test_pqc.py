@@ -58,7 +58,24 @@ class TestSimulatedPQCBackend:
         backend = SimulatedPQCBackend()
         priv, _ = backend.generate_keypair(PQCAlgorithm.ML_DSA_65)
         sig = backend.sign(priv, b"message", PQCAlgorithm.ML_DSA_65)
-        assert len(sig) == 64
+        # Format: 8-byte algo-id header + 64-byte HMAC-SHA3-512
+        assert len(sig) == 72
+
+    def test_algorithm_identifier_round_trip(self):
+        """RC-5: Algorithm identifier must survive sign → verify round-trip."""
+        backend = SimulatedPQCBackend()
+        priv, pub = backend.generate_keypair(PQCAlgorithm.ML_DSA_65)
+        sig = backend.sign(priv, b"audit-data", PQCAlgorithm.ML_DSA_65)
+        # Header bytes must match the algorithm (8-byte prefix)
+        expected_header = PQCAlgorithm.ML_DSA_65.value.encode()[:8].ljust(8, b"\x00")
+        assert sig[:8] == expected_header, f"Algorithm ID header mismatch: {sig[:8]!r}"
+
+    def test_wrong_algorithm_id_fails_verify(self):
+        """Signature produced for ML_DSA_65 must not verify under ML_DSA_87."""
+        backend = SimulatedPQCBackend()
+        priv, pub = backend.generate_keypair(PQCAlgorithm.ML_DSA_65)
+        sig = backend.sign(priv, b"data", PQCAlgorithm.ML_DSA_65)
+        assert backend.verify(pub, b"data", sig, PQCAlgorithm.ML_DSA_87) is False
 
     def test_verify_valid_signature(self):
         backend = SimulatedPQCBackend()

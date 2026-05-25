@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from decimal import Decimal
-from typing import Optional
-
-from sqlalchemy.orm import Session
+from typing import TYPE_CHECKING
 
 from ..enums import TransactionStatus, TransactionType
 from ..transaction import Transaction
 from .models import TransactionModel
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from sqlalchemy.orm import Session
 
 
 class TransactionRepository:
@@ -47,13 +49,13 @@ class TransactionRepository:
         self._session.add(model)
         return transaction
 
-    def get_by_id(self, transaction_id: str) -> Optional[Transaction]:
+    def get_by_id(self, transaction_id: str) -> Transaction | None:
         model = self._session.query(TransactionModel).filter_by(id=transaction_id).first()
         if not model:
             return None
         return self._to_domain(model)
 
-    def get_by_idempotency_key(self, idempotency_key: str) -> Optional[Transaction]:
+    def get_by_idempotency_key(self, idempotency_key: str) -> Transaction | None:
         model = self._session.query(TransactionModel).filter_by(idempotency_key=idempotency_key).first()
         if not model:
             return None
@@ -127,13 +129,13 @@ class TransactionRepository:
         model.reference_number = transaction.reference_number
         model.metadata = transaction.metadata
 
-        return model
+        return self._to_domain(model)
 
     def count(self) -> int:
-        return self._session.query(TransactionModel).count()
+        return self._session.query(TransactionModel).count()  # type: ignore[no-any-return]
 
     def count_by_status(self, status: TransactionStatus) -> int:
-        return self._session.query(TransactionModel).filter_by(status=status.value).count()
+        return self._session.query(TransactionModel).filter_by(status=status.value).count()  # type: ignore[no-any-return]
 
     def sum_amount_by_status(self, status: TransactionStatus) -> Decimal:
         result = (
@@ -141,7 +143,9 @@ class TransactionRepository:
             .filter_by(status=status.value)
             .all()
         )
-        return sum(Decimal(str(r[0])) for r in result)
+        if not result:
+            return Decimal(0)
+        return sum((Decimal(str(r[0])) for r in result), Decimal(0))
 
     def _to_domain(self, model: TransactionModel) -> Transaction:
         return Transaction(

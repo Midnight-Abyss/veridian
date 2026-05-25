@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Optional
-
-from sqlalchemy.orm import Session
+from typing import TYPE_CHECKING
 
 from ..account import Account
 from ..enums import AccountStatus, AccountType
 from .models import AccountModel
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 
 class AccountRepository:
@@ -40,13 +41,13 @@ class AccountRepository:
         self._session.add(model)
         return account
 
-    def get_by_id(self, account_id: str) -> Optional[Account]:
+    def get_by_id(self, account_id: str) -> Account | None:
         model = self._session.query(AccountModel).filter_by(id=account_id).first()
         if not model:
             return None
         return self._to_domain(model)
 
-    def get_by_number(self, account_number: str) -> Optional[Account]:
+    def get_by_number(self, account_number: str) -> Account | None:
         model = self._session.query(AccountModel).filter_by(account_number=account_number).first()
         if not model:
             return None
@@ -74,17 +75,17 @@ class AccountRepository:
         model.closed_at = account.closed_at
         model.last_activity_at = account.last_activity_at
 
-        return model
+        return model  # type: ignore[no-any-return]
 
     def list_by_status(self, status: AccountStatus) -> list[Account]:
         models = self._session.query(AccountModel).filter_by(status=status.value).all()
         return [self._to_domain(m) for m in models]
 
     def count(self) -> int:
-        return self._session.query(AccountModel).count()
+        return self._session.query(AccountModel).count()  # type: ignore[no-any-return]
 
     def count_by_status(self, status: AccountStatus) -> int:
-        return self._session.query(AccountModel).filter_by(status=status.value).count()
+        return self._session.query(AccountModel).filter_by(status=status.value).count()  # type: ignore[no-any-return]
 
     def _to_domain(self, model: AccountModel) -> Account:
         return Account(

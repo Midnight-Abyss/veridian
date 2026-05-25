@@ -29,7 +29,7 @@ from .customer import Customer, KYCStatus, RiskRating
 from .enums import Currency, EntryType, TransactionStatus, TransactionType
 from .ledger import LedgerChain, LedgerEntry
 from .services.account_service import AccountService
-from .services.compliance_service import ComplianceService, ComplianceAlert
+from .services.compliance_service import ComplianceAlert, ComplianceService
 from .services.customer_service import CustomerService
 from .services.fraud_integration import FraudIntegrationService
 from .services.ledger_service import LedgerService

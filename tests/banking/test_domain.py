@@ -2,22 +2,20 @@
 
 from datetime import datetime, timezone
 from decimal import Decimal
-from unittest.mock import MagicMock
 
 import pytest
 
 from deus_oculus.banking.account import (
     Account,
     AccountClosedError,
-    AccountError,
     AccountFrozenError,
     InsufficientFundsError,
     InvalidAccountOperationError,
 )
-from deus_oculus.banking.customer import Address, Customer, KYCStatus, RiskRating
+from deus_oculus.banking.customer import Customer, KYCStatus, RiskRating
 from deus_oculus.banking.enums import AccountStatus, AccountType, EntryType, TransactionStatus, TransactionType
-from deus_oculus.banking.ledger import ChainIntegrityError, DoubleEntryViolationError, LedgerChain, LedgerEntry
-from deus_oculus.banking.transaction import IdempotencyConflictError, InvalidTransactionError, Transaction, TransactionError
+from deus_oculus.banking.ledger import LedgerChain, LedgerEntry
+from deus_oculus.banking.transaction import InvalidTransactionError, Transaction
 
 
 class TestAccount:

@@ -6,7 +6,6 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Optional
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 
@@ -32,11 +31,11 @@ class ISO20022Account:
 class ISO20022Transaction:
     message_id: str = ""
     creation_date: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    initiator: Optional[ISO20022Party] = None
-    debtor: Optional[ISO20022Party] = None
-    debtor_account: Optional[ISO20022Account] = None
-    creditor: Optional[ISO20022Party] = None
-    creditor_account: Optional[ISO20022Account] = None
+    initiator: ISO20022Party | None = None
+    debtor: ISO20022Party | None = None
+    debtor_account: ISO20022Account | None = None
+    creditor: ISO20022Party | None = None
+    creditor_account: ISO20022Account | None = None
     amount: Decimal = Decimal("0.00")
     currency: str = "USD"
     instruction_id: str = ""
@@ -201,10 +200,10 @@ class ISO20022MessageBuilder:
         if grp_hdr is not None:
             msg_id = grp_hdr.find("MsgId")
             if msg_id is not None:
-                tx.message_id = msg_id.text
+                tx.message_id = msg_id.text  # type: ignore[assignment]
             cre_dt_tm = grp_hdr.find("CreDtTm")
             if cre_dt_tm is not None:
-                tx.creation_date = datetime.fromisoformat(cre_dt_tm.text)
+                tx.creation_date = datetime.fromisoformat(cre_dt_tm.text)  # type: ignore[arg-type]
 
         cdt_trf_tx_inf = root.find(".//CdtTrfTxInf")
         if cdt_trf_tx_inf is not None:
@@ -212,36 +211,36 @@ class ISO20022MessageBuilder:
             if pmt_id is not None:
                 instr_id = pmt_id.find("InstrId")
                 if instr_id is not None:
-                    tx.instruction_id = instr_id.text
+                    tx.instruction_id = instr_id.text  # type: ignore[assignment]
                 end_to_end = pmt_id.find("EndToEndId")
                 if end_to_end is not None:
-                    tx.end_to_end_id = end_to_end.text
+                    tx.end_to_end_id = end_to_end.text  # type: ignore[assignment]
                 tx_id = pmt_id.find("TxId")
                 if tx_id is not None:
-                    tx.transaction_id = tx_id.text
+                    tx.transaction_id = tx_id.text  # type: ignore[assignment]
 
             intr_bk_sttlm_amt = cdt_trf_tx_inf.find("IntrBkSttlmAmt")
             if intr_bk_sttlm_amt is not None:
-                tx.amount = Decimal(intr_bk_sttlm_amt.text)
+                tx.amount = Decimal(intr_bk_sttlm_amt.text)  # type: ignore[arg-type]
                 tx.currency = intr_bk_sttlm_amt.get("Ccy", "USD")
 
             dbtr = cdt_trf_tx_inf.find("Dbtr")
             if dbtr is not None:
                 nm = dbtr.find("Nm")
                 if nm is not None:
-                    tx.debtor = ISO20022Party(name=nm.text, id="", country="")
+                    tx.debtor = ISO20022Party(name=nm.text, id="", country="")  # type: ignore[arg-type]
 
             cdtr = cdt_trf_tx_inf.find("Cdtr")
             if cdtr is not None:
                 nm = cdtr.find("Nm")
                 if nm is not None:
-                    tx.creditor = ISO20022Party(name=nm.text, id="", country="")
+                    tx.creditor = ISO20022Party(name=nm.text, id="", country="")  # type: ignore[arg-type]
 
             rmt_inf = cdt_trf_tx_inf.find("RmtInf")
             if rmt_inf is not None:
                 ustrd = rmt_inf.find("Ustrd")
                 if ustrd is not None:
-                    tx.remittance_info = ustrd.text
+                    tx.remittance_info = ustrd.text  # type: ignore[assignment]
 
         return tx
 
@@ -271,7 +270,7 @@ class ISO20022MessageBuilder:
             if not amt_elem.get("Ccy"):
                 errors.append("Missing currency code")
             try:
-                Decimal(amt_elem.text)
+                Decimal(amt_elem.text)  # type: ignore[arg-type]
             except Exception:
                 errors.append("Invalid amount format")
 
