@@ -58,6 +58,17 @@ class DeusOculusDesktopApp:
         self.root.geometry("1100x750")
         self.root.configure(bg=BG_DARK)
 
+        # Set Window Iconphoto dynamically
+        self.icon_img: tk.PhotoImage | None = None
+        try:
+            from pathlib import Path
+            logo_path = Path(__file__).resolve().parent / "static" / "deus_oculus_logo.png"
+            if logo_path.exists():
+                self.icon_img = tk.PhotoImage(file=str(logo_path))
+                self.root.iconphoto(False, self.icon_img)
+        except Exception:
+            pass
+
         # Zero Global State
         self.server_thread: threading.Thread | None = None
         self.server_instance: Any = None
