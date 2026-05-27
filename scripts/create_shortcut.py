@@ -16,7 +16,7 @@ def get_desktop_path() -> Path:
             return desktop_path
     except Exception:
         pass
-        
+
     # Manual Fallbacks
     user_profile = Path(os.environ["USERPROFILE"])
     onedrive_desktop = user_profile / "OneDrive" / "Desktop"
@@ -30,10 +30,10 @@ def get_desktop_path() -> Path:
 def main():
     desktop = get_desktop_path()
     print(f"Detected Desktop Path: {desktop}")
-    
+
     target = Path("C:/Users/MOHIT KARMAKAR/deus_oculus/dist/DeusOculus.exe")
     working_dir = Path("C:/Users/MOHIT KARMAKAR/deus_oculus")
-    
+
     ps_script = f"""
     $WshShell = New-Object -ComObject WScript.Shell
     $Shortcut = $WshShell.CreateShortcut("{desktop.as_posix()}/DeusOculus.lnk")
@@ -41,7 +41,7 @@ def main():
     $Shortcut.WorkingDirectory = "{working_dir.as_posix()}"
     $Shortcut.Save()
     """
-    
+
     # Run powershell command
     subprocess.run(["powershell", "-Command", ps_script], check=True)
     print("Shortcut created successfully on Desktop!")
