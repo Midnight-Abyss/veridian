@@ -6,22 +6,22 @@ Thank you for your interest in contributing to Deus Oculus! This document provid
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│                     HTTP Layer (api.py)                       │
-│  ┌─────────┐  ┌──────────────┐  ┌────────────────────────┐  │
-│  │  Auth    │  │  Rate Limit  │  │  CORS / Middleware      │  │
+│                     HTTP Layer (api.py)                      │
+│  ┌──────────┐  ┌──────────────┐  ┌────────────────────────┐  │
+│  │  Auth    │  │  Rate Limit  │  │  CORS / Middleware     │  │
 │  │ (JWT +   │  │ (In-memory / │  │  (json_response,       │  │
 │  │  APIKey) │  │   Redis)     │  │   metrics, headers)    │  │
 │  └────┬─────┘  └──────┬───────┘  └────────────┬───────────┘  │
 │       └───────────────┼───────────────────────┘              │
 │                       ▼                                      │
-│            ┌──────────────────┐                               │
-│            │  Decision Engine │  engine.py + rules.py         │
-│            │  (evaluate_with_ │  5 rules + TypologyAggregator │
-│            │   rules)         │                               │
-│            └────────┬─────────┘                               │
+│            ┌──────────────────┐                              │
+│            │  Decision Engine │  engine.py + rules.py        │
+│            │  (evaluate_with_ │  5 rules +TypologyAggregator │
+│            │   rules)         │                              │
+│            └────────┬─────────┘                              │
 │                     ▼                                        │
 │  ┌──────────────────────────────────────────────────────┐    │
-│  │  Architecture Layer                                    │    │
+│  │  Architecture Layer                                  │    │
 │  │  ┌──────────┐  ┌──────────────┐  ┌───────────────┐   │    │
 │  │  │Orchestr. │  │AI Advisory   │  │ Audit Gateway │   │    │
 │  │  │          │  │(4 modes)     │  │ (Blockchain)  │   │    │
@@ -29,13 +29,13 @@ Thank you for your interest in contributing to Deus Oculus! This document provid
 │  └──────────────────────────────────────────────────────┘    │
 │                     ▼                                        │
 │  ┌──────────────────────────────────────────────────────┐    │
-│  │  Persistence (repositories.py)                        │    │
-│  │  SQLite (dev) │ PostgreSQL + Pool (prod)              │    │
+│  │  Persistence (repositories.py)                       │    │
+│  │  SQLite (dev) │ PostgreSQL + Pool (prod)             │    │
 │  └──────────────────────────────────────────────────────┘    │
 │                     ▼                                        │
 │  ┌──────────────────────────────────────────────────────┐    │
-│  │  Integration Layer                                     │    │
-│  │  Webhooks (Jira/ServiceNow) │ Event Bus (async)       │    │
+│  │  Integration Layer                                   │    │
+│  │  Webhooks (Jira/ServiceNow) │ Event Bus (async)      │    │
 │  └──────────────────────────────────────────────────────┘    │
 └──────────────────────────────────────────────────────────────┘
 ```

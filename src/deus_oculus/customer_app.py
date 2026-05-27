@@ -383,7 +383,7 @@ class CustomerApp:
     def _refresh_account_display(self, acc: dict) -> None:
         balance = acc.get("balance", "0.00")
         available = acc.get("available_balance", balance)
-        self._balance_lbl.config(text=f"${float(available):,.2f}")
+        self._balance_lbl.config(text=f"${float(str(available or '0.00')):,.2f}")
         self._acc_type_lbl.config(text=f"Account Type: {acc.get('type', '').replace('_', ' ').title()}")
         status = acc.get("status", "active")
         status_color = ACCENT_GREEN if status == "active" else ACCENT_RED
