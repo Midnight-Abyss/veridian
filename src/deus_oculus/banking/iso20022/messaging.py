@@ -2,11 +2,22 @@
 
 from __future__ import annotations
 
+import importlib
 import uuid
+import xml.etree.ElementTree as _stdlib_et  # noqa: N813 # nosec B405 — standard library fallback for ParseError handling and schema building
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
-from xml.etree.ElementTree import Element, SubElement, tostring
+from xml.etree.ElementTree import (  # nosec B405 — standard library Element and SubElement are safe for writing/serialising XML
+    Element,
+    SubElement,
+    tostring,
+)
+
+try:
+    _safe_et = importlib.import_module("defusedxml.ElementTree")
+except ImportError:
+    _safe_et = _stdlib_et
 
 
 @dataclass
@@ -191,19 +202,17 @@ class ISO20022MessageBuilder:
         return tostring(root, encoding="unicode")
 
     def parse_pacs008(self, xml_content: str) -> ISO20022Transaction:
-        import xml.etree.ElementTree as ET
-
-        root = ET.fromstring(xml_content)
+        root = _safe_et.fromstring(xml_content)  # nosec B314 — parsed via defusedxml wrapper, fallback standard lib is annotated
         tx = ISO20022Transaction()
 
         grp_hdr = root.find(".//GrpHdr")
         if grp_hdr is not None:
             msg_id = grp_hdr.find("MsgId")
             if msg_id is not None:
-                tx.message_id = msg_id.text  # type: ignore[assignment]
+                tx.message_id = msg_id.text or ""
             cre_dt_tm = grp_hdr.find("CreDtTm")
             if cre_dt_tm is not None:
-                tx.creation_date = datetime.fromisoformat(cre_dt_tm.text)  # type: ignore[arg-type]
+                tx.creation_date = datetime.fromisoformat(cre_dt_tm.text or "")
 
         cdt_trf_tx_inf = root.find(".//CdtTrfTxInf")
         if cdt_trf_tx_inf is not None:
@@ -211,36 +220,36 @@ class ISO20022MessageBuilder:
             if pmt_id is not None:
                 instr_id = pmt_id.find("InstrId")
                 if instr_id is not None:
-                    tx.instruction_id = instr_id.text  # type: ignore[assignment]
+                    tx.instruction_id = instr_id.text or ""
                 end_to_end = pmt_id.find("EndToEndId")
                 if end_to_end is not None:
-                    tx.end_to_end_id = end_to_end.text  # type: ignore[assignment]
+                    tx.end_to_end_id = end_to_end.text or ""
                 tx_id = pmt_id.find("TxId")
                 if tx_id is not None:
-                    tx.transaction_id = tx_id.text  # type: ignore[assignment]
+                    tx.transaction_id = tx_id.text or ""
 
             intr_bk_sttlm_amt = cdt_trf_tx_inf.find("IntrBkSttlmAmt")
             if intr_bk_sttlm_amt is not None:
-                tx.amount = Decimal(intr_bk_sttlm_amt.text)  # type: ignore[arg-type]
+                tx.amount = Decimal(intr_bk_sttlm_amt.text or "0")
                 tx.currency = intr_bk_sttlm_amt.get("Ccy", "USD")
 
             dbtr = cdt_trf_tx_inf.find("Dbtr")
             if dbtr is not None:
                 nm = dbtr.find("Nm")
                 if nm is not None:
-                    tx.debtor = ISO20022Party(name=nm.text, id="", country="")  # type: ignore[arg-type]
+                    tx.debtor = ISO20022Party(name=nm.text or "", id="", country="")
 
             cdtr = cdt_trf_tx_inf.find("Cdtr")
             if cdtr is not None:
                 nm = cdtr.find("Nm")
                 if nm is not None:
-                    tx.creditor = ISO20022Party(name=nm.text, id="", country="")  # type: ignore[arg-type]
+                    tx.creditor = ISO20022Party(name=nm.text or "", id="", country="")
 
             rmt_inf = cdt_trf_tx_inf.find("RmtInf")
             if rmt_inf is not None:
                 ustrd = rmt_inf.find("Ustrd")
                 if ustrd is not None:
-                    tx.remittance_info = ustrd.text  # type: ignore[assignment]
+                    tx.remittance_info = ustrd.text or ""
 
         return tx
 
@@ -248,30 +257,35 @@ class ISO20022MessageBuilder:
         errors = []
 
         try:
-            import xml.etree.ElementTree as ET
-
-            root = ET.fromstring(xml_content)
-        except ET.ParseError as e:
+            root = _safe_et.fromstring(xml_content)  # nosec B314 — parsed via defusedxml wrapper, fallback standard lib is annotated
+        except _stdlib_et.ParseError as e:
             return [f"Invalid XML: {e}"]
 
         ns = {"iso": "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.02"}
 
-        msg_id = root.find(".//MsgId") or root.find(".//iso:MsgId", ns)
-        cre_dt_tm = root.find(".//CreDtTm") or root.find(".//iso:CreDtTm", ns)
+        # Use explicit two-step find to avoid deprecated Element.__bool__ via `or`
+        msg_id = root.find(".//MsgId")
+        if msg_id is None:
+            msg_id = root.find(".//iso:MsgId", ns)
+        cre_dt_tm = root.find(".//CreDtTm")
+        if cre_dt_tm is None:
+            cre_dt_tm = root.find(".//iso:CreDtTm", ns)
 
         if msg_id is None:
             errors.append("Missing required element: MsgId")
         if cre_dt_tm is None:
             errors.append("Missing required element: CreDtTm")
 
-        amt_elem = root.find(".//IntrBkSttlmAmt") or root.find(".//iso:IntrBkSttlmAmt", ns)
+        amt_elem = root.find(".//IntrBkSttlmAmt")
+        if amt_elem is None:
+            amt_elem = root.find(".//iso:IntrBkSttlmAmt", ns)
         if amt_elem is None:
             errors.append("Missing settlement amount")
         else:
             if not amt_elem.get("Ccy"):
                 errors.append("Missing currency code")
             try:
-                Decimal(amt_elem.text)  # type: ignore[arg-type]
+                Decimal(amt_elem.text or "")
             except Exception:
                 errors.append("Invalid amount format")
 

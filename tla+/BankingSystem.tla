@@ -70,6 +70,8 @@ Init ==
 (* HELPER FUNCTIONS *)
 (******************************************************************************)
 
+Range(f) == {f[x] : x \in DOMAIN f}
+
 AvailableBalance(acct) == balances[acct] + OverdraftLimits[acct]
 
 CanDebit(acct, amount) ==
@@ -93,9 +95,9 @@ CreateTransaction(tx, idemKey, amount, src, dst) ==
     /\ CanDebit(src, amount)
     /\ idempotency' = [idempotency EXCEPT ![idemKey] = tx]
     /\ ledger' = [ledger EXCEPT ![tx] = <<
-        [account |-> src, type |-> "debit", amount |-> amount],
-        [account |-> dst, type |-> "credit", amount |-> amount]
-    >>]
+                   [account |-> src, type |-> "debit", amount |-> amount],
+                   [account |-> dst, type |-> "credit", amount |-> amount]
+                 >>]
     /\ txStatus' = [txStatus EXCEPT ![tx] = "processing"]
     /\ totalDebits' = [totalDebits EXCEPT ![tx] = amount]
     /\ totalCredits' = [totalCredits EXCEPT ![tx] = amount]
@@ -107,13 +109,13 @@ CommitTransaction(tx) ==
     /\ IsValidDoubleEntry(tx)
     /\ LET entries == ledger[tx]
        IN
-       /\ balances' = [balances EXCEPT
-            ![entries[1].account] = @ - entries[1].amount,
-            ![entries[2].account] = @ + entries[2].amount
-       ]
-       /\ txStatus' = [txStatus EXCEPT ![tx] = "completed"]
-       /\ clock' = clock + 1
-       /\ UNCHANGED <<statuses, idempotency, totalDebits, totalCredits, ledger>>
+          /\ balances' = [balances EXCEPT
+               ![entries[1].account] = @ - entries[1].amount,
+               ![entries[2].account] = @ + entries[2].amount
+             ]
+          /\ txStatus' = [txStatus EXCEPT ![tx] = "completed"]
+          /\ clock' = clock + 1
+          /\ UNCHANGED <<statuses, idempotency, totalDebits, totalCredits, ledger>>
 
 FailTransaction(tx) ==
     /\ txStatus[tx] = "processing"
@@ -200,9 +202,9 @@ TransactionAtomicityInvariant ==
 (* THEOREM *)
 (******************************************************************************)
 
-Theorem == Init => []TypeInvariant
-Theorem == Init => [](DoubleEntryInvariant /\ NoMoneyCreationInvariant /\
-                       FrozenAccountInvariant /\ IdempotencyInvariant /\
-                       BalanceNonNegativeInvariant /\ TransactionAtomicityInvariant)
+Theorem1 == Init => []TypeInvariant
+Theorem2 == Init => [](DoubleEntryInvariant /\ NoMoneyCreationInvariant /\
+                        FrozenAccountInvariant /\ IdempotencyInvariant /\
+                        BalanceNonNegativeInvariant /\ TransactionAtomicityInvariant)
 
 ================================================================================

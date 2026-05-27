@@ -111,6 +111,7 @@ HELP_TEXT = f"""
   {C.GREEN}federate{C.RESET}    Export top threats to federated signal protocol
   {C.GREEN}report{C.RESET}      Generate compliance reports (SOC2, PCI-DSS)
   {C.GREEN}backtest{C.RESET}    Replay historical JSONL payloads offline
+  {C.GREEN}parsellm{C.RESET}    Semantic payload analysis using Lite-ParseLLM
   {C.GREEN}health{C.RESET}      Check server health
   {C.GREEN}serve{C.RESET}       Start the Deus Oculus API server
   {C.GREEN}status{C.RESET}      Show toolkit capabilities
@@ -359,7 +360,7 @@ def cmd_health(args: list[str]) -> None:
     for path in ["/health", "/ready"]:
         try:
             req = Request(f"{opts.url}{path}")
-            with urlopen(req, timeout=5) as resp:
+            with urlopen(req, timeout=5) as resp:  # nosec B310 — URL is operator-configured (--url CLI arg) health check endpoint
                 body = json.loads(resp.read())
                 status_color = C.GREEN if resp.status == 200 else C.RED
                 print(f"  {path:.<20} {status_color}{resp.status}{C.RESET}  {json.dumps(body)}")
@@ -519,6 +520,65 @@ def cmd_backtest(args: list[str]) -> None:
     print(f"\n  {C.DIM}Completed in {dur:.2f}s{C.RESET}\n")
 
 
+def cmd_parsellm(args: list[str]) -> None:
+    """Parse a transaction payload using Lite-ParseLLM."""
+    parser = argparse.ArgumentParser(prog="parsellm")
+    parser.add_argument("--file", help="Path to ISO 20022 XML payload file")
+    parser.add_argument("--data", help="Raw inline XML payload string")
+    parser.add_argument("--download", action="store_true", help="Download model from Kaggle Hub")
+    opts = parser.parse_args(args)
+
+    from deus_oculus.ml.lite_parse_llm import LiteParseLLM
+
+    _print_header("Lite-ParseLLM Semantic Parsing")
+
+    llm = LiteParseLLM()
+
+    if opts.download:
+        print(f"  {C.YELLOW}Triggering model download from Kaggle Hub...{C.RESET}")
+        path = llm.download_model()
+        if path:
+            print(f"  {C.GREEN}Model ready at: {path}{C.RESET}\n")
+        else:
+            print(f"  {C.RED}Model download failed. Using local fallback.{C.RESET}\n")
+
+    payload = ""
+    if opts.file:
+        try:
+            with open(opts.file, encoding="utf-8") as f:
+                payload = f.read()
+        except Exception as e:
+            print(f"  {C.RED}Failed to read file: {e}{C.RESET}\n")
+            return
+    elif opts.data:
+        payload = opts.data
+    else:
+        payload = """<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pacs.008.001.02">
+            <FIToFICstmrCdtTrf>
+                <CdtTrfTxInf>
+                    <IntrBkSttlmAmt Ccy="USD">150000.00</IntrBkSttlmAmt>
+                    <Dbtr><Nm>LEGACY-CORP</Nm></Dbtr>
+                    <Cdtr><Nm>LEGACY-CORP</Nm></Cdtr>
+                </CdtTrfTxInf>
+            </FIToFICstmrCdtTrf>
+        </Document>"""
+        print(f"  {C.DIM}No payload provided. Using standard evaluation demo envelope...{C.RESET}")
+
+    print(f"  {C.CYAN}Invoking semantic analysis...{C.RESET}")
+    start = time.time()
+    result = llm.parse_payload(payload)
+    dur = time.time() - start
+
+    print()
+    _print_kv("Sender Identity", result.get("sender"))
+    _print_kv("Receiver Identity", result.get("receiver"))
+    _print_kv("Transaction Value", f"{result.get('amount')} {result.get('currency')}", C.GREEN)
+    _print_kv("Assessed Risk Score", f"{result.get('risk_score')}", _decision_color("block" if result.get("risk_score", 0) > 0.5 else "allow"))
+    print(f"\n  {C.BOLD}Semantic Explanation:{C.RESET}")
+    print(f"  {C.WHITE}{result.get('explanation')}{C.RESET}")
+    print(f"\n  {C.DIM}Inference completed in {dur:.2f}s{C.RESET}\n")
+
+
 COMMANDS = {
     "evaluate": cmd_evaluate,
     "batch": cmd_batch,
@@ -530,6 +590,7 @@ COMMANDS = {
     "federate": cmd_federate,
     "report": cmd_report,
     "backtest": cmd_backtest,
+    "parsellm": cmd_parsellm,
     "health": cmd_health,
     "serve": cmd_serve,
     "status": cmd_status,

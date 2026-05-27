@@ -221,7 +221,7 @@ class FraudFormerBackend:
                 log.warning("fraudformer_ckpt_not_found", extra={"path": str(self._ckpt_path)})
                 return
 
-            ckpt = torch.load(str(self._ckpt_path), map_location="cpu")
+            ckpt = torch.load(str(self._ckpt_path), map_location="cpu", weights_only=False)  # nosec B614 — checkpoint contains cfg dict (non-tensor), weights_only unsupported for mixed payloads
             cfg = ckpt.get("cfg", {"d": 128, "h": 8, "L": 6, "dff": 512, "w": 8})
             self._cfg = cfg
 

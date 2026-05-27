@@ -21,6 +21,20 @@ class ReconciliationResult:
     ledger_entries_count: int = 0
     transactions_count: int = 0
 
+    def to_dict(self) -> dict:
+        """Serialize to a JSON-safe dictionary."""
+        return {
+            "timestamp": self.timestamp.isoformat(),
+            "is_balanced": self.is_balanced,
+            "total_debits": str(self.total_debits),
+            "total_credits": str(self.total_credits),
+            "difference": str(self.difference),
+            "account_balances": self.account_balances,
+            "discrepancies": self.discrepancies,
+            "ledger_entries_count": self.ledger_entries_count,
+            "transactions_count": self.transactions_count,
+        }
+
 
 class ReconciliationEngine:
     def __init__(self, ledger_service, account_service, transaction_service) -> None:
@@ -150,13 +164,6 @@ class ReconciliationEngine:
                 "start": day_start.isoformat(),
                 "end": day_end.isoformat(),
             },
-            "reconciliation": self.reconcile_all().to_dict()
-            if hasattr(self.reconcile_all(), "to_dict")
-            else {  # type: ignore[attr-defined]
-                "is_balanced": self.reconcile_all().is_balanced,
-                "total_debits": str(self.reconcile_all().total_debits),
-                "total_credits": str(self.reconcile_all().total_credits),
-                "difference": str(self.reconcile_all().difference),
-            },
+            "reconciliation": self.reconcile_all().to_dict(),
             "orphaned_entries": self.find_orphaned_entries(),
         }

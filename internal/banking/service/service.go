@@ -246,14 +246,16 @@ func (s *TransactionService) CreateTransaction(txType domain.TransactionType, am
 	}
 
 	tx := &domain.Transaction{
-		ID:             generateUUID(),
-		IdempotencyKey: idempotencyKey,
-		Type:           txType,
+		ID:              generateUUID(),
+		IdempotencyKey:  idempotencyKey,
+		Type:            txType,
+		Status:          domain.TransactionStatusPending,
 		SourceAccountID: sourceID,
-		DestAccountID:  destID,
-		Amount:         amount,
-		Currency:       currency,
-		Description:    description,
+		DestAccountID:   destID,
+		Amount:          amount,
+		Currency:        currency,
+		Description:     description,
+		CreatedAt:       time.Now().UTC(),
 	}
 
 	if err := tx.Validate(); err != nil {

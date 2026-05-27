@@ -12,6 +12,7 @@ dependencies = [
     "PyJWT>=2.8,<3",
     "fastapi>=0.111,<1",
     "uvicorn[standard]>=0.29,<1",
+    "defusedxml>=0.7,<1",
 ]
 
 [project.optional-dependencies]
@@ -46,3 +47,14 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 deus_oculus = ["static/*"]
+
+[tool.pyright]
+pythonPath = "C:\\Python313\\python.exe"
+exclude = [
+    "**/node_modules",
+    "**/__pycache__",
+    "**/__pyrefly_virtual__",
+    "__pyrefly_virtual__",
+    "__pyrefly_virtual__/**"
+]
+

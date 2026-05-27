@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ServiceConfig:
-    host: str = "0.0.0.0"
+    host: str = "0.0.0.0"  # nosec B104 — intentional bind-all for containerised deployment; operators override via --host / DEUS_OCULUS_HOST
     port: int = 8080
     db_path: str = "deus_oculus.db"
     db_backend: str = "sqlite"
@@ -80,6 +80,13 @@ def validate_service_config(config: ServiceConfig) -> None:
     if config.legacy_api_key_header.lower() == "authorization":
         raise RuntimeError("legacy_api_key_header must not reuse the Authorization header")
 
+    # Enforce minimum JWT secret length for non-dev secrets (RFC 7518 §3.2 recommends ≥32 bytes for HS256)
+    if config.jwt_secret not in _DEV_SECRETS and len(config.jwt_secret.encode()) < 32:
+        raise RuntimeError(
+            f"jwt_secret is only {len(config.jwt_secret.encode())} bytes — "
+            "DEUS_OCULUS_JWT_SECRET must be at least 32 bytes for HS256 (RFC 7518 §3.2)"
+        )
+
     invalid_legacy_endpoints = sorted(_normalized_legacy_endpoint_restrictions(config) - VALID_LEGACY_ENDPOINTS)
     if invalid_legacy_endpoints:
         raise RuntimeError(
@@ -99,6 +106,11 @@ def check_dev_secrets(config: ServiceConfig) -> list[str]:
     warnings: list[str] = []
     if config.jwt_secret in _DEV_SECRETS:
         warnings.append("WARNING: jwt_secret is empty or uses a dev default — set DEUS_OCULUS_JWT_SECRET for production")
+    elif len(config.jwt_secret.encode()) < 32:
+        warnings.append(
+            f"WARNING: jwt_secret is only {len(config.jwt_secret.encode())} bytes — "
+            "recommended minimum is 32 bytes for HS256 (RFC 7518 §3.2)"
+        )
     if config.enable_legacy_api_key and config.api_key in _DEV_SECRETS:
         warnings.append("WARNING: api_key is empty or uses a dev default — set DEUS_OCULUS_API_KEY for production")
     return warnings
@@ -107,7 +119,7 @@ def check_dev_secrets(config: ServiceConfig) -> list[str]:
 def parse_args() -> ServiceConfig:
     """Parse CLI arguments and environment variables into ServiceConfig."""
     parser = argparse.ArgumentParser(description="Run Deus Oculus HTTP decision service")
-    parser.add_argument("--host", default="0.0.0.0")
+    parser.add_argument("--host", default="0.0.0.0")  # nosec B104 — intentional; containers expose via ingress
     parser.add_argument("--port", default=8080, type=int)
     parser.add_argument("--db-path", default="deus_oculus.db")
     parser.add_argument("--db-backend", default="sqlite", choices=["sqlite", "postgres"])

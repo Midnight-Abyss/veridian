@@ -1,0 +1,10 @@
+{
+  "pythonPath": "C:\\Python313\\python.exe",
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "**/__pyrefly_virtual__",
+    "__pyrefly_virtual__",
+    "__pyrefly_virtual__/**"
+  ]
+}

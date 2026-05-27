@@ -163,7 +163,7 @@ class WebhookDispatcher:
                         ).hexdigest()
                         req.add_header("X-Banking-Signature", signature)
 
-                    with urllib.request.urlopen(req, timeout=10) as response:
+                    with urllib.request.urlopen(req, timeout=10) as response:  # nosec B310 — URL is a registered webhook endpoint (operator-configured, not user input)
                         result["status"] = "delivered"
                         result["response_code"] = response.status
                 except Exception as e:

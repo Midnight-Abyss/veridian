@@ -81,8 +81,16 @@ class TestToolkitCommands:
             "chaos",
             "backtest",
             "report",
+            "parsellm",
         }
         assert expected == set(COMMANDS.keys())
+
+    def test_parsellm_default(self, capsys):
+        from deus_oculus.toolkit import cmd_parsellm
+        cmd_parsellm([])
+        output = capsys.readouterr().out
+        assert "Lite-ParseLLM Semantic Parsing" in output
+        assert "LEGACY-CORP" in output
 
     def test_main_with_command(self):
         with patch.object(sys, "argv", ["toolkit", "status"]):

@@ -274,7 +274,7 @@ func init() {
 	rootCmd.AddCommand(modelCmd)
 }
 
-func evaluateTransaction(score float64, amount int64, txType string) string {
+func evaluateTransaction(score float64, amount int64, _ string) string {
 	if score >= 0.8 {
 		return "block"
 	}
@@ -408,7 +408,7 @@ func evaluateFromFile(filePath string) error {
 	return printJSON(result)
 }
 
-func evaluateWithModel(score float64, typologies, rules, triggered int) map[string]interface{} {
+func evaluateWithModel(score float64, _ int, rules int, triggered int) map[string]interface{} {
 	triggeredRatio := 0.0
 	if rules > 0 {
 		triggeredRatio = float64(triggered) / float64(rules)
