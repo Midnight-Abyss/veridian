@@ -8,11 +8,15 @@ Three-panel interface:
 
 Connects to the Deus Oculus Bank Server via REST polling (stdlib only).
 Auto-refreshes account balance and transaction history every 5 seconds.
+
+Configuration:
+  DEUS_BANK_SERVER_URL=http://host:port  (default: http://localhost:8080)
 """
 
 from __future__ import annotations
 
 import json
+import os
 import queue
 import sys
 import threading
@@ -82,9 +86,9 @@ STATUS_ICONS = {
 
 
 class BankServerClient:
-    def __init__(self, base_url: str = "http://localhost:8080") -> None:
-        self.base_url = base_url.rstrip("/")
-        self.timeout = 4
+    def __init__(self, base_url: str | None = None) -> None:
+        self.base_url = (base_url or os.environ.get("DEUS_BANK_SERVER_URL", "http://localhost:8080")).rstrip("/")
+        self.timeout = 5
 
     def _get(self, path: str) -> dict[str, Any] | None:
         try:
@@ -94,6 +98,15 @@ class BankServerClient:
             )
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read().decode())  # type: ignore[no-any-return]
+        except urllib.error.HTTPError as e:
+            # Parse error body for structured error messages
+            try:
+                body = json.loads(e.read().decode())
+                return {"_http_error": True, "_status": e.code, **body}
+            except Exception:
+                return {"_http_error": True, "_status": e.code, "error": str(e)}
+        except urllib.error.URLError:
+            return None  # Server unreachable
         except Exception:
             return None
 
@@ -108,6 +121,14 @@ class BankServerClient:
             )
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read().decode())  # type: ignore[no-any-return]
+        except urllib.error.HTTPError as e:
+            try:
+                body_data = json.loads(e.read().decode())
+                return {"_http_error": True, "_status": e.code, **body_data}
+            except Exception:
+                return {"_http_error": True, "_status": e.code, "error": str(e)}
+        except urllib.error.URLError:
+            return None
         except Exception:
             return None
 
@@ -119,7 +140,9 @@ class BankServerClient:
 
     def get_transactions(self, account_id: str, limit: int = 30) -> list[dict]:
         data = self._get(f"/api/v1/accounts/{account_id}/transactions?limit={limit}")
-        return data.get("transactions", []) if data else []
+        if data and not data.get("_http_error"):
+            return data.get("transactions", [])
+        return []
 
     def submit_transaction(self, payload: dict) -> dict | None:
         return self._post("/api/v1/transactions", payload)
@@ -127,29 +150,34 @@ class BankServerClient:
     def get_transaction(self, tx_id: str) -> dict | None:
         return self._get(f"/api/v1/transactions/{tx_id}")
 
+    def get_demo_accounts(self) -> list[dict]:
+        data = self._get("/api/v1/system/demo-accounts")
+        if data and not data.get("_http_error"):
+            return data.get("demo_accounts", [])
+        return []
+
     def is_alive(self) -> bool:
-        return self._get("/api/v1/health") is not None
+        result = self._get("/api/v1/health")
+        return result is not None and not result.get("_http_error")
 
 
 # ─── Login Screen ──────────────────────────────────────────────────────────────
 
 
 class LoginScreen:
-    DEMO_ACCOUNTS = [
-        ("Alice Nakamoto", "CUST-ALPHA-001", "1234"),
-        ("Bob Satoshi", "CUST-BETA-002", "5678"),
-        ("Carol Finney", "CUST-GAMMA-003", "9012"),
-    ]
-
     def __init__(self, root: tk.Tk, on_login: Any) -> None:
         self.root = root
         self.on_login = on_login
         self.client = BankServerClient()
+        self._demo_accounts: list[dict] = []
+        self._demo_buttons: list[tk.Button] = []
         self._build()
+        # Fetch demo accounts from server in background
+        threading.Thread(target=self._fetch_demo_accounts, daemon=True).start()
 
     def _build(self) -> None:
         self.root.title("Deus Oculus — Secure Banking Login")
-        self.root.geometry("520x620")
+        self.root.geometry("520x680")
         self.root.configure(bg=BG_BASE)
         self.root.resizable(False, False)
 
@@ -159,7 +187,23 @@ class LoginScreen:
 
         tk.Label(frame, text="◈", font=(_ff(), 42, "bold"), bg=BG_BASE, fg=ACCENT_CYAN).pack(pady=(0, 5))
         tk.Label(frame, text="DEUS OCULUS BANK", font=(_ff(), 18, "bold"), bg=BG_BASE, fg=FG_WHITE).pack()
-        tk.Label(frame, text="Secure Digital Banking Platform", font=_font(10, italic=True), bg=BG_BASE, fg=FG_DIM).pack(pady=(4, 30))
+        tk.Label(frame, text="Secure Digital Banking Platform", font=_font(10, italic=True), bg=BG_BASE, fg=FG_DIM).pack(pady=(4, 10))
+
+        # Server connection status
+        self._server_frame = tk.Frame(frame, bg=BG_BASE)
+        self._server_frame.pack(fill=tk.X, pady=(0, 10))
+        self._server_dot = tk.Label(self._server_frame, text="●", font=_font(10), bg=BG_BASE, fg=ACCENT_YELLOW)
+        self._server_dot.pack(side=tk.LEFT)
+        self._server_lbl = tk.Label(self._server_frame, text=f" Connecting to {self.client.base_url}…", font=_font(8), bg=BG_BASE, fg=ACCENT_YELLOW)
+        self._server_lbl.pack(side=tk.LEFT)
+
+        # Server URL config button
+        cfg_btn = tk.Button(
+            self._server_frame, text="⚙", command=self._config_server_url,
+            bg=BG_BASE, fg=FG_DIM, font=_font(10), relief=tk.FLAT, cursor="hand2",
+            activebackground=BG_BASE,
+        )
+        cfg_btn.pack(side=tk.RIGHT)
 
         # Login panel
         card = tk.Frame(frame, bg=BG_CARD, bd=1, relief=tk.FLAT)
@@ -184,26 +228,91 @@ class LoginScreen:
         self._err_lbl = tk.Label(inner, text="", font=_font(9), bg=BG_CARD, fg=ACCENT_RED)
         self._err_lbl.pack(pady=2)
 
-        login_btn = tk.Button(
+        self._login_btn = tk.Button(
             inner, text="SIGN IN  →",
             command=self._try_login,
             bg=ACCENT_TEAL, fg=BG_BASE, font=_font(11, bold=True),
             relief=tk.FLAT, pady=10, cursor="hand2", activebackground=ACCENT_CYAN,
         )
-        login_btn.pack(fill=tk.X, pady=(10, 0))
+        self._login_btn.pack(fill=tk.X, pady=(10, 0))
 
-        # Demo accounts quick-select
-        tk.Label(frame, text="── DEMO ACCOUNTS ──", font=_font(8), bg=BG_BASE, fg=FG_DIM).pack(pady=(20, 8))
+        # Demo accounts section (populated dynamically from server)
+        self._demo_section = tk.Frame(frame, bg=BG_BASE)
+        self._demo_section.pack(fill=tk.X)
 
-        for name, cust_id, pin in self.DEMO_ACCOUNTS:
-            demo_btn = tk.Button(
-                frame, text=f"{name}  ({cust_id})",
-                command=lambda c=cust_id, p=pin: self._fill_demo(c, p),
-                bg=BG_CARD, fg=ACCENT_TEAL, font=_font(9),
-                relief=tk.FLAT, pady=6, cursor="hand2",
-                activebackground=BG_ROW_ALT,
+        self._demo_loading = tk.Label(
+            self._demo_section, text="Loading demo accounts from server…",
+            font=_font(8, italic=True), bg=BG_BASE, fg=FG_DIM,
+        )
+        self._demo_loading.pack(pady=(15, 5))
+
+    def _fetch_demo_accounts(self) -> None:
+        """Fetch demo accounts from server and update UI."""
+        for attempt in range(3):
+            accounts = self.client.get_demo_accounts()
+            alive = self.client.is_alive()
+            if alive:
+                self.root.after(0, lambda a=alive, accs=accounts: self._update_server_status(a, accs))
+                return
+            time.sleep(1)
+        # Server offline after retries
+        self.root.after(0, lambda: self._update_server_status(False, []))
+
+    def _update_server_status(self, alive: bool, accounts: list[dict]) -> None:
+        if alive:
+            self._server_dot.config(fg=ACCENT_GREEN)
+            self._server_lbl.config(text=f" Connected to {self.client.base_url}", fg=ACCENT_GREEN)
+        else:
+            self._server_dot.config(fg=ACCENT_RED)
+            self._server_lbl.config(text=f" Server offline: {self.client.base_url}", fg=ACCENT_RED)
+
+        # Clear demo loading message
+        self._demo_loading.destroy()
+
+        if accounts:
+            self._demo_accounts = accounts
+            tk.Label(self._demo_section, text="── DEMO ACCOUNTS ──", font=_font(8), bg=BG_BASE, fg=FG_DIM).pack(pady=(10, 5))
+            for acc in accounts:
+                name = acc.get("name", "")
+                cid = acc.get("customer_id", "")
+                pin = acc.get("pin", "")
+                btn = tk.Button(
+                    self._demo_section, text=f"{name}  ({cid}  •  PIN: {pin})",
+                    command=lambda c=cid, p=pin: self._fill_demo(c, p),
+                    bg=BG_CARD, fg=ACCENT_TEAL, font=_font(9),
+                    relief=tk.FLAT, pady=6, cursor="hand2",
+                    activebackground=BG_ROW_ALT,
+                )
+                btn.pack(fill=tk.X, pady=2)
+                self._demo_buttons.append(btn)
+        elif not alive:
+            retry_btn = tk.Button(
+                self._demo_section, text="🔄  Retry Connection",
+                command=lambda: threading.Thread(target=self._fetch_demo_accounts, daemon=True).start(),
+                bg=BG_CARD, fg=ACCENT_YELLOW, font=_font(9),
+                relief=tk.FLAT, pady=8, cursor="hand2",
             )
-            demo_btn.pack(fill=tk.X, pady=2)
+            retry_btn.pack(fill=tk.X, pady=(15, 0))
+
+    def _config_server_url(self) -> None:
+        from tkinter import simpledialog
+        url = simpledialog.askstring(
+            "Server URL", "Enter bank server URL:",
+            initialvalue=self.client.base_url, parent=self.root,
+        )
+        if url and url.strip():
+            self.client = BankServerClient(url.strip())
+            self._server_lbl.config(text=f" Connecting to {self.client.base_url}…", fg=ACCENT_YELLOW)
+            self._server_dot.config(fg=ACCENT_YELLOW)
+            # Re-fetch demo accounts
+            for w in self._demo_section.winfo_children():
+                w.destroy()
+            self._demo_loading = tk.Label(
+                self._demo_section, text="Connecting…",
+                font=_font(8, italic=True), bg=BG_BASE, fg=FG_DIM,
+            )
+            self._demo_loading.pack(pady=(15, 5))
+            threading.Thread(target=self._fetch_demo_accounts, daemon=True).start()
 
     def _fill_demo(self, cust_id: str, pin: str) -> None:
         self._cust_var.set(cust_id)
@@ -213,18 +322,41 @@ class LoginScreen:
         cid = self._cust_var.get().strip()
         pin = self._pin_var.get().strip()
         if not cid or not pin:
-            self._err_lbl.config(text="Customer ID and PIN required")
+            self._err_lbl.config(text="Customer ID and PIN required", fg=ACCENT_RED)
             return
 
         self._err_lbl.config(text="Authenticating…", fg=ACCENT_TEAL)
+        self._login_btn.config(state=tk.DISABLED, text="Authenticating…", bg=FG_DIM)
         self.root.update()
 
-        result = self.client.authenticate(cid, pin)
-        if result:
-            self._err_lbl.config(text="")
-            self.on_login(result, self.client)
-        else:
-            self._err_lbl.config(text="Invalid credentials or server offline", fg=ACCENT_RED)
+        def _do_login() -> None:
+            result = self.client.authenticate(cid, pin)
+            self.root.after(0, lambda: self._handle_login_result(result))
+
+        threading.Thread(target=_do_login, daemon=True).start()
+
+    def _handle_login_result(self, result: dict | None) -> None:
+        self._login_btn.config(state=tk.NORMAL, text="SIGN IN  →", bg=ACCENT_TEAL)
+
+        if result is None:
+            self._err_lbl.config(text=f"Server unreachable at {self.client.base_url}", fg=ACCENT_RED)
+            return
+
+        if result.get("_http_error"):
+            code = result.get("code", "")
+            if code == "customer_not_found":
+                self._err_lbl.config(text="Customer ID not found", fg=ACCENT_RED)
+            elif code == "invalid_pin":
+                self._err_lbl.config(text="Incorrect PIN", fg=ACCENT_RED)
+            elif code == "missing_fields":
+                self._err_lbl.config(text="Customer ID and PIN are required", fg=ACCENT_RED)
+            else:
+                self._err_lbl.config(text=result.get("error", "Authentication failed"), fg=ACCENT_RED)
+            return
+
+        # Success
+        self._err_lbl.config(text="")
+        self.on_login(result, self.client)
 
 
 # ─── Main Banking App ─────────────────────────────────────────────────────────
@@ -303,6 +435,13 @@ class CustomerApp:
         right = tk.Frame(bar, bg=BG_PANEL)
         right.pack(side=tk.RIGHT, padx=20)
 
+        # Logout button
+        tk.Button(
+            right, text="⏻ Logout", command=self._logout,
+            bg=BG_PANEL, fg=ACCENT_RED, font=_font(9), relief=tk.FLAT,
+            cursor="hand2", activebackground=BG_PANEL, padx=10,
+        ).pack(side=tk.RIGHT, padx=5)
+
         self._conn_dot = tk.Label(right, text="●", font=_font(12), bg=BG_PANEL, fg=ACCENT_RED)
         self._conn_dot.pack(side=tk.LEFT)
         self._conn_lbl = tk.Label(right, text="", font=_font(9), bg=BG_PANEL, fg=FG_DIM)
@@ -318,6 +457,13 @@ class CustomerApp:
     def _tick_clock(self) -> None:
         self._clock_lbl.config(text=time.strftime("  %H:%M:%S"))
         self.root.after(1000, self._tick_clock)
+
+    def _logout(self) -> None:
+        if messagebox.askyesno("Logout", "Sign out of your account?", parent=self.root):
+            for w in self.root.winfo_children():
+                w.destroy()
+            # Restart login screen
+            LoginScreen(self.root, on_login=_on_login_factory(self.root))
 
     def _section(self, parent: tk.Widget, title: str) -> tk.Frame:
         outer = tk.Frame(parent, bg=BORDER)
@@ -469,10 +615,11 @@ class CustomerApp:
             self._risk_hint.config(text="")
             return
 
-        if amount >= 100000:
-            self._risk_hint.config(text="⚠ High value — will require officer review", fg=ACCENT_ORANGE)
-        elif amount >= 200000:
+        # Check highest thresholds first (fixes inverted logic)
+        if amount >= 200000:
             self._risk_hint.config(text="🚫 Very high value — may be auto-blocked", fg=ACCENT_RED)
+        elif amount >= 100000:
+            self._risk_hint.config(text="⚠ High value — will require officer review", fg=ACCENT_ORANGE)
         elif amount >= 50000:
             self._risk_hint.config(text="ℹ Elevated amount — may be reviewed", fg=ACCENT_YELLOW)
         else:
@@ -496,7 +643,7 @@ class CustomerApp:
             messagebox.showerror("Invalid Amount", "Amount must be a positive number.", parent=self.root)
             return
 
-        if tx_type in ("transfer", "wire_out", "withdrawal") and not dest and tx_type != "withdrawal":
+        if tx_type in ("transfer", "wire_out") and not dest:
             messagebox.showwarning("Missing Destination", "Destination account ID is required.", parent=self.root)
             return
 
@@ -528,27 +675,28 @@ class CustomerApp:
             messagebox.showerror("Server Error", "Could not submit transaction. Is the server running?", parent=self.root)
             return
 
+        if result.get("_http_error"):
+            msg = result.get("error", "Transaction failed")
+            messagebox.showerror("Transaction Error", msg, parent=self.root)
+            return
+
         verdict = result.get("verdict", "unknown")
         tx_id = result.get("transaction_id", "")
         score = result.get("fraud_score", 0)
         msg = result.get("message", "")
 
         if verdict == "approved":
-            icon, color = "✅", ACCENT_GREEN
             title = "Transaction Approved"
         elif verdict == "review":
-            icon, color = "🔍", ACCENT_YELLOW
             title = "Pending Officer Review"
         elif verdict == "blocked":
-            icon, color = "🚫", ACCENT_RED
             title = "Transaction Blocked"
         else:
-            icon, color = "❌", ACCENT_RED
             title = "Transaction Failed"
 
         messagebox.showinfo(
             title,
-            f"{icon}  {msg}\n\nTransaction ID: {tx_id[:16]}…\nFraud Score: {score:.3f}",
+            f"{msg}\n\nTransaction ID: {tx_id[:16]}…\nFraud Score: {score:.3f}",
             parent=self.root,
         )
 
@@ -640,7 +788,7 @@ class CustomerApp:
             _lbl(icon, 4, color)
             _lbl(date, 12, FG_DIM)
             _lbl(tx_type, 14, ACCENT_TEAL)
-            _lbl(f"${float(amount):,.2f} {currency}", 14, FG_WHITE)
+            _lbl(f"${float(str(amount or '0')):,.2f} {currency}", 14, FG_WHITE)
             _lbl(dest, 16)
             _lbl(ref, 16, FG_DIM)
 
@@ -662,7 +810,7 @@ class CustomerApp:
                     updated_pending: set[str] = set()
                     for tx_id in list(self._pending_tx_ids):
                         updated_tx = self.client.get_transaction(tx_id)
-                        if updated_tx and updated_tx.get("status") not in ("pending", "requires_review", "processing"):
+                        if updated_tx and not updated_tx.get("_http_error") and updated_tx.get("status") not in ("pending", "requires_review", "processing"):
                             self.msg_queue.put(("tx_status_update", updated_tx))
                         else:
                             updated_pending.add(tx_id)
@@ -696,7 +844,7 @@ class CustomerApp:
                         self._conn_lbl.config(text="OFFLINE", fg=ACCENT_RED)
 
                     acc = payload.get("account")
-                    if acc and self._selected_account:
+                    if acc and not acc.get("_http_error") and self._selected_account:
                         # Update cached account data
                         for key in ("balance", "available_balance", "status"):
                             if key in acc:
@@ -732,6 +880,17 @@ class CustomerApp:
 # ─── App Bootstrapper ─────────────────────────────────────────────────────────
 
 
+def _on_login_factory(root: tk.Tk):
+    """Create login callback that transitions to banking app."""
+    def _on_login(auth_data: dict, client: BankServerClient) -> None:
+        for w in root.winfo_children():
+            w.destroy()
+        CustomerApp(root, auth_data, client)
+        root.geometry("1100x780")
+        root.resizable(True, True)
+    return _on_login
+
+
 class AppBootstrap:
     def __init__(self) -> None:
         self.root = tk.Tk()
@@ -740,17 +899,7 @@ class AppBootstrap:
         self._start_login()
 
     def _start_login(self) -> None:
-        self._login_screen = LoginScreen(self.root, on_login=self._on_login_success)
-
-    def _on_login_success(self, auth_data: dict, client: BankServerClient) -> None:
-        # Destroy all login widgets
-        for w in self.root.winfo_children():
-            w.destroy()
-
-        # Launch banking app in same root window
-        self._bank_app = CustomerApp(self.root, auth_data, client)
-        self.root.geometry("1100x780")
-        self.root.resizable(True, True)
+        self._login_screen = LoginScreen(self.root, on_login=_on_login_factory(self.root))
 
     def run(self) -> None:
         self.root.mainloop()

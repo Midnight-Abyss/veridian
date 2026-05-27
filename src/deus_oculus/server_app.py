@@ -3,6 +3,11 @@
 Uses stdlib http.server.ThreadingHTTPServer (same as existing api.py pattern).
 No FastAPI / external HTTP dependency required.
 
+Launch modes:
+  python -m deus_oculus.server_app           → GUI dashboard (default)
+  python -m deus_oculus.server_app --headless → Terminal mode (no GUI)
+  DEUS_BANK_PORT=9090 python -m ...          → Custom port
+
 Endpoints:
   POST /api/v1/auth/customer          — Customer login
   GET  /api/v1/accounts/{id}          — Account details
@@ -18,18 +23,23 @@ Endpoints:
   GET  /api/v1/ledger/entries         — Recent ledger entries
   GET  /api/v1/system/stats           — System statistics
   GET  /api/v1/system/customers       — Customer list
+  GET  /api/v1/system/demo-accounts   — Demo credentials for client auto-populate
   GET  /api/v1/health                 — Health probe
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
+import os
 import re
 import secrets
+import sys
 import threading
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from decimal import Decimal
 from http import HTTPStatus
@@ -63,6 +73,29 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 log = logging.getLogger("deus_oculus.server")
 
 
+# ─── Server Log Ring Buffer ──────────────────────────────────────────────────
+
+
+class ServerLog:
+    """Thread-safe ring buffer for server log messages."""
+
+    def __init__(self, maxlen: int = 200) -> None:
+        self._buf: deque[str] = deque(maxlen=maxlen)
+        self._lock = threading.Lock()
+
+    def append(self, msg: str) -> None:
+        ts = time.strftime("%H:%M:%S")
+        with self._lock:
+            self._buf.append(f"[{ts}] {msg}")
+
+    def lines(self, n: int = 50) -> list[str]:
+        with self._lock:
+            return list(self._buf)[-n:]
+
+
+server_log = ServerLog()
+
+
 # ─── Bank State ───────────────────────────────────────────────────────────────
 
 
@@ -84,6 +117,13 @@ class BankState:
     # PIN store: customer_id → pin
     _pins: dict[str, str] = field(default_factory=dict)
 
+    # Demo credentials for client auto-populate
+    _demo_accounts: list[dict[str, str]] = field(default_factory=list)
+
+    # Stats counters
+    request_count: int = 0
+    start_time: float = field(default_factory=time.time)
+
     # Built in __post_init__
     transaction_service: TransactionService = field(init=False)
     payment_service: PaymentService = field(init=False)
@@ -102,21 +142,25 @@ class BankState:
 # ─── Demo Seed Data ────────────────────────────────────────────────────────────
 
 
+# Stable, human-readable demo IDs — never change across restarts
+DEMO_CUSTOMERS = [
+    {"id": "alice-001", "first_name": "Alice", "last_name": "Nakamoto", "email": "alice@demo.bank", "phone": "+14155551001", "pin": "1234"},
+    {"id": "bob-002",   "first_name": "Bob",   "last_name": "Satoshi",  "email": "bob@demo.bank",   "phone": "+14155551002", "pin": "5678"},
+    {"id": "carol-003", "first_name": "Carol", "last_name": "Finney",   "email": "carol@demo.bank", "phone": "+14155551003", "pin": "9012"},
+]
+
+
 def seed_demo_data(state: BankState) -> dict[str, Any]:
     """Seed 3 customers and 6 accounts with pre-funded balances."""
     import datetime
 
-    customers_data = [
-        {"first_name": "Alice", "last_name": "Nakamoto", "email": "alice@demo.bank", "phone": "+14155551001", "pin": "1234"},
-        {"first_name": "Bob",   "last_name": "Satoshi",  "email": "bob@demo.bank",   "phone": "+14155551002", "pin": "5678"},
-        {"first_name": "Carol", "last_name": "Finney",   "email": "carol@demo.bank", "phone": "+14155551003", "pin": "9012"},
-    ]
-
     seed_info: dict[str, Any] = {"customers": [], "accounts": []}
     created: list[Customer] = []
 
-    for cd in customers_data:
-        cust = state.customer_service.create_customer(
+    for cd in DEMO_CUSTOMERS:
+        # Create Customer directly with stable ID (bypass uuid generation)
+        cust = Customer(
+            id=cd["id"],
             first_name=cd["first_name"],
             last_name=cd["last_name"],
             email=cd["email"],
@@ -126,16 +170,24 @@ def seed_demo_data(state: BankState) -> dict[str, Any]:
         cust.risk_rating = RiskRating.LOW
         cust.sanctions_screened = True
         cust.kyc_verified_at = datetime.datetime.now(datetime.timezone.utc)
+
+        # Register in customer service internal stores
+        state.customer_service._customers[cust.id] = cust
+        state.customer_service._emails[cust.email] = cust.id
+
         state._pins[cust.id] = cd["pin"]
         created.append(cust)
-        seed_info["customers"].append({"id": cust.id, "name": f"{cust.first_name} {cust.last_name}", "pin": cd["pin"]})
+
+        demo_entry = {"customer_id": cust.id, "name": f"{cust.first_name} {cust.last_name}", "pin": cd["pin"]}
+        seed_info["customers"].append(demo_entry)
+        state._demo_accounts.append(demo_entry)
 
     account_configs = [
-        (0, AccountType.CHECKING,         "10000.00"),
+        (0, AccountType.CHECKING,          "10000.00"),
         (0, AccountType.SAVINGS,           "50000.00"),
         (1, AccountType.CHECKING,          "25000.00"),
         (1, AccountType.SAVINGS,          "100000.00"),
-        (2, AccountType.BUSINESS_CHECKING,"500000.00"),
+        (2, AccountType.BUSINESS_CHECKING, "500000.00"),
         (2, AccountType.CHECKING,          "15000.00"),
     ]
 
@@ -161,6 +213,7 @@ def seed_demo_data(state: BankState) -> dict[str, Any]:
         })
 
     log.info("Seeded %d customers, %d accounts", len(created), len(seed_info["accounts"]))
+    server_log.append(f"Seeded {len(created)} customers, {len(seed_info['accounts'])} accounts")
     return seed_info
 
 
@@ -239,6 +292,7 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
         (re.compile(r"^/api/v1/health$"), "get_health"),
         (re.compile(r"^/api/v1/system/stats$"), "get_stats"),
         (re.compile(r"^/api/v1/system/customers$"), "get_customers"),
+        (re.compile(r"^/api/v1/system/demo-accounts$"), "get_demo_accounts"),
         (re.compile(r"^/api/v1/accounts/([^/]+)/txns$"), "get_account_txns"),
         (re.compile(r"^/api/v1/accounts/([^/]+)/transactions$"), "get_account_txns"),
         (re.compile(r"^/api/v1/accounts/([^/]+)$"), "get_account"),
@@ -263,10 +317,11 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
         def _ok(self, payload: dict, status: int = 200) -> None:
             _json_response(self, status, payload)
 
-        def _err(self, status: int, message: str) -> None:
-            _json_response(self, status, {"error": message})
+        def _err(self, status: int, message: str, code: str = "error") -> None:
+            _json_response(self, status, {"error": message, "code": code})
 
         def _dispatch(self, routes: list[tuple[re.Pattern, str]]) -> None:
+            state.request_count += 1
             parsed = urlparse(self.path)
             path = parsed.path.rstrip("/") or "/"
             self._qs = parse_qs(parsed.query)
@@ -275,7 +330,7 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
                 if m:
                     getattr(self, method_name)(*m.groups())
                     return
-            self._err(404, f"Not found: {path}")
+            self._err(404, f"Not found: {path}", "not_found")
 
         def do_GET(self) -> None:
             self._dispatch(ROUTES_GET)
@@ -293,13 +348,15 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
         # ── GET handlers ──────────────────────────────────────────────────────
 
         def get_health(self) -> None:
-            self._ok({"status": "ok", "service": "deus-oculus-bank", "version": "1.0.0"})
+            self._ok({"status": "ok", "service": "deus-oculus-bank", "version": "1.1.0"})
 
         def get_stats(self) -> None:
             posture = state.defense.security_posture()
             chain = state.ledger_service.global_chain
             self._ok({
                 "server": "online",
+                "uptime_seconds": round(time.time() - state.start_time, 1),
+                "total_requests": state.request_count,
                 "total_transactions": state.transaction_service.total_transactions,
                 "review_queue_size": len(state.review_queue),
                 "ledger_entries": chain.total_entries,
@@ -326,12 +383,16 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
                 })
             self._ok({"customers": result})
 
+        def get_demo_accounts(self) -> None:
+            """Return demo credentials so clients can auto-populate login."""
+            self._ok({"demo_accounts": state._demo_accounts})
+
         def get_account(self, account_id: str) -> None:
             try:
                 acc = state.account_service.get_account(account_id)
                 self._ok(acc.to_dict())
             except Exception as e:
-                self._err(404, str(e))
+                self._err(404, str(e), "account_not_found")
 
         def get_account_txns(self, account_id: str) -> None:
             try:
@@ -346,7 +407,7 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
                 tx = state.transaction_service.get_transaction(tx_id)
                 self._ok(tx.to_dict())
             except Exception as e:
-                self._err(404, str(e))
+                self._err(404, str(e), "transaction_not_found")
 
         def get_officer_queue(self) -> None:
             with state.review_lock:
@@ -403,22 +464,30 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
         def post_auth_customer(self) -> None:
             body = _read_json_body(self)
             if not body:
-                self._err(400, "Missing body")
+                self._err(400, "Request body required", "missing_body")
                 return
             cid = body.get("customer_id", "").strip()
             pin = body.get("pin", "").strip()
             if not cid or not pin:
-                self._err(400, "customer_id and pin required")
+                self._err(400, "customer_id and pin are required", "missing_fields")
                 return
-            if state._pins.get(cid) != pin:
-                self._err(401, "Invalid credentials")
-                return
+
+            # Check if customer exists
             try:
                 cust = state.customer_service.get_customer(cid)
             except Exception:
-                self._err(401, "Customer not found")
+                self._err(404, f"Customer '{cid}' not found", "customer_not_found")
+                server_log.append(f"AUTH FAIL: customer '{cid}' not found")
                 return
+
+            # Check PIN
+            if state._pins.get(cid) != pin:
+                self._err(401, "Invalid PIN", "invalid_pin")
+                server_log.append(f"AUTH FAIL: wrong PIN for '{cid}'")
+                return
+
             accounts = [a.to_dict() for a in state.account_service.list_accounts(cid)]
+            server_log.append(f"AUTH OK: {cust.first_name} {cust.last_name} ({cid})")
             self._ok({
                 "customer_id": cid,
                 "name": f"{cust.first_name} {cust.last_name}",
@@ -429,7 +498,7 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
         def post_transaction(self) -> None:
             body = _read_json_body(self)
             if not body:
-                self._err(400, "Missing body")
+                self._err(400, "Request body required", "missing_body")
                 return
 
             customer_id = body.get("customer_id", "")
@@ -443,11 +512,11 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
             try:
                 amount = Decimal(str(amount_str))
             except Exception:
-                self._err(400, f"Invalid amount: {amount_str}")
+                self._err(400, f"Invalid amount: {amount_str}", "invalid_amount")
                 return
 
             if amount <= Decimal("0"):
-                self._err(400, "Amount must be positive")
+                self._err(400, "Amount must be positive", "invalid_amount")
                 return
 
             tx_type_map = {
@@ -460,7 +529,7 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
             }
             tx_type = tx_type_map.get(tx_type_str)
             if not tx_type:
-                self._err(400, f"Unknown transaction type: {tx_type_str}")
+                self._err(400, f"Unknown transaction type: {tx_type_str}", "invalid_type")
                 return
 
             try:
@@ -474,7 +543,7 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
                     metadata={"customer_id": customer_id},
                 )
             except Exception as e:
-                self._err(422, str(e))
+                self._err(422, str(e), "transaction_creation_failed")
                 return
 
             # Fraud pipeline
@@ -500,6 +569,8 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
                     verdict = "failed"
                     transaction.metadata["execution_error"] = str(e)
 
+            server_log.append(f"TX {verdict.upper()}: ${amount} {tx_type_str} score={fraud['fraud_score']:.3f}")
+
             self._ok({
                 "transaction_id": transaction.id,
                 "status": transaction.status.value,
@@ -516,7 +587,7 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
             with state.review_lock:
                 tx = state.review_queue.get(tx_id)
             if not tx:
-                self._err(404, "Transaction not in review queue")
+                self._err(404, "Transaction not in review queue", "not_in_queue")
                 return
 
             try:
@@ -527,12 +598,13 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
                 data = json.dumps(tx.to_dict(), default=str).encode()
                 state.crypto.sign(data, key_id="officer-approval-key")
             except Exception as e:
-                self._err(422, f"Execution failed: {e}")
+                self._err(422, f"Execution failed: {e}", "execution_failed")
                 return
 
             with state.review_lock:
                 state.review_queue.pop(tx_id, None)
 
+            server_log.append(f"APPROVED: TX {tx_id[:12]}… by {officer_id}")
             self._ok({"status": "approved", "transaction": tx.to_dict()})
 
         def post_reject(self, tx_id: str) -> None:
@@ -543,13 +615,14 @@ def make_bank_handler(state: BankState):  # type: ignore[return]
             with state.review_lock:
                 tx = state.review_queue.get(tx_id)
             if not tx:
-                self._err(404, "Transaction not in review queue")
+                self._err(404, "Transaction not in review queue", "not_in_queue")
                 return
 
             tx.fail(reason=f"Rejected by {officer_id}: {reason}")
             with state.review_lock:
                 state.review_queue.pop(tx_id, None)
 
+            server_log.append(f"REJECTED: TX {tx_id[:12]}… by {officer_id}: {reason}")
             self._ok({"status": "rejected", "transaction": tx.to_dict()})
 
     return BankHandler
@@ -575,18 +648,189 @@ def build_server(host: str = "0.0.0.0", port: int = 8080) -> tuple[ThreadingHTTP
     return server, state, seed_info
 
 
-def main() -> None:
-    server, state, seed_info = build_server()
+# ─── Server GUI Dashboard ────────────────────────────────────────────────────
 
+
+def _run_gui_dashboard(server: ThreadingHTTPServer, state: BankState, seed_info: dict, port: int) -> None:
+    """Tkinter-based server control dashboard."""
+    import tkinter as tk
+    from tkinter import scrolledtext
+
+    BG = "#0A0C12"
+    BG_CARD = "#12151F"
+    FG = "#E8ECF4"
+    FG_DIM = "#5A6070"
+    CYAN = "#00D9FF"
+    GREEN = "#00FF87"
+    YELLOW = "#FFCA28"
+    RED = "#FF4444"
+    TEAL = "#06B6D4"
+    PURPLE = "#A855F7"
+
+    def _ff() -> str:
+        return "Segoe UI" if sys.platform == "win32" else "SF Pro Display" if sys.platform == "darwin" else "DejaVu Sans"
+
+    def _font(sz: int = 10, bold: bool = False) -> tuple:
+        return (_ff(), sz, "bold") if bold else (_ff(), sz)
+
+    root = tk.Tk()
+    root.title("◈ DEUS OCULUS — Bank Server Dashboard")
+    root.geometry("900x680")
+    root.minsize(780, 580)
+    root.configure(bg=BG)
+
+    # ── Top bar
+    topbar = tk.Frame(root, bg="#0D1018", height=50)
+    topbar.pack(fill=tk.X)
+    topbar.pack_propagate(False)
+    tk.Label(topbar, text="◈  DEUS OCULUS BANK SERVER", font=_font(14, True), bg="#0D1018", fg=CYAN).pack(side=tk.LEFT, padx=20, pady=12)
+
+    status_lbl = tk.Label(topbar, text="● RUNNING", font=_font(10, True), bg="#0D1018", fg=GREEN)
+    status_lbl.pack(side=tk.LEFT, padx=10)
+
+    port_lbl = tk.Label(topbar, text=f"Port: {port}", font=_font(9), bg="#0D1018", fg=FG_DIM)
+    port_lbl.pack(side=tk.LEFT, padx=10)
+
+    clock_lbl = tk.Label(topbar, text="", font=_font(9), bg="#0D1018", fg=FG_DIM)
+    clock_lbl.pack(side=tk.RIGHT, padx=20)
+
+    def _tick():
+        clock_lbl.config(text=time.strftime("%Y-%m-%d  %H:%M:%S"))
+        root.after(1000, _tick)
+    _tick()
+
+    # ── Metrics row
+    metrics = tk.Frame(root, bg=BG)
+    metrics.pack(fill=tk.X, padx=16, pady=(10, 4))
+
+    metric_labels: dict[str, tk.Label] = {}
+
+    def _metric(parent: tk.Frame, title: str, key: str, color: str = FG) -> None:
+        card = tk.Frame(parent, bg=BG_CARD, width=140)
+        card.pack(side=tk.LEFT, padx=4, fill=tk.X, expand=True)
+        tk.Label(card, text=title, font=_font(8), bg=BG_CARD, fg=FG_DIM, pady=6, padx=10).pack(anchor=tk.W)
+        lbl = tk.Label(card, text="0", font=(_ff(), 22, "bold"), bg=BG_CARD, fg=color, padx=10, pady=2)
+        lbl.pack(anchor=tk.W)
+        metric_labels[key] = lbl
+
+    _metric(metrics, "REQUESTS", "requests", TEAL)
+    _metric(metrics, "TRANSACTIONS", "txns", CYAN)
+    _metric(metrics, "REVIEW QUEUE", "queue", YELLOW)
+    _metric(metrics, "LEDGER ENTRIES", "ledger", PURPLE)
+    _metric(metrics, "SECURITY", "grade", GREEN)
+
+    # ── Second row: uptime + integrity
+    row2 = tk.Frame(root, bg=BG)
+    row2.pack(fill=tk.X, padx=16, pady=4)
+
+    _metric(row2, "UPTIME", "uptime", FG_DIM)
+    _metric(row2, "LEDGER INTEGRITY", "integrity", GREEN)
+    _metric(row2, "BLOCKED IPs", "blocked", RED)
+    _metric(row2, "ACTIVE THREATS", "threats", RED)
+    _metric(row2, "PQC BACKEND", "pqc", TEAL)
+
+    # ── Demo credentials
+    demo_frame = tk.Frame(root, bg=BG_CARD)
+    demo_frame.pack(fill=tk.X, padx=16, pady=(8, 4))
+    tk.Label(demo_frame, text="  DEMO CREDENTIALS", font=_font(9, True), bg=BG_CARD, fg=FG_DIM, pady=6).pack(anchor=tk.W)
+    for c in seed_info["customers"]:
+        name = c.get("name", "")
+        cid = c.get("customer_id") or c.get("id", "")
+        pin = c.get("pin", "")
+        tk.Label(
+            demo_frame,
+            text=f"    {name}   •   ID: {cid}   •   PIN: {pin}",
+            font=("Consolas" if sys.platform == "win32" else "Courier", 9),
+            bg=BG_CARD, fg=CYAN, pady=2,
+        ).pack(anchor=tk.W)
+    tk.Frame(demo_frame, height=6, bg=BG_CARD).pack()
+
+    # ── Log tail
+    tk.Label(root, text="  SERVER LOG", font=_font(9, True), bg=BG, fg=FG_DIM).pack(anchor=tk.W, padx=16, pady=(8, 2))
+    log_text = scrolledtext.ScrolledText(
+        root, bg="#080A10", fg=TEAL,
+        font=("Consolas" if sys.platform == "win32" else "Courier", 9),
+        height=12, bd=0, wrap=tk.WORD, state=tk.DISABLED,
+    )
+    log_text.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 8))
+
+    # ── Bottom bar with shutdown button
+    bottom = tk.Frame(root, bg=BG, height=44)
+    bottom.pack(fill=tk.X, padx=16, pady=(0, 10))
+
+    def _shutdown() -> None:
+        status_lbl.config(text="● STOPPING…", fg=YELLOW)
+        root.update()
+        server_log.append("Server shutdown requested")
+        threading.Thread(target=server.shutdown, daemon=True).start()
+        root.after(500, root.destroy)
+
+    tk.Button(
+        bottom, text="⏻  SHUTDOWN SERVER", command=_shutdown,
+        bg=RED, fg=FG, font=_font(10, True),
+        relief=tk.FLAT, padx=20, pady=8, cursor="hand2",
+    ).pack(side=tk.RIGHT)
+
+    # ── Refresh loop
+    def _refresh() -> None:
+        try:
+            uptime = time.time() - state.start_time
+            h, rem = divmod(int(uptime), 3600)
+            m, s = divmod(rem, 60)
+            metric_labels["uptime"].config(text=f"{h:02d}:{m:02d}:{s:02d}")
+            metric_labels["requests"].config(text=str(state.request_count))
+            metric_labels["txns"].config(text=str(state.transaction_service.total_transactions))
+            metric_labels["queue"].config(text=str(len(state.review_queue)))
+
+            chain = state.ledger_service.global_chain
+            metric_labels["ledger"].config(text=str(chain.total_entries))
+
+            integrity = state.ledger_service.verify_integrity()
+            metric_labels["integrity"].config(
+                text="✓ INTACT" if integrity else "✗ BROKEN",
+                fg=GREEN if integrity else RED,
+            )
+
+            posture = state.defense.security_posture()
+            metric_labels["grade"].config(text=posture.grade)
+            metric_labels["threats"].config(text=str(posture.active_threats))
+            metric_labels["blocked"].config(text=str(posture.blocked_sources))
+            metric_labels["pqc"].config(text=state.crypto.pqc_backend_name[:12])
+
+            # Update log
+            lines = server_log.lines(50)
+            log_text.config(state=tk.NORMAL)
+            log_text.delete("1.0", tk.END)
+            log_text.insert(tk.END, "\n".join(lines))
+            log_text.see(tk.END)
+            log_text.config(state=tk.DISABLED)
+        except Exception:
+            pass
+        root.after(2000, _refresh)
+
+    _refresh()
+
+    root.protocol("WM_DELETE_WINDOW", _shutdown)
+    root.mainloop()
+
+
+# ─── Headless Terminal Mode ───────────────────────────────────────────────────
+
+
+def _run_headless(server: ThreadingHTTPServer, state: BankState, seed_info: dict, port: int) -> None:
+    """Terminal-only mode with periodic status prints."""
     print("\n" + "═" * 62)
-    print("  ◈  DEUS OCULUS BANK SERVER  ◈  v1.0.0")
+    print("  ◈  DEUS OCULUS BANK SERVER  ◈  v1.1.0")
     print("═" * 62)
-    print("  REST API:  http://localhost:8080/api/v1")
+    print(f"  REST API:  http://localhost:{port}/api/v1")
     print("\n  Demo Credentials (use in Customer Client):")
     for c in seed_info["customers"]:
-        print(f"    {c['id']}  PIN: {c['pin']}  ({c['name']})")
-    print("\n  Officer Console: launch DeusOculusOfficer")
-    print("  Customer Client: launch DeusOculusCustomer")
+        name = c.get("name", "")
+        cid = c.get("customer_id") or c.get("id", "")
+        pin = c.get("pin", "")
+        print(f"    {cid}  PIN: {pin}  ({name})")
+    print("\n  Officer Console: python -m deus_oculus.officer_app")
+    print("  Customer Client: python -m deus_oculus.customer_app")
     print("═" * 62 + "\n")
 
     try:
@@ -594,6 +838,34 @@ def main() -> None:
     except KeyboardInterrupt:
         log.info("Server shutting down")
         server.shutdown()
+
+
+# ─── Entry Point ──────────────────────────────────────────────────────────────
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Deus Oculus Bank Server")
+    parser.add_argument("--headless", action="store_true", help="Run without GUI (terminal only)")
+    parser.add_argument("--port", type=int, default=None, help="Server port (default: 8080 or DEUS_BANK_PORT)")
+    args = parser.parse_args()
+
+    port = args.port or int(os.environ.get("DEUS_BANK_PORT", "8080"))
+    server, state, seed_info = build_server(port=port)
+
+    # Start HTTP server in background thread
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+    server_log.append(f"Server started on port {port}")
+
+    if args.headless:
+        _run_headless(server, state, seed_info, port)
+    else:
+        try:
+            _run_gui_dashboard(server, state, seed_info, port)
+        except Exception:
+            # No display available, fall back to headless
+            log.info("No display available, falling back to headless mode")
+            _run_headless(server, state, seed_info, port)
 
 
 if __name__ == "__main__":

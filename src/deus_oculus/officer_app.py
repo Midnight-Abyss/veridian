@@ -7,13 +7,22 @@ Four-panel interface:
   ③ Attack Surface Monitor     — Live threat event feed with severity
   ④ Ledger Audit               — Hash-chain integrity + recent entries
 
+Keyboard shortcuts:
+  Enter/Return  — Approve selected transaction
+  Delete        — Reject selected transaction
+  F5            — Force refresh
+
 Connects to the Deus Oculus Bank Server via REST polling (no external deps).
 Auto-refreshes every 3 seconds.
+
+Configuration:
+  DEUS_BANK_SERVER_URL=http://host:port  (default: http://localhost:8080)
 """
 
 from __future__ import annotations
 
 import json
+import os
 import queue
 import sys
 import threading
@@ -29,6 +38,7 @@ BG_BASE = "#08090E"
 BG_PANEL = "#0F1117"
 BG_CARD = "#151822"
 BG_ROW_ALT = "#1A1D29"
+BG_SELECTED = "#1E2A3A"
 FG_WHITE = "#F0F4FF"
 FG_LIGHT = "#C8D0E7"
 FG_DIM = "#6B7280"
@@ -92,9 +102,9 @@ def _font(size: int = 10, bold: bool = False, italic: bool = False) -> tuple:
 class BankServerClient:
     """Simple REST client using stdlib urllib."""
 
-    def __init__(self, base_url: str = "http://localhost:8080") -> None:
-        self.base_url = base_url.rstrip("/")
-        self.timeout = 4
+    def __init__(self, base_url: str | None = None) -> None:
+        self.base_url = (base_url or os.environ.get("DEUS_BANK_SERVER_URL", "http://localhost:8080")).rstrip("/")
+        self.timeout = 5
 
     def _get(self, path: str) -> dict[str, Any] | None:
         try:
@@ -104,6 +114,11 @@ class BankServerClient:
             )
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read().decode())  # type: ignore[no-any-return]
+        except urllib.error.HTTPError as e:
+            try:
+                return {"_http_error": True, "_status": e.code, **json.loads(e.read().decode())}
+            except Exception:
+                return {"_http_error": True, "_status": e.code, "error": str(e)}
         except Exception:
             return None
 
@@ -118,32 +133,53 @@ class BankServerClient:
             )
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read().decode())  # type: ignore[no-any-return]
+        except urllib.error.HTTPError as e:
+            try:
+                return {"_http_error": True, "_status": e.code, **json.loads(e.read().decode())}
+            except Exception:
+                return {"_http_error": True, "_status": e.code, "error": str(e)}
         except Exception:
             return None
 
     def is_alive(self) -> bool:
-        return self._get("/api/v1/health") is not None
+        result = self._get("/api/v1/health")
+        return result is not None and not result.get("_http_error")
 
     def get_review_queue(self) -> list[dict]:
         data = self._get("/api/v1/officer/queue")
-        return data.get("queue", []) if data else []
+        if data and not data.get("_http_error"):
+            return data.get("queue", [])
+        return []
 
     def get_defense_posture(self) -> dict | None:
-        return self._get("/api/v1/defense/posture")
+        data = self._get("/api/v1/defense/posture")
+        if data and not data.get("_http_error"):
+            return data
+        return None
 
     def get_threats(self) -> list[dict]:
         data = self._get("/api/v1/defense/threats")
-        return data.get("patterns", []) if data else []
+        if data and not data.get("_http_error"):
+            return data.get("patterns", [])
+        return []
 
     def get_ledger_integrity(self) -> dict | None:
-        return self._get("/api/v1/ledger/integrity")
+        data = self._get("/api/v1/ledger/integrity")
+        if data and not data.get("_http_error"):
+            return data
+        return None
 
     def get_ledger_entries(self, limit: int = 15) -> list[dict]:
         data = self._get(f"/api/v1/ledger/entries?limit={limit}")
-        return data.get("entries", []) if data else []
+        if data and not data.get("_http_error"):
+            return data.get("entries", [])
+        return []
 
     def get_stats(self) -> dict | None:
-        return self._get("/api/v1/system/stats")
+        data = self._get("/api/v1/system/stats")
+        if data and not data.get("_http_error"):
+            return data
+        return None
 
     def approve_transaction(self, tx_id: str, officer_id: str, reason: str) -> dict | None:
         return self._post(f"/api/v1/officer/approve/{tx_id}", {
@@ -156,6 +192,84 @@ class BankServerClient:
         })
 
 
+# ─── Connection Screen ───────────────────────────────────────────────────────
+
+
+class ConnectionScreen:
+    """Initial screen that waits for server connection before showing the main app."""
+
+    def __init__(self, root: tk.Tk, on_connected: Any) -> None:
+        self.root = root
+        self.on_connected = on_connected
+        self.client = BankServerClient()
+        self._build()
+        self._try_connect()
+
+    def _build(self) -> None:
+        self.root.title("◈ DEUS OCULUS  ◈  Bank Officer Console")
+        self.root.geometry("500x300")
+        self.root.configure(bg=BG_BASE)
+        self.root.resizable(False, False)
+
+        self._frame = tk.Frame(self.root, bg=BG_BASE)
+        self._frame.pack(expand=True, fill=tk.BOTH, padx=40, pady=40)
+
+        tk.Label(self._frame, text="◈", font=(_ff(), 36, "bold"), bg=BG_BASE, fg=ACCENT_CYAN).pack(pady=(0, 5))
+        tk.Label(self._frame, text="OFFICER CONSOLE", font=(_ff(), 16, "bold"), bg=BG_BASE, fg=FG_WHITE).pack()
+
+        self._status_lbl = tk.Label(self._frame, text=f"Connecting to {self.client.base_url}…", font=_font(10, italic=True), bg=BG_BASE, fg=ACCENT_YELLOW)
+        self._status_lbl.pack(pady=(15, 10))
+
+        self._progress = ttk.Progressbar(self._frame, mode="indeterminate", length=300)
+        self._progress.pack(pady=5)
+        self._progress.start(15)
+
+        btn_frame = tk.Frame(self._frame, bg=BG_BASE)
+        btn_frame.pack(pady=(15, 0))
+
+        self._retry_btn = tk.Button(
+            btn_frame, text="🔄  Retry", command=self._try_connect,
+            bg=BG_CARD, fg=ACCENT_TEAL, font=_font(9), relief=tk.FLAT, padx=15, pady=5, cursor="hand2",
+        )
+
+        self._cfg_btn = tk.Button(
+            btn_frame, text="⚙  Server URL", command=self._config_url,
+            bg=BG_CARD, fg=FG_DIM, font=_font(9), relief=tk.FLAT, padx=15, pady=5, cursor="hand2",
+        )
+        self._cfg_btn.pack(side=tk.LEFT, padx=5)
+
+    def _try_connect(self) -> None:
+        self._status_lbl.config(text=f"Connecting to {self.client.base_url}…", fg=ACCENT_YELLOW)
+        self._progress.start(15)
+        self._retry_btn.pack_forget()
+
+        def _check() -> None:
+            for attempt in range(5):
+                if self.client.is_alive():
+                    self.root.after(0, self._on_success)
+                    return
+                time.sleep(1)
+            self.root.after(0, self._on_fail)
+
+        threading.Thread(target=_check, daemon=True).start()
+
+    def _on_success(self) -> None:
+        self._progress.stop()
+        self._status_lbl.config(text="✓ Connected", fg=ACCENT_GREEN)
+        self.root.after(300, lambda: self.on_connected(self.client))
+
+    def _on_fail(self) -> None:
+        self._progress.stop()
+        self._status_lbl.config(text=f"✗ Server offline: {self.client.base_url}", fg=ACCENT_RED)
+        self._retry_btn.pack(side=tk.LEFT, padx=5)
+
+    def _config_url(self) -> None:
+        url = simpledialog.askstring("Server URL", "Enter bank server URL:", initialvalue=self.client.base_url, parent=self.root)
+        if url and url.strip():
+            self.client = BankServerClient(url.strip())
+            self._try_connect()
+
+
 # ─── Main Application ─────────────────────────────────────────────────────────
 
 
@@ -163,11 +277,12 @@ class OfficerApp:
     REFRESH_INTERVAL_MS = 3000
     OFFICER_ID = "OFFICER-001"
 
-    def __init__(self, root: tk.Tk) -> None:
+    def __init__(self, root: tk.Tk, client: BankServerClient) -> None:
         self.root = root
-        self.client = BankServerClient()
+        self.client = client
         self.msg_queue: queue.Queue[tuple[str, Any]] = queue.Queue()
         self._selected_tx_id: str | None = None
+        self._selected_tx_data: dict | None = None
 
         # Data state
         self._review_queue: list[dict] = []
@@ -179,6 +294,7 @@ class OfficerApp:
 
         self._configure_window()
         self._build_ui()
+        self._bind_keys()
         self._start_refresh_loop()
 
     def _configure_window(self) -> None:
@@ -197,6 +313,16 @@ class OfficerApp:
                 self._logo_ref = img
         except Exception:
             pass
+
+    def _bind_keys(self) -> None:
+        """Bind keyboard shortcuts."""
+        self.root.bind("<Return>", lambda e: self._approve_selected())
+        self.root.bind("<Delete>", lambda e: self._reject_selected())
+        self.root.bind("<F5>", lambda e: self._force_refresh())
+
+    def _force_refresh(self) -> None:
+        """Trigger an immediate data refresh."""
+        threading.Thread(target=self._fetch_data, daemon=True).start()
 
     # ─── UI Construction ──────────────────────────────────────────────────────
 
@@ -238,17 +364,23 @@ class OfficerApp:
         ).pack(side=tk.LEFT, pady=16)
 
         tk.Label(
-            left, text="  •  Compliance & Risk Management Platform v1.0",
+            left, text="  •  Compliance & Risk Management Platform v1.1",
             font=_font(9, italic=True), bg=BG_PANEL, fg=FG_DIM,
         ).pack(side=tk.LEFT, pady=16)
 
         right = tk.Frame(bar, bg=BG_PANEL)
         right.pack(side=tk.RIGHT, padx=20)
 
+        # Shortcut hints
+        tk.Label(
+            right, text="Enter=Approve  Del=Reject  F5=Refresh",
+            font=_font(8), bg=BG_PANEL, fg=FG_MUTED, padx=10,
+        ).pack(side=tk.LEFT)
+
         # Connection dot
-        self._conn_dot = tk.Label(right, text="●", font=_font(14), bg=BG_PANEL, fg=ACCENT_RED)
+        self._conn_dot = tk.Label(right, text="●", font=_font(14), bg=BG_PANEL, fg=ACCENT_GREEN)
         self._conn_dot.pack(side=tk.LEFT)
-        self._conn_lbl = tk.Label(right, text=" DISCONNECTED", font=_font(9, bold=True), bg=BG_PANEL, fg=ACCENT_RED)
+        self._conn_lbl = tk.Label(right, text=" LIVE", font=_font(9, bold=True), bg=BG_PANEL, fg=ACCENT_GREEN)
         self._conn_lbl.pack(side=tk.LEFT)
 
         # Clock
@@ -300,7 +432,7 @@ class OfficerApp:
         self._queue_count_lbl.pack(side=tk.LEFT, padx=5)
 
         self._approve_btn = tk.Button(
-            btn_bar, text="✔  APPROVE",
+            btn_bar, text="✔  APPROVE  [Enter]",
             command=self._approve_selected,
             bg=ACCENT_GREEN_DIM, fg=BG_BASE,
             font=_font(9, bold=True),
@@ -310,7 +442,7 @@ class OfficerApp:
         self._approve_btn.pack(side=tk.RIGHT, padx=4)
 
         self._reject_btn = tk.Button(
-            btn_bar, text="✘  REJECT",
+            btn_bar, text="✘  REJECT  [Del]",
             command=self._reject_selected,
             bg=ACCENT_RED, fg=FG_WHITE,
             font=_font(9, bold=True),
@@ -328,7 +460,7 @@ class OfficerApp:
 
         # Scrollable rows frame
         scroll_frame = tk.Frame(panel, bg=BG_PANEL)
-        scroll_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=(2, 10))
+        scroll_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=(2, 2))
 
         canvas = tk.Canvas(scroll_frame, bg=BG_PANEL, highlightthickness=0)
         scrollbar = ttk.Scrollbar(scroll_frame, orient="vertical", command=canvas.yview)
@@ -342,6 +474,16 @@ class OfficerApp:
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self._queue_canvas = canvas
+
+        # Transaction detail panel (shown when a row is selected)
+        self._detail_frame = tk.Frame(panel, bg=BG_CARD)
+        self._detail_frame.pack(fill=tk.X, padx=10, pady=(2, 10))
+        self._detail_lbl = tk.Label(
+            self._detail_frame, text="Select a transaction to view details",
+            font=_font(9, italic=True), bg=BG_CARD, fg=FG_DIM,
+            wraplength=600, justify=tk.LEFT, padx=12, pady=8,
+        )
+        self._detail_lbl.pack(fill=tk.X)
 
     def _render_queue(self, queue_items: list[dict]) -> None:
         # Clear existing rows
@@ -378,15 +520,18 @@ class OfficerApp:
             else:
                 risk, risk_color = "LOW", ACCENT_GREEN_DIM
 
-            row_bg = BG_CARD if i % 2 == 0 else BG_ROW_ALT
+            is_selected = full_id == self._selected_tx_id
+            row_bg = BG_SELECTED if is_selected else (BG_CARD if i % 2 == 0 else BG_ROW_ALT)
 
             row = tk.Frame(self._queue_inner, bg=row_bg, cursor="hand2")
             row.pack(fill=tk.X, pady=1)
-            row.bind("<Button-1>", lambda e, fid=full_id: self._select_tx(fid))
+            row.bind("<Button-1>", lambda e, fid=full_id, txd=tx: self._select_tx(fid, txd))
 
-            def _lbl(text: str, width: int, color: str = FG_LIGHT, row_widget: tk.Frame = row) -> None:
-                tk.Label(row_widget, text=text, font=_font(9), bg=row_bg, fg=color,
-                         width=width, anchor=tk.W).pack(side=tk.LEFT, padx=2, pady=6)
+            def _lbl(text: str, width: int, color: str = FG_LIGHT, row_widget: tk.Frame = row, rbg: str = row_bg) -> None:
+                lbl = tk.Label(row_widget, text=text, font=_font(9), bg=rbg, fg=color,
+                         width=width, anchor=tk.W)
+                lbl.pack(side=tk.LEFT, padx=2, pady=6)
+                lbl.bind("<Button-1>", lambda e, fid=full_id, txd=tx: self._select_tx(fid, txd))
 
             _lbl(tx_id, 18)
             _lbl(tx_type, 10, ACCENT_TEAL)
@@ -395,15 +540,42 @@ class OfficerApp:
             _lbl(score_str, 8, ACCENT_ORANGE if score_val >= 0.5 else FG_LIGHT)
             _lbl(risk, 9, risk_color)
 
-            # Highlight selected
-            if full_id == self._selected_tx_id:
+            # Highlight selected row
+            if is_selected:
                 row.config(highlightbackground=ACCENT_CYAN, highlightthickness=1, relief=tk.RIDGE)
 
-    def _select_tx(self, tx_id: str) -> None:
+    def _select_tx(self, tx_id: str, tx_data: dict) -> None:
         self._selected_tx_id = tx_id
+        self._selected_tx_data = tx_data
         self._approve_btn.config(state=tk.NORMAL)
         self._reject_btn.config(state=tk.NORMAL)
         self._render_queue(self._review_queue)
+        self._render_detail(tx_data)
+
+    def _render_detail(self, tx: dict) -> None:
+        """Show details for the selected transaction."""
+        tx_id = tx.get("id", "—")
+        amount = tx.get("amount", "0.00")
+        currency = tx.get("currency", "USD")
+        tx_type = tx.get("type", "").replace("_", " ").title()
+        desc = tx.get("description", "—") or "—"
+        score = tx.get("fraud_score")
+        reason = tx.get("fraud_reason", "") or "—"
+        sender = tx.get("source_account_id", "EXTERNAL") or "EXTERNAL"
+        receiver = tx.get("dest_account_id", "EXTERNAL") or "EXTERNAL"
+        created = (tx.get("created_at") or "—")[:19]
+        meta = tx.get("metadata", {})
+        cust = meta.get("customer_id", "—") if meta else "—"
+
+        detail_text = (
+            f"TX ID: {tx_id}\n"
+            f"Type: {tx_type}   |   Amount: ${float(str(amount or '0')):,.2f} {currency}\n"
+            f"From: {sender}   →   To: {receiver}\n"
+            f"Customer: {cust}   |   Created: {created}\n"
+            f"Description: {desc}\n"
+            f"Fraud Score: {score:.3f}   |   Fraud Reasons: {reason}"
+        )
+        self._detail_lbl.config(text=detail_text, fg=FG_LIGHT)
 
     def _approve_selected(self) -> None:
         if not self._selected_tx_id:
@@ -414,14 +586,20 @@ class OfficerApp:
             parent=self.root,
         ) or "Approved by officer"
 
-        def _do() -> None:
-            result = self.client.approve_transaction(self._selected_tx_id or "", self.OFFICER_ID, reason)
-            if result:
-                self.msg_queue.put(("toast", f"✔ Transaction approved: {(self._selected_tx_id or '')[:12]}…"))
-                self._selected_tx_id = None
-            else:
-                self.msg_queue.put(("error", "Failed to approve transaction. Check server connection."))
+        tx_id = self._selected_tx_id
 
+        def _do() -> None:
+            result = self.client.approve_transaction(tx_id, self.OFFICER_ID, reason)
+            if result and not result.get("_http_error"):
+                self.msg_queue.put(("toast", f"✔ Transaction approved: {tx_id[:12]}…"))
+            else:
+                err = result.get("error", "Unknown error") if result else "Server unreachable"
+                self.msg_queue.put(("error", f"Failed to approve: {err}"))
+
+        self._selected_tx_id = None
+        self._selected_tx_data = None
+        self._approve_btn.config(state=tk.DISABLED)
+        self._reject_btn.config(state=tk.DISABLED)
         threading.Thread(target=_do, daemon=True).start()
 
     def _reject_selected(self) -> None:
@@ -435,14 +613,20 @@ class OfficerApp:
         if not reason:
             return
 
-        def _do() -> None:
-            result = self.client.reject_transaction(self._selected_tx_id or "", self.OFFICER_ID, reason)
-            if result:
-                self.msg_queue.put(("toast", f"✘ Transaction rejected: {(self._selected_tx_id or '')[:12]}…"))
-                self._selected_tx_id = None
-            else:
-                self.msg_queue.put(("error", "Failed to reject transaction."))
+        tx_id = self._selected_tx_id
 
+        def _do() -> None:
+            result = self.client.reject_transaction(tx_id, self.OFFICER_ID, reason)
+            if result and not result.get("_http_error"):
+                self.msg_queue.put(("toast", f"✘ Transaction rejected: {tx_id[:12]}…"))
+            else:
+                err = result.get("error", "Unknown error") if result else "Server unreachable"
+                self.msg_queue.put(("error", f"Failed to reject: {err}"))
+
+        self._selected_tx_id = None
+        self._selected_tx_data = None
+        self._approve_btn.config(state=tk.DISABLED)
+        self._reject_btn.config(state=tk.DISABLED)
         threading.Thread(target=_do, daemon=True).start()
 
     # ─── Panel ②: Defense Posture ─────────────────────────────────────────────
@@ -576,8 +760,8 @@ class OfficerApp:
             row = tk.Frame(self._threat_inner, bg=row_bg)
             row.pack(fill=tk.X, pady=1)
 
-            def _lbl(text: str, width: int, color: str = FG_LIGHT, rw: tk.Frame = row) -> None:
-                tk.Label(rw, text=text, font=_font(9), bg=row_bg, fg=color,
+            def _lbl(text: str, width: int, color: str = FG_LIGHT, rw: tk.Frame = row, rbg: str = row_bg) -> None:
+                tk.Label(rw, text=text, font=_font(9), bg=rbg, fg=color,
                          width=width, anchor=tk.W).pack(side=tk.LEFT, padx=2, pady=5)
 
             pat_id = p.get("pattern_id", "")[:20]
@@ -665,28 +849,31 @@ class OfficerApp:
 
     # ─── Refresh Loop ─────────────────────────────────────────────────────────
 
+    def _fetch_data(self) -> None:
+        """Fetch all data from server (called from worker thread)."""
+        try:
+            alive = self.client.is_alive()
+            queue_items = self.client.get_review_queue() if alive else []
+            posture = self.client.get_defense_posture() if alive else None
+            threats = self.client.get_threats() if alive else []
+            integrity = self.client.get_ledger_integrity() if alive else None
+            entries = self.client.get_ledger_entries() if alive else []
+
+            self.msg_queue.put(("data", {
+                "alive": alive,
+                "queue": queue_items,
+                "posture": posture,
+                "threats": threats,
+                "integrity": integrity,
+                "entries": entries,
+            }))
+        except Exception:
+            self.msg_queue.put(("data", {"alive": False, "queue": [], "posture": None, "threats": [], "integrity": None, "entries": []}))
+
     def _start_refresh_loop(self) -> None:
         def _worker() -> None:
             while True:
-                try:
-                    alive = self.client.is_alive()
-                    queue_items = self.client.get_review_queue() if alive else []
-                    posture = self.client.get_defense_posture() if alive else None
-                    threats = self.client.get_threats() if alive else []
-                    integrity = self.client.get_ledger_integrity() if alive else None
-                    entries = self.client.get_ledger_entries() if alive else []
-
-                    self.msg_queue.put(("data", {
-                        "alive": alive,
-                        "queue": queue_items,
-                        "posture": posture,
-                        "threats": threats,
-                        "integrity": integrity,
-                        "entries": entries,
-                    }))
-                except Exception:
-                    self.msg_queue.put(("data", {"alive": False, "queue": [], "posture": None, "threats": [], "integrity": None, "entries": []}))
-
+                self._fetch_data()
                 time.sleep(self.REFRESH_INTERVAL_MS / 1000)
 
         threading.Thread(target=_worker, daemon=True).start()
@@ -730,7 +917,14 @@ class OfficerApp:
 
 def main() -> None:
     root = tk.Tk()
-    app = OfficerApp(root)
+
+    def _on_connected(client: BankServerClient) -> None:
+        for w in root.winfo_children():
+            w.destroy()
+        root.resizable(True, True)
+        OfficerApp(root, client)
+
+    ConnectionScreen(root, on_connected=_on_connected)
 
     def _on_close() -> None:
         root.destroy()
