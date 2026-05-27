@@ -38,6 +38,9 @@ dev = [
 deus-oculus = "deus_oculus.toolkit:main"
 deus-oculus-eval = "deus_oculus.cli:main"
 deus-oculus-server = "deus_oculus.asgi:run"
+deus-bank-server = "deus_oculus.server_app:main"
+deus-bank-officer = "deus_oculus.officer_app:main"
+deus-bank-customer = "deus_oculus.customer_app:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
