@@ -1,7 +1,7 @@
 """Pytest bootstrap for local import resolution.
 
 Ensures tests can import:
-- package modules from ``src/deus_oculus``
+- package modules from ``src/veridian``
 - helper modules from repository-root folders like ``scripts``
 """
 

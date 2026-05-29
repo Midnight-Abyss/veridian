@@ -2,7 +2,7 @@
 """Feature engineering pipeline for real fraud datasets.
 
 Maps raw transaction features (e.g., creditcard.csv V1-V28, Amount) to the
-Deus Oculus 7-feature schema used by the AI advisory system.
+Veridian 7-feature schema used by the AI advisory system.
 
 The mapping uses anomaly detection and pattern analysis to compute:
 - deterministic_score: Weighted anomaly score from transaction features

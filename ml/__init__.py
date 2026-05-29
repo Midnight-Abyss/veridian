@@ -1,4 +1,4 @@
-"""ML pipeline for Deus Oculus fraud detection model training."""
+"""ML pipeline for Veridian fraud detection model training."""
 
 from .data.synthetic import SyntheticDataGenerator
 from .evaluation.evaluator import ModelEvaluator

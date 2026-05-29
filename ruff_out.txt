@@ -1,5 +1,5 @@
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:35:1
+  --> src\veridian\api.py:35:1
    |
 34 | # --- New modular imports ---
 35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
@@ -9,7 +9,7 @@ E402 Module level import not at top of file
    |
 
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:36:1
+  --> src\veridian\api.py:36:1
    |
 34 | # --- New modular imports ---
 35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
@@ -20,7 +20,7 @@ E402 Module level import not at top of file
    |
 
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:37:1
+  --> src\veridian\api.py:37:1
    |
 35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
 36 | from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
@@ -31,7 +31,7 @@ E402 Module level import not at top of file
    |
 
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:38:1
+  --> src\veridian\api.py:38:1
    |
 36 |   from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
 37 |   from .engine import evaluate_with_rules
@@ -48,7 +48,7 @@ E402 Module level import not at top of file
    |
 
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:45:1
+  --> src\veridian\api.py:45:1
    |
 43 |       json_response,
 44 |   )
@@ -71,7 +71,7 @@ E402 Module level import not at top of file
    |
 
 A002 Function argument `format` is shadowing a Python builtin
-   --> src\deus_oculus\api.py:641:31
+   --> src\veridian\api.py:641:31
     |
 639 |             self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), …
 640 |
@@ -81,7 +81,7 @@ A002 Function argument `format` is shadowing a Python builtin
     |
 
 TC001 Move application import `.contracts.DecisionEnvelope` into a type-checking block
-  --> src\deus_oculus\architecture\ai_advisory.py:18:24
+  --> src\veridian\architecture\ai_advisory.py:18:24
    |
 16 | from enum import Enum
 17 |
@@ -93,7 +93,7 @@ TC001 Move application import `.contracts.DecisionEnvelope` into a type-checking
 help: Move into type-checking block
 
 W293 Blank line contains whitespace
-   --> src\deus_oculus\architecture\ai_advisory.py:123:1
+   --> src\veridian\architecture\ai_advisory.py:123:1
     |
 121 | class ONNXModelBackend(ModelBackend):
 122 |     """Production ML backend using ONNX Runtime.
@@ -105,7 +105,7 @@ W293 Blank line contains whitespace
 help: Remove whitespace from blank line
 
 W291 Trailing whitespace
-   --> src\deus_oculus\architecture\ai_advisory.py:124:66
+   --> src\veridian\architecture\ai_advisory.py:124:66
     |
 122 |     """Production ML backend using ONNX Runtime.
 123 |     
@@ -117,7 +117,7 @@ W291 Trailing whitespace
 help: Remove trailing whitespace
 
 W293 Blank line contains whitespace
-  --> src\deus_oculus\architecture\audit_gateway.py:20:1
+  --> src\veridian\architecture\audit_gateway.py:20:1
    |
 18 |     def anchor_hash(self, artifact_hash: str) -> str:
 19 |         """Submit the hash to an immutable ledger and return the chain reference.
@@ -129,7 +129,7 @@ W293 Blank line contains whitespace
 help: Remove whitespace from blank line
 
 TC001 Move application import `.contracts.DecisionEnvelope` into a type-checking block
- --> src\deus_oculus\architecture\event_director.py:5:24
+ --> src\veridian\architecture\event_director.py:5:24
   |
 3 | from __future__ import annotations
 4 |
@@ -139,7 +139,7 @@ TC001 Move application import `.contracts.DecisionEnvelope` into a type-checking
 help: Move into type-checking block
 
 W293 Blank line contains whitespace
-  --> src\deus_oculus\backtest.py:30:1
+  --> src\veridian\backtest.py:30:1
    |
 28 |     def replay_file(self, file_path: str) -> dict[str, Any]:
 29 |         """Replay a JSONL file of historical raw transactions.
@@ -151,7 +151,7 @@ W293 Blank line contains whitespace
 help: Remove whitespace from blank line
 
 W291 Trailing whitespace
- --> src\deus_oculus\chaos.py:3:73
+ --> src\veridian\chaos.py:3:73
   |
 1 | """Application-Level Chaos Engineering module.
 2 |
@@ -163,7 +163,7 @@ W291 Trailing whitespace
 help: Remove trailing whitespace
 
 W291 Trailing whitespace
- --> src\deus_oculus\chaos.py:4:69
+ --> src\veridian\chaos.py:4:69
   |
 3 | Simulates degraded states, infrastructure partitions, and latency spikes 
 4 | locally so fail-open patterns and resilience can be verified without 
@@ -174,7 +174,7 @@ W291 Trailing whitespace
 help: Remove trailing whitespace
 
 W291 Trailing whitespace
- --> src\deus_oculus\compliance.py:3:70
+ --> src\veridian\compliance.py:3:70
   |
 1 | """Automated Compliance and Audit Report Generator.
 2 |
@@ -186,7 +186,7 @@ W291 Trailing whitespace
 help: Remove trailing whitespace
 
 W291 Trailing whitespace
- --> src\deus_oculus\compliance.py:4:66
+ --> src\veridian\compliance.py:4:66
   |
 3 | Compiles system metadata, security postures, and cryptographic proofs 
 4 | into human-readable SOC 2 and PCI-DSS markdown reports out of the 
@@ -197,7 +197,7 @@ W291 Trailing whitespace
 help: Remove trailing whitespace
 
 TC001 Move application import `.defense.DefenseOrchestrator` into a type-checking block
-  --> src\deus_oculus\compliance.py:12:22
+  --> src\veridian\compliance.py:12:22
    |
 10 | import time
 11 |
@@ -208,7 +208,7 @@ TC001 Move application import `.defense.DefenseOrchestrator` into a type-checkin
 help: Move into type-checking block
 
 RUF002 Docstring contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINUS)?
-   --> src\deus_oculus\defense.py:143:38
+   --> src\veridian\defense.py:143:38
     |
 141 |     @property
 142 |     def threat_score(self) -> float:
@@ -219,7 +219,7 @@ RUF002 Docstring contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MI
     |
 
 RUF003 Comment contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINUS)?
-   --> src\deus_oculus\defense.py:171:57
+   --> src\veridian\defense.py:171:57
     |
 169 | class SecurityPosture:
 170 |     """Overall security posture assessment."""
@@ -230,7 +230,7 @@ RUF003 Comment contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINU
     |
 
 RUF012 Mutable default value for class attribute
-   --> src\deus_oculus\defense.py:462:24
+   --> src\veridian\defense.py:462:24
     |
 460 |       """Computes overall security posture from threat intelligence."""
 461 |
@@ -247,7 +247,7 @@ RUF012 Mutable default value for class attribute
 help: Consider initializing in `__init__` or annotating with `typing.ClassVar`
 
 RUF005 Consider `(*REQUIRED_FIELDS, "ai", "audit")` instead of concatenation
-  --> src\deus_oculus\engine.py:31:18
+  --> src\veridian\engine.py:31:18
    |
 29 |     "ruleSignals",
 30 | )
@@ -259,7 +259,7 @@ RUF005 Consider `(*REQUIRED_FIELDS, "ai", "audit")` instead of concatenation
 help: Replace with `(*REQUIRED_FIELDS, "ai", "audit")`
 
 SIM102 Use a single `if` statement instead of nested `if` statements
-   --> src\deus_oculus\engine.py:184:5
+   --> src\veridian\engine.py:184:5
     |
 183 |       # advisory-first by default; optional policy-gated influence
 184 | /     if ai_enforcement and isinstance(ai_score, (int, float)):
@@ -270,7 +270,7 @@ SIM102 Use a single `if` statement instead of nested `if` statements
 help: Combine `if` statements using `and`
 
 W291 Trailing whitespace
- --> src\deus_oculus\federation.py:3:77
+ --> src\veridian\federation.py:3:77
   |
 1 | """Cross-Institution Threat Intelligence Federation Protocol.
 2 |
@@ -282,7 +282,7 @@ W291 Trailing whitespace
 help: Remove trailing whitespace
 
 W291 Trailing whitespace
- --> src\deus_oculus\federation.py:4:73
+ --> src\veridian\federation.py:4:73
   |
 3 | Provides mechanisms to share high-confidence threat signals (e.g., malicious 
 4 | IPs, flagged identities) with peer nodes without exposing raw PII, using 
@@ -293,7 +293,7 @@ W291 Trailing whitespace
 help: Remove trailing whitespace
 
 TC001 Move application import `.defense.ThreatEvent` into a type-checking block
-  --> src\deus_oculus\federation.py:18:22
+  --> src\veridian\federation.py:18:22
    |
 16 | from typing import Any
 17 |
@@ -304,7 +304,7 @@ TC001 Move application import `.defense.ThreatEvent` into a type-checking block
 help: Move into type-checking block
 
 W293 Blank line contains whitespace
-  --> src\deus_oculus\federation.py:92:1
+  --> src\veridian\federation.py:92:1
    |
 90 |     def ingest_signals(self, payload: str | list[dict[str, Any]]) -> int:
 91 |         """Ingest JSON array of federated signals from a peer.
@@ -316,7 +316,7 @@ W293 Blank line contains whitespace
 help: Remove whitespace from blank line
 
 TC003 Move standard library import `collections.abc.Generator` into a type-checking block
-  --> src\deus_oculus\logging.py:25:29
+  --> src\veridian\logging.py:25:29
    |
 23 | import threading
 24 | import uuid
@@ -328,7 +328,7 @@ TC003 Move standard library import `collections.abc.Generator` into a type-check
 help: Move into type-checking block
 
 TC003 Move standard library import `http.server.BaseHTTPRequestHandler` into a type-checking block
-  --> src\deus_oculus\middleware.py:15:25
+  --> src\veridian\middleware.py:15:25
    |
 13 | from collections import defaultdict, deque
 14 | from dataclasses import dataclass
@@ -339,7 +339,7 @@ TC003 Move standard library import `http.server.BaseHTTPRequestHandler` into a t
 help: Move into type-checking block
 
 F841 Local variable `new_kp` is assigned to but never used
-   --> src\deus_oculus\pqc.py:345:13
+   --> src\veridian\pqc.py:345:13
     |
 343 |         rotated = []
 344 |         for kp in self._key_store.keys_needing_rotation():
@@ -351,7 +351,7 @@ F841 Local variable `new_kp` is assigned to but never used
 help: Remove assignment to unused variable `new_kp`
 
 SIM105 Use `contextlib.suppress(Exception)` instead of `try`-`except`-`pass`
-  --> src\deus_oculus\rate_limit.py:79:13
+  --> src\veridian\rate_limit.py:79:13
    |
 77 |           if current_count >= self.limit_per_minute:
 78 |               # Over limit — remove the entry we just added
@@ -364,23 +364,23 @@ SIM105 Use `contextlib.suppress(Exception)` instead of `try`-`except`-`pass`
    |
 help: Replace `try`-`except`-`pass` with `with contextlib.suppress(Exception): ...`
 
-F401 `deus_oculus.engine.evaluate_transaction` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:37:36
+F401 `veridian.engine.evaluate_transaction` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:37:36
    |
 35 | # ── Internal imports (graceful if not installed) ──
 36 | try:
-37 |     from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
+37 |     from veridian.engine import evaluate_transaction, evaluate_with_rules
    |                                    ^^^^^^^^^^^^^^^^^^^^
-38 |     from deus_oculus.rules import (
+38 |     from veridian.rules import (
 39 |         AmountThresholdRule,
    |
-help: Remove unused import: `deus_oculus.engine.evaluate_transaction`
+help: Remove unused import: `veridian.engine.evaluate_transaction`
 
-F401 `deus_oculus.rules.AmountThresholdRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:39:9
+F401 `veridian.rules.AmountThresholdRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:39:9
    |
-37 |     from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
-38 |     from deus_oculus.rules import (
+37 |     from veridian.engine import evaluate_transaction, evaluate_with_rules
+38 |     from veridian.rules import (
 39 |         AmountThresholdRule,
    |         ^^^^^^^^^^^^^^^^^^^
 40 |         GeographicAnomalyRule,
@@ -388,10 +388,10 @@ F401 `deus_oculus.rules.AmountThresholdRule` imported but unused; consider using
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.GeographicAnomalyRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:40:9
+F401 `veridian.rules.GeographicAnomalyRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:40:9
    |
-38 |     from deus_oculus.rules import (
+38 |     from veridian.rules import (
 39 |         AmountThresholdRule,
 40 |         GeographicAnomalyRule,
    |         ^^^^^^^^^^^^^^^^^^^^^
@@ -400,8 +400,8 @@ F401 `deus_oculus.rules.GeographicAnomalyRule` imported but unused; consider usi
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.IdentityMismatchRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:41:9
+F401 `veridian.rules.IdentityMismatchRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:41:9
    |
 39 |         AmountThresholdRule,
 40 |         GeographicAnomalyRule,
@@ -412,8 +412,8 @@ F401 `deus_oculus.rules.IdentityMismatchRule` imported but unused; consider usin
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.TimePatternRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:42:9
+F401 `veridian.rules.TimePatternRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:42:9
    |
 40 |         GeographicAnomalyRule,
 41 |         IdentityMismatchRule,
@@ -424,8 +424,8 @@ F401 `deus_oculus.rules.TimePatternRule` imported but unused; consider using `im
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.TypologyAggregator` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:43:9
+F401 `veridian.rules.TypologyAggregator` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:43:9
    |
 41 |         IdentityMismatchRule,
 42 |         TimePatternRule,
@@ -436,8 +436,8 @@ F401 `deus_oculus.rules.TypologyAggregator` imported but unused; consider using 
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.VelocityRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:44:9
+F401 `veridian.rules.VelocityRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:44:9
    |
 42 |         TimePatternRule,
 43 |         TypologyAggregator,
@@ -448,19 +448,19 @@ F401 `deus_oculus.rules.VelocityRule` imported but unused; consider using `impor
    |
 help: Remove unused import
 
-F401 `deus_oculus.health.HealthChecker` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:63:36
+F401 `veridian.health.HealthChecker` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:63:36
    |
 62 | try:
-63 |     from deus_oculus.health import HealthChecker
+63 |     from veridian.health import HealthChecker
    |                                    ^^^^^^^^^^^^^
 64 |     HAS_HEALTH = True
 65 | except ImportError:
    |
-help: Remove unused import: `deus_oculus.health.HealthChecker`
+help: Remove unused import: `veridian.health.HealthChecker`
 
 B007 Loop control variable `i` not used within loop body
-   --> src\deus_oculus\toolkit.py:321:9
+   --> src\veridian\toolkit.py:321:9
     |
 319 |     _print_header(f"Simulating {opts.count}x {opts.type}")
 320 |     mutations_generated = []
@@ -472,7 +472,7 @@ B007 Loop control variable `i` not used within loop body
 help: Rename unused `i` to `_i`
 
 SIM108 Use ternary operator `report = generator.generate_soc2_summary() if opts.type == "soc2" else generator.generate_pci_dss_summary()` instead of `if`-`else`-block
-   --> src\deus_oculus\toolkit.py:457:5
+   --> src\veridian\toolkit.py:457:5
     |
 455 |       generator = ComplianceReportGenerator(institution_id="hq-eu-west")
 456 |
@@ -487,7 +487,7 @@ SIM108 Use ternary operator `report = generator.generate_soc2_summary() if opts.
 help: Replace `if`-`else`-block with `report = generator.generate_soc2_summary() if opts.type == "soc2" else generator.generate_pci_dss_summary()`
 
 SIM105 Use `contextlib.suppress(SystemExit)` instead of `try`-`except`-`pass`
-   --> src\deus_oculus\toolkit.py:558:13
+   --> src\veridian\toolkit.py:558:13
     |
 556 |           handler = COMMANDS.get(cmd_name)
 557 |           if handler:
@@ -502,7 +502,7 @@ SIM105 Use `contextlib.suppress(SystemExit)` instead of `try`-`except`-`pass`
 help: Replace `try`-`except`-`pass` with `with contextlib.suppress(SystemExit): ...`
 
 TC003 Move standard library import `http.server.BaseHTTPRequestHandler` into a type-checking block
-  --> src\deus_oculus\validation.py:19:25
+  --> src\veridian\validation.py:19:25
    |
 17 | from dataclasses import dataclass
 18 | from http import HTTPStatus
@@ -529,7 +529,7 @@ E402 Module level import not at top of file
 11 | import validate_repo as vr
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
 12 |
-13 | from deus_oculus.engine import (
+13 | from veridian.engine import (
    |
 
 E402 Module level import not at top of file
@@ -537,7 +537,7 @@ E402 Module level import not at top of file
    |
 11 |   import validate_repo as vr
 12 |
-13 | / from deus_oculus.engine import (
+13 | / from veridian.engine import (
 14 | |     AI_FIELDS,
 15 | |     AI_MODES,
 16 | |     ALLOWED_FIELDS,

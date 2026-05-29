@@ -1,7 +1,7 @@
-"""Auto-generated Deus Oculus API client.
+"""Auto-generated Veridian API client.
 
 Generated from OpenAPI 0.1.0.
-Title: Deus Oculus Decision API
+Title: Veridian Decision API
 """
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from urllib.request import Request, urlopen
 
 
 @dataclass
-class DeusOculusClient:
-    """Minimal typed client for the Deus Oculus Decision API."""
+class VeridianClient:
+    """Minimal typed client for the Veridian Decision API."""
 
     base_url: str
     jwt_token: str = ""

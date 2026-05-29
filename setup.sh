@@ -1,6 +1,6 @@
 #!/bin/bash
-# Deus Oculus — One-Click Setup (Linux/macOS)
-# Usage: curl -sSL https://raw.githubusercontent.com/Abyssal-Genesis/deus_oculus/main/setup.sh | bash
+# Veridian — One-Click Setup (Linux/macOS)
+# Usage: curl -sSL https://raw.githubusercontent.com/Abyssal-Genesis/veridian/main/setup.sh | bash
 # Or:    bash setup.sh
 
 set -euo pipefail
@@ -53,20 +53,20 @@ python scripts/generate_sdk.py --lang python 2>/dev/null && echo -e "  ${GREEN}�
 
 echo ""
 echo -e "${GREEN}${BOLD}═══════════════════════════════════════════════╗${RESET}"
-echo -e "${GREEN}${BOLD}  ✓ Deus Oculus is ready!                      ║${RESET}"
+echo -e "${GREEN}${BOLD}  ✓ Veridian is ready!                      ║${RESET}"
 echo -e "${GREEN}${BOLD}═══════════════════════════════════════════════╝${RESET}"
 echo ""
 echo -e "  ${BOLD}Start the server:${RESET}"
-echo -e "    ${CYAN}python -m deus_oculus.api --host 0.0.0.0 --port 8080${RESET}"
+echo -e "    ${CYAN}python -m veridian.api --host 0.0.0.0 --port 8080${RESET}"
 echo ""
 echo -e "  ${BOLD}Open the dashboard:${RESET}"
 echo -e "    ${CYAN}http://localhost:8080${RESET}"
 echo ""
 echo -e "  ${BOLD}Terminal toolkit:${RESET}"
-echo -e "    ${CYAN}python -m deus_oculus.toolkit${RESET}"
+echo -e "    ${CYAN}python -m veridian.toolkit${RESET}"
 echo ""
 echo -e "  ${BOLD}Quick commands:${RESET}"
-echo -e "    ${CYAN}python -m deus_oculus.toolkit evaluate --score 0.78${RESET}"
-echo -e "    ${CYAN}python -m deus_oculus.toolkit posture${RESET}"
-echo -e "    ${CYAN}python -m deus_oculus.toolkit sign --data 'audit payload'${RESET}"
+echo -e "    ${CYAN}python -m veridian.toolkit evaluate --score 0.78${RESET}"
+echo -e "    ${CYAN}python -m veridian.toolkit posture${RESET}"
+echo -e "    ${CYAN}python -m veridian.toolkit sign --data 'audit payload'${RESET}"
 echo ""

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://deus-oculus/contracts/decision-envelope.schema.json",
+  "$id": "https://veridian/contracts/decision-envelope.schema.json",
   "title": "DecisionEnvelope",
   "description": "Canonical client-supplied request payload for deterministic decision evaluation. deterministicDecision is server-derived output and is intentionally excluded from this request contract.",
   "type": "object",

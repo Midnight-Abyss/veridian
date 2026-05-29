@@ -1,0 +1,7 @@
+[console_scripts]
+veridian = veridian.toolkit:main
+veridian-bank-customer = veridian.customer_app:main
+veridian-bank-officer = veridian.officer_app:main
+veridian-bank-server = veridian.server_app:main
+veridian-eval = veridian.cli:main
+veridian-server = veridian.asgi:run

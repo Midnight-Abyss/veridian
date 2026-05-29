@@ -1,0 +1,27 @@
+Metadata-Version: 2.4
+Name: veridian
+Version: 0.4.0
+Summary: Veridian fraud-intelligence decisioning platform
+License: Apache-2.0
+Requires-Python: >=3.10
+License-File: LICENSE
+Requires-Dist: PyJWT<3,>=2.8
+Requires-Dist: fastapi<1,>=0.111
+Requires-Dist: uvicorn[standard]<1,>=0.29
+Requires-Dist: defusedxml<1,>=0.7
+Provides-Extra: postgres
+Requires-Dist: psycopg[binary]<4,>=3.1; extra == "postgres"
+Requires-Dist: psycopg-pool<4,>=3.1; extra == "postgres"
+Provides-Extra: redis
+Requires-Dist: redis<6,>=5.0; extra == "redis"
+Provides-Extra: migrations
+Requires-Dist: alembic>=1.13; extra == "migrations"
+Requires-Dist: sqlalchemy<3,>=2.0; extra == "migrations"
+Provides-Extra: dev
+Requires-Dist: pytest>=7.4; extra == "dev"
+Requires-Dist: pytest-cov>=4.1; extra == "dev"
+Requires-Dist: mypy>=1.8; extra == "dev"
+Requires-Dist: ruff>=0.3; extra == "dev"
+Requires-Dist: bandit>=1.7; extra == "dev"
+Requires-Dist: alembic>=1.13; extra == "dev"
+Dynamic: license-file

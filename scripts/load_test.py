@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simple HTTP load harness for Deus Oculus decision endpoints."""
+"""Simple HTTP load harness for Veridian decision endpoints."""
 
 from __future__ import annotations
 
@@ -120,7 +120,7 @@ def run_load(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run simple HTTP load test against Deus Oculus API")
+    parser = argparse.ArgumentParser(description="Run simple HTTP load test against Veridian API")
     parser.add_argument("--base-url", default="http://127.0.0.1:8080")
     parser.add_argument("--token", required=True)
     parser.add_argument("--tenant-id", default="bank-a")

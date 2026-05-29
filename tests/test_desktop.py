@@ -1,4 +1,4 @@
-"""Unit tests for Deus Oculus Desktop Control Center."""
+"""Unit tests for Veridian Desktop Control Center."""
 
 from __future__ import annotations
 
@@ -6,25 +6,25 @@ import tkinter as tk
 import unittest
 from unittest.mock import MagicMock, patch
 
-from deus_oculus.desktop import DeusOculusDesktopApp
+from veridian.desktop import VeridianDesktopApp
 
 
-class TestDeusOculusDesktop(unittest.TestCase):
+class TestVeridianDesktop(unittest.TestCase):
     """Test suite for the native desktop GUI control center."""
 
     def test_app_initialization(self) -> None:
         """Test that the desktop GUI application initialises elements cleanly."""
         mock_root = MagicMock()
-        app = DeusOculusDesktopApp(mock_root)
+        app = VeridianDesktopApp(mock_root)
 
         self.assertIsNotNone(app)
         self.assertFalse(app.server_running)
-        mock_root.title.assert_called_once_with("◈ DEUS OCULUS ◈ Desktop Control Center")
+        mock_root.title.assert_called_once_with("◈ VERIDIAN ◈ Desktop Control Center")
 
     def test_sandbox_evaluation_success(self) -> None:
         """Test sandbox rules engine evaluation inside the desktop GUI."""
         mock_root = MagicMock()
-        app = DeusOculusDesktopApp(mock_root)
+        app = VeridianDesktopApp(mock_root)
 
         # Set input field mock values
         app.amt_ent = MagicMock()

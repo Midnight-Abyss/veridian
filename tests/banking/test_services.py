@@ -4,14 +4,14 @@ from decimal import Decimal
 
 import pytest
 
-from deus_oculus.banking.account import InsufficientFundsError, InvalidAccountOperationError
-from deus_oculus.banking.enums import AccountStatus, AccountType, TransactionStatus, TransactionType
-from deus_oculus.banking.services.account_service import AccountNotFoundError, AccountService
-from deus_oculus.banking.services.compliance_service import ComplianceService
-from deus_oculus.banking.services.customer_service import CustomerNotFoundError, CustomerService, DuplicateCustomerError
-from deus_oculus.banking.services.ledger_service import LedgerService
-from deus_oculus.banking.services.payment_service import PaymentService
-from deus_oculus.banking.services.transaction_service import TransactionService
+from veridian.banking.account import InsufficientFundsError, InvalidAccountOperationError
+from veridian.banking.enums import AccountStatus, AccountType, TransactionStatus, TransactionType
+from veridian.banking.services.account_service import AccountNotFoundError, AccountService
+from veridian.banking.services.compliance_service import ComplianceService
+from veridian.banking.services.customer_service import CustomerNotFoundError, CustomerService, DuplicateCustomerError
+from veridian.banking.services.ledger_service import LedgerService
+from veridian.banking.services.payment_service import PaymentService
+from veridian.banking.services.transaction_service import TransactionService
 
 
 @pytest.fixture
@@ -357,7 +357,7 @@ class TestComplianceService:
         assert resolved.status == "resolved"
 
     def test_ctr_alert(self, compliance_service, transaction_service):
-        from deus_oculus.banking.transaction import Transaction
+        from veridian.banking.transaction import Transaction
 
         tx = Transaction(
             id="tx-1",

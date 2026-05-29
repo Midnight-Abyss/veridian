@@ -1,6 +1,6 @@
-# Contributing to Deus Oculus
+# Contributing to Veridian
 
-Thank you for your interest in contributing to Deus Oculus! This document provides guidelines and instructions for contributing.
+Thank you for your interest in contributing to Veridian! This document provides guidelines and instructions for contributing.
 
 ## Architecture Overview
 
@@ -52,8 +52,8 @@ Thank you for your interest in contributing to Deus Oculus! This document provid
 
 ```bash
 # Clone the repository
-git clone https://github.com/Abyssal-Genesis/deus_oculus.git
-cd deus_oculus
+git clone https://github.com/Abyssal-Genesis/veridian.git
+cd veridian
 
 # Create a virtual environment
 python -m venv .venv
@@ -88,14 +88,14 @@ pytest tests/ -v --ignore=tests/test_postgres_integration.py
 
 ```bash
 # SQLite (default, zero-config)
-python -m deus_oculus.api \
+python -m veridian.api \
   --host 127.0.0.1 \
   --port 8080 \
   --jwt-secret your-secret-here
 
 # PostgreSQL
-export DEUS_OCULUS_DB_URL="postgresql://user:pass@localhost:5432/deus_oculus"
-python -m deus_oculus.api \
+export VERIDIAN_DB_URL="postgresql://user:pass@localhost:5432/veridian"
+python -m veridian.api \
   --db-backend postgres \
   --jwt-secret your-secret-here
 
@@ -107,15 +107,15 @@ docker compose up --build
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DEUS_OCULUS_JWT_SECRET` | `dev-jwt-secret` | JWT signing key (**must** change in prod) |
-| `DEUS_OCULUS_DB_URL` | — | PostgreSQL connection string |
-| `DEUS_OCULUS_ALLOWED_TENANTS` | — | CSV of allowed tenant IDs |
-| `DEUS_OCULUS_ALLOWED_SCOPES` | — | CSV of allowed JWT scopes |
+| `VERIDIAN_JWT_SECRET` | `dev-jwt-secret` | JWT signing key (**must** change in prod) |
+| `VERIDIAN_DB_URL` | — | PostgreSQL connection string |
+| `VERIDIAN_ALLOWED_TENANTS` | — | CSV of allowed tenant IDs |
+| `VERIDIAN_ALLOWED_SCOPES` | — | CSV of allowed JWT scopes |
 
 ## Project Structure
 
 ```
-src/deus_oculus/
+src/veridian/
 ├── __init__.py          # Package exports
 ├── api.py               # HTTP handler layer
 ├── auth.py              # JWT + legacy API key authentication
@@ -149,9 +149,9 @@ docs/                    # OpenAPI spec, ADRs, deployment guides
 ### Style
 - **Line length**: 140 characters max
 - **Formatting**: `ruff format` before committing (enforced by pre-commit)
-- **Imports**: Absolute imports from `deus_oculus.*`
+- **Imports**: Absolute imports from `veridian.*`
 - **Type hints**: Required on all new functions
-- **Logging**: Use `from deus_oculus.logging import get_logger` — never `print()`
+- **Logging**: Use `from veridian.logging import get_logger` — never `print()`
 
 ### Testing
 - All new features must include tests

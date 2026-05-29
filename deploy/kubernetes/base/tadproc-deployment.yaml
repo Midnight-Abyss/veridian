@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: tadproc
-  namespace: deus-oculus
+  namespace: veridian
 spec:
   replicas: 2
   selector:
@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: tadproc
-          image: ghcr.io/example/deus-oculus-tadproc:latest
+          image: ghcr.io/example/veridian-tadproc:latest
           ports:
             - containerPort: 8080
           env:

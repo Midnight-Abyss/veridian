@@ -17,8 +17,8 @@ if str(SRC) not in sys.path:
 
 from check_perf_budget import PerfResultValidationError, validate_result_shape  # noqa: E402
 
-from deus_oculus import api as api_module  # noqa: E402
-from deus_oculus import engine as engine_module  # noqa: E402
+from veridian import api as api_module  # noqa: E402
+from veridian import engine as engine_module  # noqa: E402
 
 SCHEMA_PATH = ROOT / "contracts" / "decision-envelope.schema.json"
 EXAMPLE_PATH = ROOT / "examples" / "decision-envelope.example.json"

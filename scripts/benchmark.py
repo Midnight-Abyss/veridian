@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Performance benchmark for Deus Oculus API.
+"""Performance benchmark for Veridian API.
 
 Runs configurable concurrent load tests against the decision endpoint
 and reports latency percentiles, throughput, and error rates.
@@ -74,7 +74,7 @@ class BenchmarkReport:
         lines = [
             "",
             "═" * 60,
-            "  DEUS OCULUS PERFORMANCE BENCHMARK REPORT",
+            "  VERIDIAN PERFORMANCE BENCHMARK REPORT",
             "═" * 60,
             f"  Total Requests  : {self.total_requests}",
             f"  Successful      : {self.successful}",
@@ -185,7 +185,7 @@ def run_benchmark(config: BenchmarkConfig) -> BenchmarkReport:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Deus Oculus Performance Benchmark")
+    parser = argparse.ArgumentParser(description="Veridian Performance Benchmark")
     parser.add_argument("--url", default="http://localhost:8080", help="Base URL")
     parser.add_argument("--rps", type=int, default=50, help="Requests per second")
     parser.add_argument("--duration", type=int, default=30, help="Duration in seconds")

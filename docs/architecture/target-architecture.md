@@ -1,7 +1,7 @@
-# Deus Oculus Target Architecture (Tazama-centric)
+# Veridian Target Architecture (Tazama-centric)
 
 ## Context
-Deus Oculus uses Tazama-compatible deterministic transaction monitoring as the core decision path and layers optional AI and blockchain capabilities around it.
+Veridian uses Tazama-compatible deterministic transaction monitoring as the core decision path and layers optional AI and blockchain capabilities around it.
 
 ## Design Principles
 1. Deterministic rules remain authoritative by default.

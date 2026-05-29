@@ -5,12 +5,12 @@ from __future__ import annotations
 import pytest
 import torch
 
-from deus_oculus.ml.fraud_transformer import (
+from veridian.ml.fraud_transformer import (
     FraudFeatureTokenizer,
     FraudFormer,
     SwiGLUFFN,
 )
-from deus_oculus.ml.sparse_attention import (
+from veridian.ml.sparse_attention import (
     HybridSparseAttention,
     LinearAttention,
     SlidingWindowAttention,

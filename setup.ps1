@@ -1,5 +1,5 @@
-# Deus Oculus — One-Click Setup (Windows PowerShell)
-# Usage: irm https://raw.githubusercontent.com/Abyssal-Genesis/deus_oculus/main/setup.ps1 | iex
+# Veridian — One-Click Setup (Windows PowerShell)
+# Usage: irm https://raw.githubusercontent.com/Abyssal-Genesis/veridian/main/setup.ps1 | iex
 # Or:    .\setup.ps1
 
 $ErrorActionPreference = "Stop"
@@ -52,20 +52,20 @@ Write-Host "  ✓ Python SDK generated" -ForegroundColor Green
 
 Write-Host ""
 Write-Host "  ═══════════════════════════════════════════════" -ForegroundColor Green
-Write-Host "    ✓ Deus Oculus is ready!                      " -ForegroundColor Green
+Write-Host "    ✓ Veridian is ready!                      " -ForegroundColor Green
 Write-Host "  ═══════════════════════════════════════════════" -ForegroundColor Green
 Write-Host ""
 Write-Host "  Start the server:" -ForegroundColor White
-Write-Host "    python -m deus_oculus.api --host 0.0.0.0 --port 8080" -ForegroundColor Cyan
+Write-Host "    python -m veridian.api --host 0.0.0.0 --port 8080" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Open the dashboard:" -ForegroundColor White
 Write-Host "    http://localhost:8080" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Terminal toolkit:" -ForegroundColor White
-Write-Host "    python -m deus_oculus.toolkit" -ForegroundColor Cyan
+Write-Host "    python -m veridian.toolkit" -ForegroundColor Cyan
 Write-Host ""
 Write-Host "  Quick commands:" -ForegroundColor White
-Write-Host "    python -m deus_oculus.toolkit evaluate --score 0.78" -ForegroundColor Cyan
-Write-Host "    python -m deus_oculus.toolkit posture" -ForegroundColor Cyan
-Write-Host "    python -m deus_oculus.toolkit sign --data 'audit payload'" -ForegroundColor Cyan
+Write-Host "    python -m veridian.toolkit evaluate --score 0.78" -ForegroundColor Cyan
+Write-Host "    python -m veridian.toolkit posture" -ForegroundColor Cyan
+Write-Host "    python -m veridian.toolkit sign --data 'audit payload'" -ForegroundColor Cyan
 Write-Host ""

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from deus_oculus.webhooks import (
+from veridian.webhooks import (
     DecisionEvent,
     PayloadFormatter,
     WebhookConfig,

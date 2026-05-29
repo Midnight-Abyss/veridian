@@ -1,5 +1,5 @@
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:35:1
+  --> src\veridian\api.py:35:1
    |
 34 | # --- New modular imports ---
 35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
@@ -9,7 +9,7 @@ E402 Module level import not at top of file
    |
 
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:36:1
+  --> src\veridian\api.py:36:1
    |
 34 | # --- New modular imports ---
 35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
@@ -20,7 +20,7 @@ E402 Module level import not at top of file
    |
 
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:37:1
+  --> src\veridian\api.py:37:1
    |
 35 | from .auth import AuthContext, apply_auth_constraints, build_legacy_auth_context, decode_jwt
 36 | from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
@@ -31,7 +31,7 @@ E402 Module level import not at top of file
    |
 
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:38:1
+  --> src\veridian\api.py:38:1
    |
 36 |   from .config import ServiceConfig, check_dev_secrets, parse_args, validate_service_config
 37 |   from .engine import evaluate_with_rules
@@ -48,7 +48,7 @@ E402 Module level import not at top of file
    |
 
 E402 Module level import not at top of file
-  --> src\deus_oculus\api.py:45:1
+  --> src\veridian\api.py:45:1
    |
 43 |       json_response,
 44 |   )
@@ -71,7 +71,7 @@ E402 Module level import not at top of file
    |
 
 A002 Function argument `format` is shadowing a Python builtin
-   --> src\deus_oculus\api.py:641:31
+   --> src\veridian\api.py:641:31
     |
 639 |             self._respond_json("POST", "/v1/decisions/batch", HTTPStatus.OK, {"saved": saved, "failed": failed, "total": len(items), …
 640 |
@@ -81,7 +81,7 @@ A002 Function argument `format` is shadowing a Python builtin
     |
 
 RUF002 Docstring contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINUS)?
-   --> src\deus_oculus\defense.py:143:38
+   --> src\veridian\defense.py:143:38
     |
 141 |     @property
 142 |     def threat_score(self) -> float:
@@ -92,7 +92,7 @@ RUF002 Docstring contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MI
     |
 
 RUF003 Comment contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINUS)?
-   --> src\deus_oculus\defense.py:171:57
+   --> src\veridian\defense.py:171:57
     |
 169 | class SecurityPosture:
 170 |     """Overall security posture assessment."""
@@ -103,7 +103,7 @@ RUF003 Comment contains ambiguous `–` (EN DASH). Did you mean `-` (HYPHEN-MINU
     |
 
 RUF012 Mutable default value for class attribute
-   --> src\deus_oculus\defense.py:462:24
+   --> src\veridian\defense.py:462:24
     |
 460 |       """Computes overall security posture from threat intelligence."""
 461 |
@@ -119,23 +119,23 @@ RUF012 Mutable default value for class attribute
     |
 help: Consider initializing in `__init__` or annotating with `typing.ClassVar`
 
-F401 `deus_oculus.engine.evaluate_transaction` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:38:36
+F401 `veridian.engine.evaluate_transaction` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:38:36
    |
 36 | # ── Internal imports (graceful if not installed) ──
 37 | try:
-38 |     from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
+38 |     from veridian.engine import evaluate_transaction, evaluate_with_rules
    |                                    ^^^^^^^^^^^^^^^^^^^^
-39 |     from deus_oculus.rules import (
+39 |     from veridian.rules import (
 40 |         AmountThresholdRule,
    |
-help: Remove unused import: `deus_oculus.engine.evaluate_transaction`
+help: Remove unused import: `veridian.engine.evaluate_transaction`
 
-F401 `deus_oculus.rules.AmountThresholdRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:40:9
+F401 `veridian.rules.AmountThresholdRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:40:9
    |
-38 |     from deus_oculus.engine import evaluate_transaction, evaluate_with_rules
-39 |     from deus_oculus.rules import (
+38 |     from veridian.engine import evaluate_transaction, evaluate_with_rules
+39 |     from veridian.rules import (
 40 |         AmountThresholdRule,
    |         ^^^^^^^^^^^^^^^^^^^
 41 |         GeographicAnomalyRule,
@@ -143,10 +143,10 @@ F401 `deus_oculus.rules.AmountThresholdRule` imported but unused; consider using
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.GeographicAnomalyRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:41:9
+F401 `veridian.rules.GeographicAnomalyRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:41:9
    |
-39 |     from deus_oculus.rules import (
+39 |     from veridian.rules import (
 40 |         AmountThresholdRule,
 41 |         GeographicAnomalyRule,
    |         ^^^^^^^^^^^^^^^^^^^^^
@@ -155,8 +155,8 @@ F401 `deus_oculus.rules.GeographicAnomalyRule` imported but unused; consider usi
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.IdentityMismatchRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:42:9
+F401 `veridian.rules.IdentityMismatchRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:42:9
    |
 40 |         AmountThresholdRule,
 41 |         GeographicAnomalyRule,
@@ -167,8 +167,8 @@ F401 `deus_oculus.rules.IdentityMismatchRule` imported but unused; consider usin
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.TimePatternRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:43:9
+F401 `veridian.rules.TimePatternRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:43:9
    |
 41 |         GeographicAnomalyRule,
 42 |         IdentityMismatchRule,
@@ -179,8 +179,8 @@ F401 `deus_oculus.rules.TimePatternRule` imported but unused; consider using `im
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.TypologyAggregator` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:44:9
+F401 `veridian.rules.TypologyAggregator` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:44:9
    |
 42 |         IdentityMismatchRule,
 43 |         TimePatternRule,
@@ -191,8 +191,8 @@ F401 `deus_oculus.rules.TypologyAggregator` imported but unused; consider using 
    |
 help: Remove unused import
 
-F401 `deus_oculus.rules.VelocityRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:45:9
+F401 `veridian.rules.VelocityRule` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:45:9
    |
 43 |         TimePatternRule,
 44 |         TypologyAggregator,
@@ -203,16 +203,16 @@ F401 `deus_oculus.rules.VelocityRule` imported but unused; consider using `impor
    |
 help: Remove unused import
 
-F401 `deus_oculus.health.HealthChecker` imported but unused; consider using `importlib.util.find_spec` to test for availability
-  --> src\deus_oculus\toolkit.py:64:36
+F401 `veridian.health.HealthChecker` imported but unused; consider using `importlib.util.find_spec` to test for availability
+  --> src\veridian\toolkit.py:64:36
    |
 63 | try:
-64 |     from deus_oculus.health import HealthChecker
+64 |     from veridian.health import HealthChecker
    |                                    ^^^^^^^^^^^^^
 65 |     HAS_HEALTH = True
 66 | except ImportError:
    |
-help: Remove unused import: `deus_oculus.health.HealthChecker`
+help: Remove unused import: `veridian.health.HealthChecker`
 
 N818 Exception name `FakeLockNotAvailable` should be named with an Error suffix
     --> tests\test_api.py:1149:15
@@ -231,7 +231,7 @@ E402 Module level import not at top of file
 11 | import validate_repo as vr
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^
 12 |
-13 | from deus_oculus.engine import (
+13 | from veridian.engine import (
    |
 
 E402 Module level import not at top of file
@@ -239,7 +239,7 @@ E402 Module level import not at top of file
    |
 11 |   import validate_repo as vr
 12 |
-13 | / from deus_oculus.engine import (
+13 | / from veridian.engine import (
 14 | |     AI_FIELDS,
 15 | |     AI_MODES,
 16 | |     ALLOWED_FIELDS,

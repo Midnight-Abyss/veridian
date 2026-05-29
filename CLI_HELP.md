@@ -1,6 +1,6 @@
-# ◈ Deus Oculus — Terminal Toolkit CLI Guide
+# ◈ Veridian — Terminal Toolkit CLI Guide
 
-Deus Oculus includes a powerful, cross-platform Command Line Interface (CLI) and interactive REPL designed to run on Windows, macOS, and Linux.
+Veridian includes a powerful, cross-platform Command Line Interface (CLI) and interactive REPL designed to run on Windows, macOS, and Linux.
 
 ## How to Launch the Toolkit
 
@@ -9,13 +9,13 @@ The CLI can be launched in two modes:
 ### 1. Interactive REPL Mode
 Running the command with no arguments opens the interactive shell with custom banner and color styling:
 ```powershell
-python -m deus_oculus.toolkit
+python -m veridian.toolkit
 ```
 
 ### 2. Direct CLI Command Mode
 Execute single commands directly from your terminal:
 ```powershell
-python -m deus_oculus.toolkit <command> [options]
+python -m veridian.toolkit <command> [options]
 ```
 
 ---
@@ -28,7 +28,7 @@ python -m deus_oculus.toolkit <command> [options]
 Evaluates a single transaction against the active rules (`Velocity`, `AmountThreshold`, `GeographicAnomaly`, `TimePattern`, `IdentityMismatch`) and outputs risk score and decisions.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit evaluate --amount 15000.00 --currency USD --sender DEBTOR_AC_01 --receiver CREDITOR_AC_02
+  python -m veridian.toolkit evaluate --amount 15000.00 --currency USD --sender DEBTOR_AC_01 --receiver CREDITOR_AC_02
   ```
 - **Arguments:**
   - `--amount <float>` (Transaction amount)
@@ -40,7 +40,7 @@ Evaluates a single transaction against the active rules (`Velocity`, `AmountThre
 Processes a batch of multiple transaction payloads from a JSON file.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit batch --file path/to/transactions.json --out output_decisions.json
+  python -m veridian.toolkit batch --file path/to/transactions.json --out output_decisions.json
   ```
 - **Arguments:**
   - `--file <path>` (Path to input transactions JSON file)
@@ -50,14 +50,14 @@ Processes a batch of multiple transaction payloads from a JSON file.
 Replays historical transaction payloads stored in JSONL formats to simulate fraud decisions under current rules configurations.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit backtest --file path/to/historical.jsonl
+  python -m veridian.toolkit backtest --file path/to/historical.jsonl
   ```
 
 #### 4. `parsellm` — Semantic payload analysis using Lite-ParseLLM
 Parses complex ISO 20022 XML messaging payloads and explains transaction fraud risk signals in natural language using the 8B LLM.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit parsellm --file path/to/payload.xml
+  python -m veridian.toolkit parsellm --file path/to/payload.xml
   ```
 - **Arguments:**
   - `--file <path>` (Path to XML payload file)
@@ -72,14 +72,14 @@ Parses complex ISO 20022 XML messaging payloads and explains transaction fraud r
 Displays current system security posture score (from A+ through F), threat events count, active defense posture level, and key status.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit posture
+  python -m veridian.toolkit posture
   ```
 
 #### 5. `threat` — Simulate security threat
 Manually injects/simulates a security threat event to trigger real-time Adaptive Defense Orchestrator parameter mutations and quarantine mitigations.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit threat --type AUTH_BRUTE_FORCE --source 192.168.1.50
+  python -m veridian.toolkit threat --type AUTH_BRUTE_FORCE --source 192.168.1.50
   ```
 - **Arguments:**
   - `--type <str>` (e.g. `AUTH_BRUTE_FORCE`, `TENANT_ESCALATION`, `PAYLOAD_INJECTION`, `REPLAY_ATTACK`)
@@ -89,7 +89,7 @@ Manually injects/simulates a security threat event to trigger real-time Adaptive
 Toggles active application-level chaos simulations (e.g. memory leaks, slow database pools, network drop simulation) to test resilience.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit chaos --toggle
+  python -m veridian.toolkit chaos --toggle
   ```
 
 ---
@@ -100,7 +100,7 @@ Toggles active application-level chaos simulations (e.g. memory leaks, slow data
 Signs data payloads with a high-integrity hybrid signature consisting of classical cryptographic algorithms combined with pure Python `XMSS-lite` (Merkle tree + Winternitz OTS).
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit sign --data "transaction audit data"
+  python -m veridian.toolkit sign --data "transaction audit data"
   ```
 - **Arguments:**
   - `--data <str>` (The text content to cryptographically sign)
@@ -109,7 +109,7 @@ Signs data payloads with a high-integrity hybrid signature consisting of classic
 Verifies whether a signed cryptographic envelope is valid, authentic, and matches the correct public key and algorithms structure.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit verify --sig "<signature_hex>" --data "transaction audit data"
+  python -m veridian.toolkit verify --sig "<signature_hex>" --data "transaction audit data"
   ```
 - **Arguments:**
   - `--sig <str>` (The hex string signature)
@@ -119,7 +119,7 @@ Verifies whether a signed cryptographic envelope is valid, authentic, and matche
 Generates a SHA3-256 / SHAKE-256 quantum-resistant digest hash.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit hash --data "payload"
+  python -m veridian.toolkit hash --data "payload"
   ```
 
 ---
@@ -127,10 +127,10 @@ Generates a SHA3-256 / SHAKE-256 quantum-resistant digest hash.
 ### Group 4: Server Operations & Governance
 
 #### 10. `serve` — Launch production decision API server
-Launches the Deus Oculus ASGI/WSGI HTTP decision engine endpoint.
+Launches the Veridian ASGI/WSGI HTTP decision engine endpoint.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit serve --port 8080 --host 0.0.0.0
+  python -m veridian.toolkit serve --port 8080 --host 0.0.0.0
   ```
 - **Arguments:**
   - `--host <str>` (Default: `127.0.0.1` / containerized defaults `0.0.0.0`)
@@ -140,26 +140,26 @@ Launches the Deus Oculus ASGI/WSGI HTTP decision engine endpoint.
 Probes running servers' deep component-level health status (rule engine, db pool, rate limiter).
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit health --url http://localhost:8080
+  python -m veridian.toolkit health --url http://localhost:8080
   ```
 
 #### 12. `report` — Automated compliance report compiler
 Generates an automated, auditable compliance checklist scorecard for SOC 2 / PCI-DSS and outputs a markdown validation file.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit report --format markdown
+  python -m veridian.toolkit report --format markdown
   ```
 
 #### 13. `federate` — Threat intelligence sync
 Exports active threat profiles, quarantine actions, and blocked bad actors list to feed the cross-node federated signals system.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit federate
+  python -m veridian.toolkit federate
   ```
 
 #### 14. `status` — Show toolkit status
 Lists toolkit module availability (`Engine`, `PQC`, `Defense`, `Health`) based on environment setup.
 - **Usage:**
   ```powershell
-  python -m deus_oculus.toolkit status
+  python -m veridian.toolkit status
   ```

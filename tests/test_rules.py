@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from deus_oculus.rules import (
+from veridian.rules import (
     AmountThresholdRule,
     GeographicAnomalyRule,
     IdentityMismatchRule,
@@ -211,7 +211,7 @@ class TestEvaluateWithRulesIntegration:
     """Verify that evaluate_with_rules produces the expected response shape."""
 
     def test_response_contains_rule_analysis(self):
-        from deus_oculus.engine import evaluate_with_rules
+        from veridian.engine import evaluate_with_rules
 
         env = _envelope(det_score=0.5)
         result = evaluate_with_rules(env)
@@ -228,7 +228,7 @@ class TestEvaluateWithRulesIntegration:
         assert isinstance(ra["typologyScores"], list)
 
     def test_high_score_produces_block(self):
-        from deus_oculus.engine import evaluate_with_rules
+        from veridian.engine import evaluate_with_rules
 
         env = _envelope(
             det_score=0.95,

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from deus_oculus.defense import (
+from veridian.defense import (
     AttackPattern,
     AttackPivotEngine,
     DefenseAction,
@@ -126,7 +126,7 @@ class TestAttackPivotEngine:
 class TestDefenseMutator:
     def test_apply_block(self):
         mutator = DefenseMutator()
-        from deus_oculus.defense import DefenseMutation
+        from veridian.defense import DefenseMutation
 
         m = DefenseMutation(
             action=DefenseAction.BLOCK_SOURCE_IP,
@@ -141,7 +141,7 @@ class TestDefenseMutator:
 
     def test_auto_revert_expired(self):
         mutator = DefenseMutator()
-        from deus_oculus.defense import DefenseMutation
+        from veridian.defense import DefenseMutation
 
         m = DefenseMutation(
             action=DefenseAction.BLOCK_SOURCE_IP,
@@ -157,7 +157,7 @@ class TestDefenseMutator:
 
     def test_rate_limit_factor(self):
         mutator = DefenseMutator()
-        from deus_oculus.defense import DefenseMutation
+        from veridian.defense import DefenseMutation
 
         m = DefenseMutation(
             action=DefenseAction.TIGHTEN_RATE_LIMIT,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train a dummy ONNX model for the Deus Oculus ML Backend.
+"""Train a dummy ONNX model for the Veridian ML Backend.
 This script demonstrates how to export a scikit-learn model to ONNX for scoring.
 
 Requirements:
@@ -55,7 +55,7 @@ def main():
         f.write(onx.SerializeToString())
 
     print(f"✅ ONNX model saved to {out_path}")
-    print("Load it in Deus Oculus by setting the backend to ONNXModelBackend(model_path)")
+    print("Load it in Veridian by setting the backend to ONNXModelBackend(model_path)")
 
 
 if __name__ == "__main__":

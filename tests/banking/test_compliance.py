@@ -4,18 +4,18 @@ from decimal import Decimal
 
 import pytest
 
-from deus_oculus.banking.incident.response import (
+from veridian.banking.incident.response import (
     IncidentResponseService,
     IncidentSeverity,
     IncidentStatus,
     IncidentType,
     SecurityMonitoringService,
 )
-from deus_oculus.banking.iso20022.messaging import ISO20022Account, ISO20022MessageBuilder, ISO20022Party, ISO20022Transaction
-from deus_oculus.banking.policies.security_policy import SecurityPolicy
-from deus_oculus.banking.security.access_control import AccessControlService, Permission, Role, SegregationOfDutiesError
-from deus_oculus.banking.security.encryption import EncryptionService
-from deus_oculus.banking.vulnerability.management import (
+from veridian.banking.iso20022.messaging import ISO20022Account, ISO20022MessageBuilder, ISO20022Party, ISO20022Transaction
+from veridian.banking.policies.security_policy import SecurityPolicy
+from veridian.banking.security.access_control import AccessControlService, Permission, Role, SegregationOfDutiesError
+from veridian.banking.security.encryption import EncryptionService
+from veridian.banking.vulnerability.management import (
     VulnerabilityManagementService,
     VulnerabilitySeverity,
     VulnerabilityStatus,
@@ -44,7 +44,7 @@ class TestSecurityPolicy:
         assert len(errors) == 0
 
     def test_weak_password_policy_validation(self):
-        from deus_oculus.banking.policies.security_policy import PasswordPolicy
+        from veridian.banking.policies.security_policy import PasswordPolicy
 
         policy = SecurityPolicy(
             password=PasswordPolicy(min_length=6, mfa_required=False),

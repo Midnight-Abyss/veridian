@@ -4,7 +4,7 @@
 - **Date**: 2026-02-27
 
 ## Decision
-Tazama-compatible deterministic rule and typology evaluation remains the authoritative decision path for allow/block outcomes in the initial Deus Oculus releases.
+Tazama-compatible deterministic rule and typology evaluation remains the authoritative decision path for allow/block outcomes in the initial Veridian releases.
 
 ## Rationale
 - Supports explainability and regulator confidence.

@@ -1,4 +1,4 @@
-# ◈ Deus Oculus — Production Readiness Report
+# ◈ Veridian — Production Readiness Report
 
 **Version:** v0.6.0 "The Crucible Update"  
 **Assessed:** 2026-05-27  
@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-Deus Oculus has been fully audited, hardened, and verified. By implementing robust dynamic imports, runtime security validations, and fixing latent API bugs, we have achieved **100% compliance** across all gates of the production readiness checklist.
+Veridian has been fully audited, hardened, and verified. By implementing robust dynamic imports, runtime security validations, and fixing latent API bugs, we have achieved **100% compliance** across all gates of the production readiness checklist.
 
 | Verification Dimension | Status | Metrics / Results |
 |:---|:---:|:---|
@@ -30,7 +30,7 @@ Every identified high and medium priority blocker has been successfully patched,
 
 ### 1. Latent AttributeError in Reconciliation Service
 - **Bug:** `ReconciliationResult` lacked a `to_dict()` method, causing runtime crashes when serializing reconciliation endpoints.
-- **Fix:** Implemented a full-fidelity `to_dict()` serialization method in `ReconciliationResult` within `src/deus_oculus/banking/services/reconciliation_service.py` to recursively serialize transactions and audit chains.
+- **Fix:** Implemented a full-fidelity `to_dict()` serialization method in `ReconciliationResult` within `src/veridian/banking/services/reconciliation_service.py` to recursively serialize transactions and audit chains.
 
 ### 2. Silent Production Insecure JWT Keys
 - **Bug:** Low-security secrets (<32 bytes) were permitted silently at startup, risking cryptographic forgeability.
@@ -106,4 +106,4 @@ To verify this deployment in production:
 1. Run `python -m pytest` in CI/CD pipeline.
 2. Confirm structured JSON logs show zero startup warnings.
 3. Validate Go API health by hitting `/health` on the ledger service.
-4. Execute `deus-oculus posture` via CLI to ensure A+ posture scoring.
+4. Execute `veridian posture` via CLI to ensure A+ posture scoring.

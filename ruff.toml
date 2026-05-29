@@ -1,4 +1,4 @@
-# Ruff configuration for Deus Oculus
+# Ruff configuration for Veridian
 target-version = "py310"
 line-length = 140
 
@@ -42,7 +42,7 @@ ignore = [
 "tests/*" = ["B", "SIM"]
 
 [lint.isort]
-known-first-party = ["deus_oculus"]
+known-first-party = ["veridian"]
 
 [format]
 quote-style = "double"

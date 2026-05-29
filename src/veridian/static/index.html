@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0f1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Veridian — Fraud Intelligence Decisioning Platform">
+<link rel="manifest" href="/manifest.json">
+<title>Veridian — Fraud Intelligence</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0a0f1c;--surface:#111827;--surface2:#1e293b;--border:#1e3a5f;--primary:#3b82f6;--accent:#06b6d4;--green:#10b981;--yellow:#f59e0b;--red:#ef4444;--text:#e2e8f0;--dim:#64748b;--radius:12px;--glow:0 0 20px rgba(59,130,246,0.15)}
+body{font-family:'Inter','SF Pro',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+.app{max-width:1400px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;background:linear-gradient(135deg,var(--surface),var(--surface2));border:1px solid var(--border);border-radius:var(--radius);margin-bottom:20px;box-shadow:var(--glow)}
+header h1{font-size:1.5rem;font-weight:700;background:linear-gradient(135deg,var(--primary),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+header .version{font-size:.75rem;color:var(--dim);font-family:'JetBrains Mono',monospace}
+.status-dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;animation:pulse 2s infinite}
+.status-dot.online{background:var(--green);box-shadow:0 0 8px var(--green)}
+.status-dot.offline{background:var(--red);box-shadow:0 0 8px var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;margin-bottom:20px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:20px;transition:all .2s}
+.card:hover{border-color:var(--primary);box-shadow:var(--glow)}
+.card h3{font-size:.85rem;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px}
+.metric{font-size:2.2rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+.metric.green{color:var(--green)}.metric.yellow{color:var(--yellow)}.metric.red{color:var(--red)}.metric.blue{color:var(--primary)}
+.sub{font-size:.8rem;color:var(--dim);margin-top:4px}
+.grade-badge{display:inline-flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;font-size:1.5rem;font-weight:800;border:3px solid;font-family:'JetBrains Mono',monospace}
+.grade-A{border-color:var(--green);color:var(--green);background:rgba(16,185,129,.1)}
+.grade-B{border-color:var(--yellow);color:var(--yellow);background:rgba(245,158,11,.1)}
+.grade-C{border-color:var(--red);color:var(--red);background:rgba(239,68,68,.1)}
+.bar{height:8px;border-radius:4px;background:var(--surface2);overflow:hidden;margin-top:8px}
+.bar-fill{height:100%;border-radius:4px;transition:width .5s ease}
+table{width:100%;border-collapse:collapse;font-size:.85rem}
+th{text-align:left;padding:10px;color:var(--dim);border-bottom:1px solid var(--border);font-weight:500}
+td{padding:10px;border-bottom:1px solid rgba(30,58,95,.3)}
+.badge{padding:3px 10px;border-radius:20px;font-size:.75rem;font-weight:600}
+.badge-allow{background:rgba(16,185,129,.15);color:var(--green)}
+.badge-review{background:rgba(245,158,11,.15);color:var(--yellow)}
+.badge-block{background:rgba(239,68,68,.15);color:var(--red)}
+.eval-form{display:flex;flex-direction:column;gap:12px}
+.input-group{display:flex;flex-direction:column;gap:4px}
+.input-group label{font-size:.8rem;color:var(--dim)}
+input,select{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-size:.9rem;outline:none;transition:border .2s}
+input:focus,select:focus{border-color:var(--primary)}
+.btn{padding:12px 24px;border:none;border-radius:8px;font-weight:600;cursor:pointer;font-size:.9rem;transition:all .2s}
+.btn-primary{background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(59,130,246,.3)}
+.btn-danger{background:rgba(239,68,68,.15);color:var(--red);border:1px solid var(--red)}
+.timeline{display:flex;flex-direction:column;gap:8px;max-height:300px;overflow-y:auto}
+.timeline-item{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--surface2);border-radius:8px;font-size:.85rem}
+.timeline-icon{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.footer{text-align:center;padding:20px;color:var(--dim);font-size:.75rem}
+@media(max-width:768px){.app{padding:10px}.grid{grid-template-columns:1fr}header h1{font-size:1.2rem}.metric{font-size:1.8rem}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div>
+      <h1>◈ Veridian</h1>
+      <div class="version">Fraud Intelligence Platform v0.3.0</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="status-dot" id="serverStatus"></span>
+      <span id="serverLabel" style="font-size:.85rem">Checking...</span>
+    </div>
+  </header>
+
+  <!-- Stats Row -->
+  <div class="grid">
+    <div class="card">
+      <h3>Security Posture</h3>
+      <div style="display:flex;align-items:center;gap:16px">
+        <div class="grade-badge grade-A" id="postureGrade">A+</div>
+        <div>
+          <div class="metric green" id="postureScore">1.000</div>
+          <div class="sub">Overall defense score</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Active Threats</h3>
+      <div class="metric blue" id="activeThreats">0</div>
+      <div class="sub">Detected attack patterns</div>
+      <div class="bar"><div class="bar-fill" id="threatBar" style="width:0%;background:var(--green)"></div></div>
+    </div>
+    <div class="card">
+      <h3>Defense Mutations</h3>
+      <div class="metric yellow" id="activeMutations">0</div>
+      <div class="sub">Auto-applied defenses</div>
+    </div>
+    <div class="card">
+      <h3>Crypto Mode</h3>
+      <div class="metric" style="color:var(--accent)">HYBRID</div>
+      <div class="sub">Classical + Post-Quantum (ML-DSA-65)</div>
+    </div>
+  </div>
+
+  <!-- Evaluate + Events -->
+  <div class="grid">
+    <div class="card">
+      <h3>Quick Evaluate</h3>
+      <div class="eval-form">
+        <div class="input-group">
+          <label>Transaction ID</label>
+          <input type="text" id="txId" placeholder="tx-2026-000001">
+        </div>
+        <div class="input-group">
+          <label>Deterministic Score (0-1)</label>
+          <input type="number" id="txScore" value="0.65" min="0" max="1" step="0.01">
+        </div>
+        <div class="input-group">
+          <label>Tenant ID</label>
+          <input type="text" id="txTenant" value="demo-tenant" placeholder="tenant-id">
+        </div>
+        <button class="btn btn-primary" onclick="evaluateTransaction()">⚡ Evaluate</button>
+        <div id="evalResult" style="display:none;margin-top:8px"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Recent Decisions</h3>
+      <div class="timeline" id="timeline">
+        <div class="timeline-item" style="color:var(--dim)">No decisions yet — evaluate a transaction</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Threat Simulator -->
+  <div class="grid">
+    <div class="card" style="grid-column:1/-1">
+      <h3>🛡️ Threat Simulation & Adaptive Defense</h3>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+        <select id="threatType" style="flex:1;min-width:200px">
+          <option value="auth_failure">Auth Failure</option>
+          <option value="auth_brute_force">Brute Force</option>
+          <option value="payload_injection">Payload Injection</option>
+          <option value="rate_limit_hit">Rate Limit Hit</option>
+          <option value="replay_attack">Replay Attack</option>
+          <option value="tenant_escalation">Tenant Escalation</option>
+          <option value="path_traversal">Path Traversal</option>
+        </select>
+        <input type="text" id="threatIp" value="192.168.1.100" placeholder="Source IP" style="width:160px">
+        <input type="number" id="threatCount" value="10" min="1" max="50" style="width:80px">
+        <button class="btn btn-danger" onclick="simulateThreat()">🔴 Simulate Attack</button>
+      </div>
+      <table>
+        <thead><tr><th>Action</th><th>Reason</th><th>Expires</th></tr></thead>
+        <tbody id="mutationTable"><tr><td colspan="3" style="color:var(--dim)">No active mutations</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="footer">
+    Veridian v0.3.0 • Post-Quantum Secured • Adaptive Defense Active<br>
+    Installable as app on iOS, Android, Windows, macOS, Linux
+  </div>
+</div>
+
+<script>
+const API = location.origin;
+const state = {decisions: [], mutations: [], posture: {score:1, grade:'A+', activeThreats:0, activeMutations:0}};
+
+async function checkServer() {
+  const dot = document.getElementById('serverStatus');
+  const label = document.getElementById('serverLabel');
+  try {
+    const r = await fetch(API + '/health', {signal: AbortSignal.timeout(3000)});
+    if (r.ok) { dot.className = 'status-dot online'; label.textContent = 'Online'; return true; }
+  } catch(e) {}
+  dot.className = 'status-dot offline'; label.textContent = 'Offline';
+  return false;
+}
+
+function updatePosture(p) {
+  state.posture = p;
+  document.getElementById('postureScore').textContent = p.score.toFixed(3);
+  document.getElementById('postureGrade').textContent = p.grade;
+  document.getElementById('activeThreats').textContent = p.activeThreats || 0;
+  document.getElementById('activeMutations').textContent = p.activeMutations || 0;
+  const gb = document.getElementById('postureGrade');
+  gb.className = 'grade-badge ' + (p.score >= .8 ? 'grade-A' : p.score >= .6 ? 'grade-B' : 'grade-C');
+  const bar = document.getElementById('threatBar');
+  const pct = Math.min(100, (p.activeThreats || 0) * 20);
+  bar.style.width = pct + '%';
+  bar.style.background = pct > 60 ? 'var(--red)' : pct > 30 ? 'var(--yellow)' : 'var(--green)';
+}
+
+function decisionBadge(d) {
+  return `<span class="badge badge-${d}">${d.toUpperCase()}</span>`;
+}
+
+function addDecision(tx) {
+  state.decisions.unshift(tx);
+  if (state.decisions.length > 20) state.decisions.pop();
+  const tl = document.getElementById('timeline');
+  tl.innerHTML = state.decisions.map(d => {
+    const col = d.decision === 'allow' ? 'var(--green)' : d.decision === 'review' ? 'var(--yellow)' : 'var(--red)';
+    return `<div class="timeline-item"><div class="timeline-icon" style="background:${col}"></div>${d.id} ${decisionBadge(d.decision)} <span style="color:var(--dim);margin-left:auto">${d.score}</span></div>`;
+  }).join('');
+}
+
+async function evaluateTransaction() {
+  const txId = document.getElementById('txId').value || 'tx-' + Date.now();
+  const score = parseFloat(document.getElementById('txScore').value);
+  const tenant = document.getElementById('txTenant').value || 'demo';
+  const res = document.getElementById('evalResult');
+
+  // Try server first, fallback to local evaluation
+  let decision;
+  const online = await checkServer();
+  if (online) {
+    try {
+      const r = await fetch(API + '/v1/decisions', {
+        method: 'POST', headers: {'Content-Type': 'application/json', 'X-Tenant-Id': tenant},
+        body: JSON.stringify({transactionId: txId, timestamp: new Date().toISOString(), deterministicScore: score,
+          typologies: [{name: 'rapid-transfers', score: 0.7}],
+          ruleSignals: [{ruleId: 'velocity-24h', triggered: score > 0.6, weight: 0.6}]})
+      });
+      const data = await r.json();
+      decision = data.finalDecision || data.deterministicDecision || (score > 0.8 ? 'block' : score > 0.5 ? 'review' : 'allow');
+    } catch(e) {
+      decision = score > 0.8 ? 'block' : score > 0.5 ? 'review' : 'allow';
+    }
+  } else {
+    decision = score > 0.8 ? 'block' : score > 0.5 ? 'review' : 'allow';
+  }
+
+  res.style.display = 'block';
+  res.innerHTML = `<div style="padding:12px;background:var(--surface2);border-radius:8px">${decisionBadge(decision)} <strong>${txId}</strong> (score: ${score})</div>`;
+  addDecision({id: txId, decision, score});
+}
+
+function simulateThreat() {
+  const type = document.getElementById('threatType').value;
+  const ip = document.getElementById('threatIp').value;
+  const count = parseInt(document.getElementById('threatCount').value);
+
+  // Simulate defense mutations locally
+  const actions = {
+    auth_brute_force: ['BLOCK_SOURCE', 'REQUIRE_STRONGER_AUTH', 'ESCALATE_ALERT'],
+    payload_injection: ['BLOCK_SOURCE', 'ENABLE_DEEP_INSPECTION', 'ESCALATE_ALERT'],
+    rate_limit_hit: ['TIGHTEN_RATE_LIMIT'],
+    auth_failure: ['REQUIRE_STRONGER_AUTH'],
+    replay_attack: ['ROTATE_KEYS', 'ESCALATE_ALERT'],
+    tenant_escalation: ['QUARANTINE_TENANT', 'BLOCK_SOURCE', 'ESCALATE_ALERT'],
+    path_traversal: ['BLOCK_SOURCE', 'ENABLE_DEEP_INSPECTION'],
+  };
+
+  const newMutations = (actions[type] || ['INCREASE_LOGGING']).map(a => ({
+    action: a, reason: `${type} from ${ip} (${count} events)`,
+    expires: new Date(Date.now() + 3600000).toLocaleTimeString()
+  }));
+  state.mutations = [...newMutations, ...state.mutations].slice(0, 10);
+
+  const tb = document.getElementById('mutationTable');
+  tb.innerHTML = state.mutations.map(m =>
+    `<tr><td><span class="badge badge-block">${m.action}</span></td><td>${m.reason}</td><td>${m.expires}</td></tr>`
+  ).join('');
+
+  const threatCount = Math.min(5, state.mutations.length);
+  updatePosture({
+    score: Math.max(0.3, 1 - threatCount * 0.1),
+    grade: threatCount < 2 ? 'A' : threatCount < 4 ? 'B' : 'C',
+    activeThreats: threatCount,
+    activeMutations: state.mutations.length,
+  });
+}
+
+// Init
+checkServer();
+setInterval(checkServer, 15000);
+</script>
+</body>
+</html>

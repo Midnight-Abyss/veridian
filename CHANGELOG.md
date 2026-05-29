@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Deus Oculus are documented in this file.
+All notable changes to Veridian are documented in this file.
 
 ## [0.6.0] — 2026-05-19 — THE CRUCIBLE UPDATE
 
@@ -11,7 +11,7 @@ All notable changes to Deus Oculus are documented in this file.
 - **Feature Attribution Explainer (XAI):** `FeatureAttributionExplainer` computes per-feature Z-scores against training distribution (loaded from `models/fraud_model.meta.json`). Generates dynamic, human-readable reasons: *"Extreme anomaly in peak typology risk score: 0.990 (9.4σ above training baseline)"*. Built into every `AIAdvisoryService.score()` call.
 - **Drift Detection:** If mean |Z| across all features exceeds 2.5σ, flags `drift_detected=True` in `AdvisoryOutput` and logs `model_drift_warning` for DevOps alerting.
 - **AI Circuit Breaker:** `AICircuitBreaker` maintains a 100-transaction rolling window. If mean `risk_score` exceeds 0.35, trips the breaker, routes all subsequent calls to `HeuristicModelBackend`, and logs `circuit_breaker_tripped` with alert `MODEL_POISONING_OR_DRIFT_SUSPECTED`. Auto-resets after 50 sustained clean calls. GATED mode never influences decisions when breaker is active.
-- **XMSS-lite (`src/deus_oculus/xmss_lite.py`):** Pure-Python Winternitz OTS + Merkle tree (height=8). Genuine quantum-resistant math. Zero external dependencies. Signs/verifies using SHA3-256. 256 OTS slots per keypair. Binary serialization with `XMSS` magic header for tamper detection.
+- **XMSS-lite (`src/veridian/xmss_lite.py`):** Pure-Python Winternitz OTS + Merkle tree (height=8). Genuine quantum-resistant math. Zero external dependencies. Signs/verifies using SHA3-256. 256 OTS slots per keypair. Binary serialization with `XMSS` magic header for tamper detection.
 - **`NativeHashPQCBackend`:** `CryptoOrchestrator` now prefers `NativeHashPQCBackend` (XMSS-lite) over `SimulatedPQCBackend` when `liboqs` is unavailable. `is_production_pqc` is now `True` on Windows. New `pqc_backend_name` property reports active backend.
 
 ### Changed

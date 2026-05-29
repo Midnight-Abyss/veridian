@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "veridian.fullname" . }}
+  labels:
+    {{- include "veridian.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "veridian.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "veridian.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "veridian.serviceAccountName" . }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.targetPort }}
+              protocol: TCP
+          env:
+            - name: VERIDIAN_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "veridian.fullname" . }}-secrets
+                  key: jwt-secret
+            {{- if .Values.secrets.dbUrl }}
+            - name: VERIDIAN_DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "veridian.fullname" . }}-secrets
+                  key: db-url
+            {{- end }}
+            {{- if .Values.secrets.redisUrl }}
+            - name: VERIDIAN_REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "veridian.fullname" . }}-secrets
+                  key: redis-url
+            {{- end }}
+          args:
+            - "--host=0.0.0.0"
+            - "--port={{ .Values.service.targetPort }}"
+            - "--db-backend={{ .Values.config.dbBackend }}"
+            - "--rate-limit-per-minute={{ .Values.config.rateLimitPerMinute }}"
+            - "--jwt-issuer={{ .Values.config.jwtIssuer }}"
+            - "--jwt-audience={{ .Values.config.jwtAudience }}"
+            {{- if .Values.config.allowAuditRead }}
+            - "--allow-audit-read"
+            {{- end }}
+          {{- with .Values.probes.liveness }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.probes.readiness }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- if .Values.persistence.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          {{- end }}
+      {{- if .Values.persistence.enabled }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "veridian.fullname" . }}-data
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

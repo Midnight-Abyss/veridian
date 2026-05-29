@@ -1,3 +1,3 @@
-from .client import DeusOculusClient
+from .client import VeridianClient
 
-__all__ = ["DeusOculusClient"]
+__all__ = ["VeridianClient"]

@@ -1,6 +1,6 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-namespace: deus-oculus
+namespace: veridian
 resources:
   - namespace.yaml
   - api-deployment.yaml
@@ -8,5 +8,5 @@ resources:
   - ai-scorer-deployment.yaml
   - ai-scorer-service.yaml
 commonLabels:
-  app.kubernetes.io/part-of: deus-oculus
+  app.kubernetes.io/part-of: veridian
   app.kubernetes.io/managed-by: kustomize

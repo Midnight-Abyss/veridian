@@ -43,10 +43,10 @@ def build_jwt(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate an HS256 JWT for Deus Oculus local/CI use")
+    parser = argparse.ArgumentParser(description="Generate an HS256 JWT for Veridian local/CI use")
     parser.add_argument("--secret", required=True)
-    parser.add_argument("--issuer", default="deus-oculus")
-    parser.add_argument("--audience", default="deus-oculus-api")
+    parser.add_argument("--issuer", default="veridian")
+    parser.add_argument("--audience", default="veridian-api")
     parser.add_argument("--subject", default="tester")
     parser.add_argument("--expires-in", type=int, default=3600)
     parser.add_argument("--scopes", default="decisions:write")

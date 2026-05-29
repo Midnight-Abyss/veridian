@@ -1,7 +1,7 @@
 ============================= test session starts =============================
 platform win32 -- Python 3.13.7, pytest-9.0.2, pluggy-1.6.0 -- C:\Python313\python.exe
 cachedir: .pytest_cache
-rootdir: C:\Users\MOHIT KARMAKAR\deus_oculus
+rootdir: C:\Users\MOHIT KARMAKAR\veridian
 configfile: pyproject.toml
 plugins: anyio-4.10.0, cov-7.1.0
 collecting ... collected 68 items
@@ -96,7 +96,7 @@ openapi = {'components': {'schemas': {'DecisionEnvelopeRequest': {'$ref': '../..
     def validate_auth_configuration_safety(openapi: dict[str, Any]) -> None:
 >       api_module._validate_service_config(api_module.ServiceConfig())
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-E       AttributeError: module 'deus_oculus.api' has no attribute '_validate_service_config'. Did you mean: 'validate_service_config'?
+E       AttributeError: module 'veridian.api' has no attribute '_validate_service_config'. Did you mean: 'validate_service_config'?
 
 scripts\validate_repo.py:440: AttributeError
 _ RepositoryBehaviorTests.test_sqlite_duplicate_conflict_returns_existing_response _

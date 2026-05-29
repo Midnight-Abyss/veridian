@@ -10,7 +10,7 @@
 # Memory Flow
 - Protect dynamic memory flow. Do NOT access or use memory from previous chats unless the user specifically asks for it.
 
-# Deus Oculus Workspace Rules
+# Veridian Workspace Rules
 - **Stack**: Python 3.10+, Docker, Make.
 - **Architecture Goal**: Refactoring from monolith to modular components, standard crypto libraries, robust rule-processing, CI/CD, and containerization.
 - **Workflow**:

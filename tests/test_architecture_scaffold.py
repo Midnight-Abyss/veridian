@@ -1,6 +1,6 @@
 import unittest
 
-from deus_oculus.architecture import DecisionEnvelope, DecisionOrchestrator
+from veridian.architecture import DecisionEnvelope, DecisionOrchestrator
 
 
 class ArchitectureScaffoldTests(unittest.TestCase):

@@ -186,7 +186,7 @@ def train(
     token_loss_weight: float = 0.4,
     output_dir: Path = MODELS,
 ) -> dict:
-    from deus_oculus.ml.fraud_transformer import FraudFormer
+    from veridian.ml.fraud_transformer import FraudFormer
 
     output_dir.mkdir(parents=True, exist_ok=True)
     device = torch.device("cpu")

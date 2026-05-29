@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import validate_repo as vr  # noqa: E402
 
-from deus_oculus import api as api_module  # noqa: E402
+from veridian import api as api_module  # noqa: E402
 
 
 class ValidateRepoSchemaTests(unittest.TestCase):

@@ -16,7 +16,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from deus_oculus.api import (
+from veridian.api import (
     PostgresDecisionRepository,
     RepositoryConflictError,
     RepositoryTransientError,
@@ -66,8 +66,8 @@ def create_server_for_repo(repo, secret: str):
         port=0,
         db_path="unused.db",
         jwt_secret=secret,
-        jwt_issuer="deus-oculus",
-        jwt_audience="deus-oculus-api",
+        jwt_issuer="veridian",
+        jwt_audience="veridian-api",
         rate_limit_per_minute=500,
     )
     return ThreadingHTTPServer((config.host, config.port), make_handler(repo, config))
@@ -78,8 +78,8 @@ class ApiTests(unittest.TestCase):
         self.tempdir = tempfile.TemporaryDirectory()
         db_path = str(Path(self.tempdir.name) / "decisions.db")
         self.jwt_secret = "test-secret-for-jwt-signing-that-is-32-bytes"
-        self.jwt_issuer = "deus-oculus"
-        self.jwt_audience = "deus-oculus-api"
+        self.jwt_issuer = "veridian"
+        self.jwt_audience = "veridian-api"
         self.tenant = "bank-a"
         self.server = create_server(
             ServiceConfig(
@@ -211,8 +211,8 @@ class ApiTests(unittest.TestCase):
                     port=0,
                     db_path=str(Path(td) / "rl.db"),
                     jwt_secret=secret,
-                    jwt_issuer="deus-oculus",
-                    jwt_audience="deus-oculus-api",
+                    jwt_issuer="veridian",
+                    jwt_audience="veridian-api",
                     rate_limit_per_minute=1,
                 )
             )
@@ -220,7 +220,7 @@ class ApiTests(unittest.TestCase):
             t.start()
             host, port = limited_server.server_address  # type: ignore[misc]
             base = f"http://{host}:{port}"  # type: ignore[str-bytes-safe]
-            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+            token = build_jwt(secret, "veridian", "veridian-api", ["decisions:write"], ["bank-a"])
             payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
             headers = {
                 "Content-Type": "application/json",
@@ -398,7 +398,7 @@ class ApiTests(unittest.TestCase):
                 req = Request(
                     self.base_url + request_path,
                     headers={
-                        "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'deus-oculus', 'deus-oculus-api', ['decisions:read', 'audit:read'], ['bank-a'])}",
+                        "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'veridian', 'veridian-api', ['decisions:read', 'audit:read'], ['bank-a'])}",
                         "X-Tenant-Id": "bank-a",
                     },
                     method="GET",
@@ -583,7 +583,7 @@ class ApiTests(unittest.TestCase):
         with urlopen(req) as resp:
             text = resp.read().decode("utf-8")
             headers = dict(resp.headers)
-        self.assertIn("deus_oculus_http_requests_total", text)
+        self.assertIn("veridian_http_requests_total", text)
         self.assertEqual(headers.get("Content-Type"), "text/plain; version=0.0.4")
 
     def test_unauthorized(self):
@@ -652,7 +652,7 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'deus-oculus', 'deus-oculus-api', ['decisions:write'], ['bank-a'])}",
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'veridian', 'veridian-api', ['decisions:write'], ['bank-a'])}",
                 "X-Tenant-Id": "bank-a",
             },
             method="POST",
@@ -673,7 +673,7 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'deus-oculus', 'deus-oculus-api', ['decisions:write'], ['bank-a'])}",
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'veridian', 'veridian-api', ['decisions:write'], ['bank-a'])}",
                 "X-Tenant-Id": "bank-a",
             },
             method="POST",
@@ -687,7 +687,7 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'deus-oculus', 'deus-oculus-api', ['decisions:write'], ['bank-a'])}",
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'veridian', 'veridian-api', ['decisions:write'], ['bank-a'])}",
                 "X-Tenant-Id": "bank-z",
             },
             method="POST",
@@ -710,7 +710,7 @@ class ApiTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'deus-oculus', 'deus-oculus-api', ['decisions:write'], ['bank-a'])}",
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'veridian', 'veridian-api', ['decisions:write'], ['bank-a'])}",
                 "X-Tenant-Id": "bank-a",
             },
             method="POST",
@@ -729,7 +729,7 @@ class ApiTests(unittest.TestCase):
         req = Request(
             self.base_url + "/v1/audit/recent?limit=10",
             headers={
-                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'deus-oculus', 'deus-oculus-api', ['decisions:write'], ['bank-a'])}",
+                "Authorization": f"Bearer {build_jwt(self.jwt_secret, 'veridian', 'veridian-api', ['decisions:write'], ['bank-a'])}",
                 "X-Tenant-Id": "bank-a",
             },
             method="GET",
@@ -1346,7 +1346,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
             data=json.dumps(payload).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
-                "Authorization": f"Bearer {build_jwt('repo-test-secret-that-is-at-least-32-bytes-long', 'deus-oculus', 'deus-oculus-api', ['decisions:write'], ['bank-a'])}",
+                "Authorization": f"Bearer {build_jwt('repo-test-secret-that-is-at-least-32-bytes-long', 'veridian', 'veridian-api', ['decisions:write'], ['bank-a'])}",
                 "X-Tenant-Id": "bank-a",
             },
             method="POST",
@@ -1374,7 +1374,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
             base = f"http://{host}:{port}"  # type: ignore[str-bytes-safe]
 
             payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
-            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write", "audit:read"], ["bank-a"])
+            token = build_jwt(secret, "veridian", "veridian-api", ["decisions:write", "audit:read"], ["bank-a"])
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
             start = threading.Barrier(2)
             results: list[dict] = []
@@ -1455,7 +1455,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
         host, port = server.server_address
         base_url = f"http://{host}:{port}"
         token = build_jwt(
-            "repo-conflict-secret-that-is-at-least-32-bytes-long", "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"]
+            "repo-conflict-secret-that-is-at-least-32-bytes-long", "veridian", "veridian-api", ["decisions:write"], ["bank-a"]
         )
 
         try:
@@ -1518,7 +1518,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
         base = f"http://{host}:{port}"
 
         payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
-        token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+        token = build_jwt(secret, "veridian", "veridian-api", ["decisions:write"], ["bank-a"])
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
         first_req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
         second_req = Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")
@@ -1553,7 +1553,7 @@ class ApiRateLimitTests(unittest.TestCase):
             base = f"http://{host}:{port}"  # type: ignore[str-bytes-safe]
 
             payload = json.loads(EXAMPLE_PATH.read_text(encoding="utf-8"))
-            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+            token = build_jwt(secret, "veridian", "veridian-api", ["decisions:write"], ["bank-a"])
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
             with urlopen(Request(base + "/v1/decisions", data=json.dumps(payload).encode(), headers=headers, method="POST")):
                 pass
@@ -1688,7 +1688,7 @@ class ApiRateLimitTests(unittest.TestCase):
             host, port = server.server_address  # type: ignore[misc]
             base = f"http://{host}:{port}"  # type: ignore[str-bytes-safe]
 
-            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+            token = build_jwt(secret, "veridian", "veridian-api", ["decisions:write"], ["bank-a"])
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
             start = threading.Barrier(concurrent_requests)
             statuses: list[int] = []
@@ -1750,7 +1750,7 @@ class ApiRateLimitTests(unittest.TestCase):
                 host, port = server.server_address  # type: ignore[misc]
                 base = f"http://{host}:{port}"  # type: ignore[str-bytes-safe]
 
-                token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+                token = build_jwt(secret, "veridian", "veridian-api", ["decisions:write"], ["bank-a"])
                 headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
                 start = threading.Barrier(concurrent_requests)
                 statuses: list[int] = []
@@ -1807,7 +1807,7 @@ class ApiRateLimitTests(unittest.TestCase):
                 host, port = server.server_address  # type: ignore[misc]
                 base = f"http://{host}:{port}"  # type: ignore[str-bytes-safe]
 
-                token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+                token = build_jwt(secret, "veridian", "veridian-api", ["decisions:write"], ["bank-a"])
                 headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
                 start = threading.Barrier(concurrent_requests)
                 statuses: list[int] = []
@@ -1862,7 +1862,7 @@ class ApiRateLimitTests(unittest.TestCase):
             host, port = server.server_address  # type: ignore[misc]
             base = f"http://{host}:{port}"  # type: ignore[str-bytes-safe]
 
-            token = build_jwt(secret, "deus-oculus", "deus-oculus-api", ["decisions:write"], ["bank-a"])
+            token = build_jwt(secret, "veridian", "veridian-api", ["decisions:write"], ["bank-a"])
             headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}", "X-Tenant-Id": "bank-a"}
             start = threading.Barrier(concurrent_requests)
             statuses: list[int] = []
@@ -1898,15 +1898,15 @@ class ApiRateLimitTests(unittest.TestCase):
                 metrics_body = resp.read().decode("utf-8")
 
             self.assertIn(
-                f'deus_oculus_http_requests_total{{method="POST",path="/v1/decisions",status="200"}} {accepted}',
+                f'veridian_http_requests_total{{method="POST",path="/v1/decisions",status="200"}} {accepted}',
                 metrics_body,
             )
             self.assertIn(
-                f'deus_oculus_http_requests_total{{method="POST",path="/v1/decisions",status="429"}} {rejected}',
+                f'veridian_http_requests_total{{method="POST",path="/v1/decisions",status="429"}} {rejected}',
                 metrics_body,
             )
             self.assertIn(
-                f'deus_oculus_http_request_duration_seconds_count{{method="POST",path="/v1/decisions"}} {concurrent_requests}',
+                f'veridian_http_request_duration_seconds_count{{method="POST",path="/v1/decisions"}} {concurrent_requests}',
                 metrics_body,
             )
 
@@ -1921,7 +1921,7 @@ if __name__ == "__main__":
 
 class RepositoryConfigTests(unittest.TestCase):
     def test_postgres_backend_requires_db_url(self):
-        from deus_oculus.api import ServiceConfig, create_repository
+        from veridian.api import ServiceConfig, create_repository
 
         with self.assertRaises(RuntimeError):
             create_repository(ServiceConfig(db_backend="postgres", db_url=""))
@@ -1978,7 +1978,7 @@ class RepositoryConfigTests(unittest.TestCase):
 class ApiConfigParsingTests(unittest.TestCase):
     def test_parse_args_reads_auth_constraints_from_cli(self):
         argv = [
-            "deus-oculus-api",
+            "veridian-api",
             "--allowed-tenants",
             "bank-a,bank-b",
             "--allowed-scopes",
@@ -2003,15 +2003,15 @@ class ApiConfigParsingTests(unittest.TestCase):
 
     def test_parse_args_reads_auth_constraints_from_environment(self):
         env = {
-            "DEUS_OCULUS_ALLOWED_TENANTS": "bank-a,bank-b",
-            "DEUS_OCULUS_ALLOWED_SCOPES": "decisions:read,decisions:write",
-            "DEUS_OCULUS_ALLOW_AUDIT_READ": "false",
-            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_TENANTS": "bank-a",
-            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_SCOPES": "decisions:read",
-            "DEUS_OCULUS_LEGACY_API_KEY_ALLOWED_ENDPOINTS": "GET /v1/decisions/recent",
+            "VERIDIAN_ALLOWED_TENANTS": "bank-a,bank-b",
+            "VERIDIAN_ALLOWED_SCOPES": "decisions:read,decisions:write",
+            "VERIDIAN_ALLOW_AUDIT_READ": "false",
+            "VERIDIAN_LEGACY_API_KEY_ALLOWED_TENANTS": "bank-a",
+            "VERIDIAN_LEGACY_API_KEY_ALLOWED_SCOPES": "decisions:read",
+            "VERIDIAN_LEGACY_API_KEY_ALLOWED_ENDPOINTS": "GET /v1/decisions/recent",
         }
         with patch.dict(os.environ, env, clear=False):
-            with patch.object(sys, "argv", ["deus-oculus-api"]):
+            with patch.object(sys, "argv", ["veridian-api"]):
                 config = parse_args()
 
         self.assertEqual(config.allowed_tenants, ("bank-a", "bank-b"))

@@ -5,7 +5,7 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler
 from unittest.mock import MagicMock
 
-from deus_oculus.middleware import (
+from veridian.middleware import (
     CORSConfig,
     apply_cors_headers,
     handle_cors_preflight,

@@ -1,6 +1,6 @@
 # TLS / HTTPS Deployment Guide
 
-Deus Oculus runs on plain HTTP (port 8080). In production, **always** terminate
+Veridian runs on plain HTTP (port 8080). In production, **always** terminate
 TLS at a reverse proxy in front of the API.
 
 ---
@@ -19,7 +19,7 @@ api.your-domain.com {
         health_interval 15s
     }
     log {
-        output file /var/log/caddy/deus-oculus.log
+        output file /var/log/caddy/veridian.log
         format json
     }
 }
@@ -34,7 +34,7 @@ sudo systemctl restart caddy
 ## Option 2: Nginx
 
 ```nginx
-# /etc/nginx/conf.d/deus-oculus.conf
+# /etc/nginx/conf.d/veridian.conf
 server {
     listen 443 ssl http2;
     server_name api.your-domain.com;
@@ -96,7 +96,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./acme.json:/acme.json
 
-  deus-oculus:
+  veridian:
     labels:
       - "traefik.http.routers.api.rule=Host(`api.your-domain.com`)"
       - "traefik.http.routers.api.tls.certresolver=le"
@@ -111,15 +111,15 @@ services:
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: deus-oculus-api
-  namespace: deus-oculus
+  name: veridian-api
+  namespace: veridian
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-prod
 spec:
   tls:
     - hosts:
         - api.your-domain.com
-      secretName: deus-oculus-tls
+      secretName: veridian-tls
   rules:
     - host: api.your-domain.com
       http:
@@ -128,7 +128,7 @@ spec:
             pathType: Prefix
             backend:
               service:
-                name: deus-oculus-api
+                name: veridian-api
                 port:
                   number: 80
 ```

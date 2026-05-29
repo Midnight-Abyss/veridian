@@ -2,13 +2,13 @@ import json
 import os
 import tempfile
 
-from deus_oculus.backtest import BacktestEngine
-from deus_oculus.chaos import ChaosExperiment, ChaosMonkey
-from deus_oculus.compliance import ComplianceReportGenerator
-from deus_oculus.datalake import DataLakeExporter
-from deus_oculus.defense import ThreatEvent, ThreatType
-from deus_oculus.federation import FederationAdapter, SignalSeverity
-from deus_oculus.webhooks import DecisionEvent, PayloadFormatter, WebhookFormat
+from veridian.backtest import BacktestEngine
+from veridian.chaos import ChaosExperiment, ChaosMonkey
+from veridian.compliance import ComplianceReportGenerator
+from veridian.datalake import DataLakeExporter
+from veridian.defense import ThreatEvent, ThreatType
+from veridian.federation import FederationAdapter, SignalSeverity
+from veridian.webhooks import DecisionEvent, PayloadFormatter, WebhookFormat
 
 
 def test_federation_adapter():

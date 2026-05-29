@@ -1,8 +1,8 @@
-# Deus Oculus — Hardened Banking System
+# Veridian — Hardened Banking System
 
 ## Architecture Overview
 
-This project implements a formally verified, production-grade banking system integrated with the Deus Oculus fraud intelligence platform.
+This project implements a formally verified, production-grade banking system integrated with the Veridian fraud intelligence platform.
 
 ### Formal Verification (TLA+)
 
@@ -19,7 +19,7 @@ Three TLA+ specifications formally verify core banking invariants:
 ```
 cmd/
   bank/              — Banking REST API server
-  deus-oculus/       — Fraud intelligence CLI
+  veridian/       — Fraud intelligence CLI
 internal/
   banking/
     domain/          — Account, Transaction models with invariants
@@ -69,19 +69,19 @@ docker compose up --build
 
 ```bash
 # Evaluate transaction
-deus-oculus evaluate --score 0.85 --amount 50000
+veridian evaluate --score 0.85 --amount 50000
 
 # Sign audit payload
-deus-oculus sign --data "audit payload" --mode hybrid
+veridian sign --data "audit payload" --mode hybrid
 
 # Check security posture
-deus-oculus posture
+veridian posture
 
 # Simulate threat
-deus-oculus threat --type auth_brute_force --count 15
+veridian threat --type auth_brute_force --count 15
 
 # Check API health
-deus-oculus health --url http://localhost:8080
+veridian health --url http://localhost:8080
 ```
 
 ### API Endpoints

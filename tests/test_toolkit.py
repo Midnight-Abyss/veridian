@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from unittest.mock import patch
 
-from deus_oculus.toolkit import (
+from veridian.toolkit import (
     COMMANDS,
     cmd_evaluate,
     cmd_hash,
@@ -86,7 +86,7 @@ class TestToolkitCommands:
         assert expected == set(COMMANDS.keys())
 
     def test_parsellm_default(self, capsys):
-        from deus_oculus.toolkit import cmd_parsellm
+        from veridian.toolkit import cmd_parsellm
         cmd_parsellm([])
         output = capsys.readouterr().out
         assert "Lite-ParseLLM Semantic Parsing" in output

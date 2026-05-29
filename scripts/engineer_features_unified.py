@@ -8,7 +8,7 @@ Supports:
 - creditcard.csv format (V1-V28, Amount, Class)
 - credit-card-fraud format (amt, category, lat/long, is_fraud, etc.)
 
-Maps raw transaction features to the Deus Oculus 7-feature schema:
+Maps raw transaction features to the Veridian 7-feature schema:
 - deterministic_score
 - typology_count
 - rule_signal_count

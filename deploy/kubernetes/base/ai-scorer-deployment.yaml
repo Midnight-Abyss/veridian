@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ai-scorer
-  namespace: deus-oculus
+  namespace: veridian
 spec:
   replicas: 2
   selector:
@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: ai-scorer
-          image: ghcr.io/example/deus-oculus-ai-scorer:latest
+          image: ghcr.io/example/veridian-ai-scorer:latest
           ports:
             - containerPort: 8090
           env:

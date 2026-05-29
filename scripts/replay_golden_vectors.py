@@ -13,7 +13,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from deus_oculus.engine import evaluate_transaction  # noqa: E402
+from veridian.engine import evaluate_transaction  # noqa: E402
 
 
 class GoldenVectorError(ValueError):

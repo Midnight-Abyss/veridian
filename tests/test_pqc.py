@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from deus_oculus.pqc import (
+from veridian.pqc import (
     CryptoOrchestrator,
     HashAlgorithm,
     HybridMode,

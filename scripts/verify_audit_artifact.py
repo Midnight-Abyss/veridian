@@ -13,7 +13,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from deus_oculus.engine import canonical_json_hash, evaluate_transaction  # noqa: E402
+from veridian.engine import canonical_json_hash, evaluate_transaction  # noqa: E402
 
 
 class AuditVerificationError(ValueError):

@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "deus-oculus"
+name = "veridian"
 version = "0.4.0"
-description = "Deus Oculus fraud-intelligence decisioning platform"
+description = "Veridian fraud-intelligence decisioning platform"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 dependencies = [
@@ -35,12 +35,12 @@ dev = [
 ]
 
 [project.scripts]
-deus-oculus = "deus_oculus.toolkit:main"
-deus-oculus-eval = "deus_oculus.cli:main"
-deus-oculus-server = "deus_oculus.asgi:run"
-deus-bank-server = "deus_oculus.server_app:main"
-deus-bank-officer = "deus_oculus.officer_app:main"
-deus-bank-customer = "deus_oculus.customer_app:main"
+veridian = "veridian.toolkit:main"
+veridian-eval = "veridian.cli:main"
+veridian-server = "veridian.asgi:run"
+veridian-bank-server = "veridian.server_app:main"
+veridian-bank-officer = "veridian.officer_app:main"
+veridian-bank-customer = "veridian.customer_app:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -49,7 +49,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-deus_oculus = ["static/*"]
+veridian = ["static/*"]
 
 [tool.pyright]
 pythonPath = "C:\\Python313\\python.exe"

@@ -6,7 +6,7 @@ import json
 from io import BytesIO
 from unittest.mock import MagicMock
 
-from deus_oculus.validation import RequestValidator, ValidationError
+from veridian.validation import RequestValidator, ValidationError
 
 
 def _mock_handler(

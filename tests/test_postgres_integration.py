@@ -1,7 +1,7 @@
-"""PostgreSQL integration tests for Deus Oculus.
+"""PostgreSQL integration tests for Veridian.
 
 These tests run against a real PostgreSQL instance in CI via the
-postgres-integration job in validate.yml. Skipped if DEUS_OCULUS_DB_URL
+postgres-integration job in validate.yml. Skipped if VERIDIAN_DB_URL
 is not set (local dev without Postgres).
 """
 
@@ -11,18 +11,18 @@ import os
 
 import pytest
 
-DB_URL = os.getenv("DEUS_OCULUS_DB_URL", "")
+DB_URL = os.getenv("VERIDIAN_DB_URL", "")
 
 pytestmark = pytest.mark.skipif(
     not DB_URL,
-    reason="DEUS_OCULUS_DB_URL not set — skipping PostgreSQL integration tests",
+    reason="VERIDIAN_DB_URL not set — skipping PostgreSQL integration tests",
 )
 
 
 @pytest.fixture(scope="module")
 def repo():
     """Create a fresh PostgresDecisionRepository for the test module."""
-    from deus_oculus.repositories import PostgresDecisionRepository
+    from veridian.repositories import PostgresDecisionRepository
 
     r = PostgresDecisionRepository(DB_URL)
     yield r
@@ -77,7 +77,7 @@ class TestPostgresRepositoryBasics:
         assert result["audit"]["artifactHash"] == "abc123deadbeef"
 
     def test_idempotent_conflict(self, repo):
-        from deus_oculus.repositories import RepositoryConflictError
+        from veridian.repositories import RepositoryConflictError
 
         with pytest.raises(RepositoryConflictError):
             repo.save_decision(TENANT, "pg-txn-001", SAMPLE_REQUEST, SAMPLE_RESPONSE)

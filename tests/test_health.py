@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from deus_oculus.health import ComponentCheck, HealthChecker, HealthStatus
+from veridian.health import ComponentCheck, HealthChecker, HealthStatus
 
 
 class TestHealthChecker:

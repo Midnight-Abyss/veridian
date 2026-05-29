@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock, patch
 
-from deus_oculus.ml.lite_parse_llm import LiteParseLLM
+from veridian.ml.lite_parse_llm import LiteParseLLM
 
 
 class TestLiteParseLLM(unittest.TestCase):

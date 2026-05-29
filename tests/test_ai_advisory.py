@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from deus_oculus.architecture.ai_advisory import (
+from veridian.architecture.ai_advisory import (
     AIAdvisoryService,
     AIMode,
     FeatureExtractor,
     HeuristicModelBackend,
 )
-from deus_oculus.architecture.contracts import DecisionEnvelope
+from veridian.architecture.contracts import DecisionEnvelope
 
 
 def _envelope(
@@ -132,7 +132,7 @@ class TestONNXModelBackend:
     def onnx_service(self):
         from pathlib import Path
 
-        from deus_oculus.architecture.ai_advisory import ONNXModelBackend
+        from veridian.architecture.ai_advisory import ONNXModelBackend
 
         # Try to find the model in common locations
         possible = [
@@ -148,7 +148,7 @@ class TestONNXModelBackend:
 
     def test_onnx_model_loads(self, onnx_service):
         """ONNX session must be loaded, not falling back to heuristic."""
-        from deus_oculus.architecture.ai_advisory import ONNXModelBackend
+        from veridian.architecture.ai_advisory import ONNXModelBackend
 
         assert isinstance(onnx_service.model_backend, ONNXModelBackend)
         assert onnx_service.model_backend.session is not None

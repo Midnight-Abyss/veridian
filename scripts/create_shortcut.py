@@ -33,12 +33,12 @@ def main():
     desktop = get_desktop_path()
     print(f"Detected Desktop Path: {desktop}")
 
-    target = Path("C:/Users/MOHIT KARMAKAR/deus_oculus/dist/DeusOculus.exe")
-    working_dir = Path("C:/Users/MOHIT KARMAKAR/deus_oculus")
+    target = Path("C:/Users/MOHIT KARMAKAR/veridian/dist/Veridian.exe")
+    working_dir = Path("C:/Users/MOHIT KARMAKAR/veridian")
 
     ps_script = f"""
     $WshShell = New-Object -ComObject WScript.Shell
-    $Shortcut = $WshShell.CreateShortcut("{desktop.as_posix()}/DeusOculus.lnk")
+    $Shortcut = $WshShell.CreateShortcut("{desktop.as_posix()}/Veridian.lnk")
     $Shortcut.TargetPath = "{target.as_posix()}"
     $Shortcut.WorkingDirectory = "{working_dir.as_posix()}"
     $Shortcut.Save()

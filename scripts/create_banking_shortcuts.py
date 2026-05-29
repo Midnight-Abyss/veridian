@@ -1,4 +1,4 @@
-"""Create Windows desktop shortcuts for all 3 Deus Oculus banking apps."""
+"""Create Windows desktop shortcuts for all 3 Veridian banking apps."""
 
 from __future__ import annotations
 
@@ -72,24 +72,24 @@ def main() -> None:
 
     apps = [
         {
-            "name": "DeusOculus BankServer",
-            "module": "deus_oculus.server_app",
-            "description": "Deus Oculus Bank Server — Start the banking server",
+            "name": "Veridian BankServer",
+            "module": "veridian.server_app",
+            "description": "Veridian Bank Server — Start the banking server",
         },
         {
-            "name": "DeusOculus OfficerConsole",
-            "module": "deus_oculus.officer_app",
-            "description": "Deus Oculus Officer Console — Bank compliance officer interface",
+            "name": "Veridian OfficerConsole",
+            "module": "veridian.officer_app",
+            "description": "Veridian Officer Console — Bank compliance officer interface",
         },
         {
-            "name": "DeusOculus CustomerClient",
-            "module": "deus_oculus.customer_app",
-            "description": "Deus Oculus Customer Client — Personal banking interface",
+            "name": "Veridian CustomerClient",
+            "module": "veridian.customer_app",
+            "description": "Veridian Customer Client — Personal banking interface",
         },
     ]
 
     # Find icon
-    icon_path = str(Path(__file__).resolve().parent.parent / "src" / "deus_oculus" / "static" / "deus_oculus_logo.ico")
+    icon_path = str(Path(__file__).resolve().parent.parent / "src" / "veridian" / "static" / "veridian_logo.ico")
     if not Path(icon_path).exists():
         icon_path_png = icon_path.replace(".ico", ".png")
         icon_path = icon_path_png if Path(icon_path_png).exists() else ""
@@ -104,7 +104,7 @@ def main() -> None:
             description=app["description"],
         )
 
-    print("\nDone. Start order:\n  1. DeusOculus BankServer\n  2. DeusOculus OfficerConsole (or CustomerClient)")
+    print("\nDone. Start order:\n  1. Veridian BankServer\n  2. Veridian OfficerConsole (or CustomerClient)")
 
 
 if __name__ == "__main__":

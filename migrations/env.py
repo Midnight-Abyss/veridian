@@ -1,6 +1,6 @@
-"""Alembic environment configuration for Deus Oculus.
+"""Alembic environment configuration for Veridian.
 
-Reads database URL from DEUS_OCULUS_DB_URL environment variable,
+Reads database URL from VERIDIAN_DB_URL environment variable,
 falling back to alembic.ini sqlalchemy.url.
 """
 
@@ -15,7 +15,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Override URL from environment if available
-db_url = os.getenv("DEUS_OCULUS_DB_URL")
+db_url = os.getenv("VERIDIAN_DB_URL")
 if db_url:
     config.set_main_option("sqlalchemy.url", db_url)
 

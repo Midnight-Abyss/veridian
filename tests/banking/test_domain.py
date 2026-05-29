@@ -5,17 +5,17 @@ from decimal import Decimal
 
 import pytest
 
-from deus_oculus.banking.account import (
+from veridian.banking.account import (
     Account,
     AccountClosedError,
     AccountFrozenError,
     InsufficientFundsError,
     InvalidAccountOperationError,
 )
-from deus_oculus.banking.customer import Customer, KYCStatus, RiskRating
-from deus_oculus.banking.enums import AccountStatus, AccountType, EntryType, TransactionStatus, TransactionType
-from deus_oculus.banking.ledger import LedgerChain, LedgerEntry
-from deus_oculus.banking.transaction import InvalidTransactionError, Transaction
+from veridian.banking.customer import Customer, KYCStatus, RiskRating
+from veridian.banking.enums import AccountStatus, AccountType, EntryType, TransactionStatus, TransactionType
+from veridian.banking.ledger import LedgerChain, LedgerEntry
+from veridian.banking.transaction import InvalidTransactionError, Transaction
 
 
 class TestAccount:

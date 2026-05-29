@@ -12,15 +12,15 @@ from __future__ import annotations
 
 import pytest
 
-from deus_oculus.architecture.ai_advisory import (
+from veridian.architecture.ai_advisory import (
     AIAdvisoryService,
     AICircuitBreaker,
     AIMode,
     FeatureAttributionExplainer,
     HeuristicModelBackend,
 )
-from deus_oculus.architecture.contracts import DecisionEnvelope
-from deus_oculus.xmss_lite import (
+from veridian.architecture.contracts import DecisionEnvelope
+from veridian.xmss_lite import (
     TREE_HEIGHT,
     XMSSLiteKeypair,
     XMSSLiteSignature,
@@ -336,7 +336,7 @@ class TestNativeHashPQCBackend:
     @pytest.fixture(scope="class")
     def crypto(self):
         """CryptoOrchestrator that forces NativeHashPQCBackend."""
-        from deus_oculus.pqc import CryptoOrchestrator, HybridMode, NativeHashPQCBackend
+        from veridian.pqc import CryptoOrchestrator, HybridMode, NativeHashPQCBackend
 
         backend = NativeHashPQCBackend()
         return CryptoOrchestrator(mode=HybridMode.POST_QUANTUM, backend=backend)

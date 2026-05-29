@@ -4,7 +4,7 @@
 
 | Milestone | Status | Current evidence | Next concrete action |
 | --- | --- | --- | --- |
-| M1 Deterministic Core Bring-up | In progress | API, engine, and deterministic tests are present under `src/deus_oculus/` and `tests/`. | Complete rule-pack expansion and document reproducibility baseline against golden test vectors. |
+| M1 Deterministic Core Bring-up | In progress | API, engine, and deterministic tests are present under `src/veridian/` and `tests/`. | Complete rule-pack expansion and document reproducibility baseline against golden test vectors. |
 | M2 Operability | In progress | Health/readiness/metrics endpoints and initial load harness are implemented. | Add CI perf budget gate execution using real load output from a started API instance. |
 | M3 AI Shadow Mode | Planned | Architecture scaffolding and docs exist; no shadow deployment workflow yet. | Add feature pipeline and shadow comparison reports. |
 | M4 Blockchain Integrity Rail | Planned | Artifact hashing and docs foundations exist. | Integrate smart-contract gateway and verification runbook automation. |

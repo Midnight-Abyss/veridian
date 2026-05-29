@@ -133,7 +133,7 @@ def try_fetch_openml(dataset_id: int, max_rows: int = 50_000) -> tuple[np.ndarra
     url = f"https://api.openml.org/api/v1/json/data/features/{dataset_id}"
     try:
         log.info("Probing OpenML dataset %d ...", dataset_id)
-        req = urllib.request.Request(url, headers={"User-Agent": "deus-oculus-ml/0.7"})
+        req = urllib.request.Request(url, headers={"User-Agent": "veridian-ml/0.7"})
         with urllib.request.urlopen(req, timeout=8) as resp:
             data = json.loads(resp.read())
         log.info("OpenML dataset %d reachable: %s features", dataset_id, len(data.get("data_features", {}).get("feature", [])))
@@ -417,7 +417,7 @@ def smoke_test_onnx(onnx_path: Path) -> bool:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Deus Oculus v0.7.0 ML Retraining Pipeline")
+    parser = argparse.ArgumentParser(description="Veridian v0.7.0 ML Retraining Pipeline")
     parser.add_argument("--samples", type=int, default=300_000, help="Legit sample count (default: 300k)")
     parser.add_argument("--fraud-samples", type=int, default=4_500, help="Fraud sample count (default: 4.5k)")
     parser.add_argument("--output-dir", type=Path, default=MODELS_DIR)
@@ -428,7 +428,7 @@ def main() -> None:
     DATASETS_DIR.mkdir(parents=True, exist_ok=True)
 
     log.info("=" * 60)
-    log.info("Deus Oculus v0.7.0 ML Retraining Pipeline")
+    log.info("Veridian v0.7.0 ML Retraining Pipeline")
     log.info("Algorithm: LightGBM + BorderlineSMOTE + Isotonic Calibration")
     log.info("=" * 60)
 

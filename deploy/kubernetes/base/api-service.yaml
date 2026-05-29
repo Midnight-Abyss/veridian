@@ -1,11 +1,11 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: deus-oculus-api
-  namespace: deus-oculus
+  name: veridian-api
+  namespace: veridian
 spec:
   selector:
-    app: deus-oculus-api
+    app: veridian-api
   ports:
     - port: 80
       targetPort: http

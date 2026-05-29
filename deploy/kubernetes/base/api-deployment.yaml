@@ -1,38 +1,38 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: deus-oculus-api
-  namespace: deus-oculus
+  name: veridian-api
+  namespace: veridian
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: deus-oculus-api
+      app: veridian-api
   template:
     metadata:
       labels:
-        app: deus-oculus-api
+        app: veridian-api
     spec:
-      serviceAccountName: deus-oculus-api
+      serviceAccountName: veridian-api
       securityContext:
         runAsNonRoot: true
         runAsUser: 1001
       containers:
         - name: api
-          image: ghcr.io/abyssal-genesis/deus-oculus:latest
+          image: ghcr.io/abyssal-genesis/veridian:latest
           ports:
             - containerPort: 8080
               name: http
           env:
-            - name: DEUS_OCULUS_JWT_SECRET
+            - name: VERIDIAN_JWT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: deus-oculus-secrets
+                  name: veridian-secrets
                   key: jwt-secret
-            - name: DEUS_OCULUS_DB_URL
+            - name: VERIDIAN_DB_URL
               valueFrom:
                 secretKeyRef:
-                  name: deus-oculus-secrets
+                  name: veridian-secrets
                   key: db-url
           resources:
             requests:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-from deus_oculus.rate_limit import RedisRateLimiter, create_rate_limiter
+from veridian.rate_limit import RedisRateLimiter, create_rate_limiter
 
 
 class MockRedis:
@@ -122,7 +122,7 @@ class TestRedisRateLimiter:
 class TestCreateRateLimiter:
     def test_no_redis_url_returns_inmemory(self):
         limiter = create_rate_limiter(limit_per_minute=100, redis_url="")
-        from deus_oculus.middleware import TenantRateLimiter
+        from veridian.middleware import TenantRateLimiter
 
         assert isinstance(limiter, TenantRateLimiter)
 
@@ -132,6 +132,6 @@ class TestCreateRateLimiter:
             limit_per_minute=100,
             redis_url="redis://nonexistent:6379/0",
         )
-        from deus_oculus.middleware import TenantRateLimiter
+        from veridian.middleware import TenantRateLimiter
 
         assert isinstance(limiter, TenantRateLimiter)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 
-from deus_oculus.logging import (
+from veridian.logging import (
     JSONFormatter,
     bind_request_context,
     get_logger,

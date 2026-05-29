@@ -1,7 +1,7 @@
 # Code Structure Scaffold (Preview)
 
 This repository now includes an explicit architecture scaffold package under
-`src/deus_oculus/architecture/` to make intended runtime boundaries visible
+`src/veridian/architecture/` to make intended runtime boundaries visible
 before full production implementation.
 
 ## Modules

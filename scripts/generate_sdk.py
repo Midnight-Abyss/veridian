@@ -60,7 +60,7 @@ def _generate_minimal_python_client(out_dir: Path) -> bool:
     paths = spec.get("paths", {})
 
     lines = [
-        '"""Auto-generated Deus Oculus API client.',
+        '"""Auto-generated Veridian API client.',
         "",
         f"Generated from OpenAPI {info.get('version', 'unknown')}.",
         f"Title: {info.get('title', '')}",
@@ -75,8 +75,8 @@ def _generate_minimal_python_client(out_dir: Path) -> bool:
         "",
         "",
         "@dataclass",
-        "class DeusOculusClient:",
-        '    """Minimal typed client for the Deus Oculus Decision API."""',
+        "class VeridianClient:",
+        '    """Minimal typed client for the Veridian Decision API."""',
         "",
         "    base_url: str",
         '    jwt_token: str = ""',
@@ -136,7 +136,7 @@ def _generate_minimal_python_client(out_dir: Path) -> bool:
     client_path = out_dir / "client.py"
     client_path.write_text("\n".join(lines))
     init_path = out_dir / "__init__.py"
-    init_path.write_text('from .client import DeusOculusClient\n\n__all__ = ["DeusOculusClient"]\n')
+    init_path.write_text('from .client import VeridianClient\n\n__all__ = ["VeridianClient"]\n')
     print(f"  ✅ Minimal Python client generated at {client_path}")
     return True
 
@@ -186,7 +186,7 @@ def _generate_minimal_typescript_client(out_dir: Path) -> bool:
         spec = json.load(f)
 
     ts = [
-        "// Auto-generated Deus Oculus API client",
+        "// Auto-generated Veridian API client",
         f"// OpenAPI version: {spec.get('info', {}).get('version', 'unknown')}",
         "",
         "export interface DecisionResult {",
@@ -196,7 +196,7 @@ def _generate_minimal_typescript_client(out_dir: Path) -> bool:
         "  idempotent?: boolean;",
         "}",
         "",
-        "export class DeusOculusClient {",
+        "export class VeridianClient {",
         "  constructor(",
         "    private baseUrl: string,",
         '    private token: string = "",',

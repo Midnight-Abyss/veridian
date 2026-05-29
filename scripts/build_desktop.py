@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Script for Deus Oculus Desktop App with interactive packaging progress GUI.
+"""Build Script for Veridian Desktop App with interactive packaging progress GUI.
 
 Features:
 - Instant native dark-mode Tkinter progress popup window.
@@ -23,9 +23,9 @@ from tkinter import messagebox
 from tkinter.ttk import Progressbar, Style
 
 ROOT = Path(__file__).resolve().parents[1]
-DESKTOP_PY = ROOT / "src" / "deus_oculus" / "desktop.py"
-STATIC_DIR = ROOT / "src" / "deus_oculus" / "static"
-LOGO_PNG = STATIC_DIR / "deus_oculus_logo.png"
+DESKTOP_PY = ROOT / "src" / "veridian" / "desktop.py"
+STATIC_DIR = ROOT / "src" / "veridian" / "static"
+LOGO_PNG = STATIC_DIR / "veridian_logo.png"
 
 # ── Color Palette (Match App Premium Dark Mode) ──
 BG_DARK = "#0D0E12"
@@ -41,7 +41,7 @@ BORDER_COLOR = "#2D3142"
 class BuildProgressApp:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("◈ DEUS OCULUS ◈ Desktop App Builder")
+        self.root.title("◈ VERIDIAN ◈ Desktop App Builder")
         self.root.geometry("580x420")
         self.root.configure(bg=BG_DARK)
         self.root.resizable(False, False)
@@ -69,7 +69,7 @@ class BuildProgressApp:
 
         tk.Label(
             header,
-            text="◈ DEUS OCULUS APP BUILDER ◈",
+            text="◈ VERIDIAN APP BUILDER ◈",
             font=("Segoe UI" if sys.platform == "win32" else "Helvetica", 14, "bold"),
             bg=BG_DARK,
             fg=ACCENT_CYAN,
@@ -170,8 +170,8 @@ class BuildProgressApp:
                 "--clean",
                 "--onefile",
                 "--windowed",
-                "--name=DeusOculus",
-                f"--add-data={STATIC_DIR}{os.pathsep}deus_oculus/static",
+                "--name=Veridian",
+                f"--add-data={STATIC_DIR}{os.pathsep}veridian/static",
             ]
 
             # Append exclude flags to PyInstaller
@@ -241,7 +241,7 @@ class BuildProgressApp:
                 elif progress == 100:
                     # Completion state
                     self.step_lbl.configure(text="BUILD COMPLETED SUCCESSFULLY!", fg=ACCENT_GREEN)
-                    self.sub_step_lbl.configure(text="Zero-dependency optimized binary saved at dist/DeusOculus.exe")
+                    self.sub_step_lbl.configure(text="Zero-dependency optimized binary saved at dist/Veridian.exe")
                     self.bar.configure(value=100)
                     self.action_btn.configure(
                         text="Open Output Folder",
@@ -251,11 +251,11 @@ class BuildProgressApp:
                         state=tk.NORMAL,
                     )
                     suffix = ".exe" if sys.platform == "win32" else ""
-                    exe_path = ROOT / "dist" / f"DeusOculus{suffix}"
+                    exe_path = ROOT / "dist" / f"Veridian{suffix}"
                     size_mb = exe_path.stat().st_size / 1024 / 1024 if exe_path.exists() else 0.0
                     messagebox.showinfo(
                         "Success",
-                        f"Deus Oculus Desktop App successfully compiled!\n\n"
+                        f"Veridian Desktop App successfully compiled!\n\n"
                         f"Path: {exe_path}\n"
                         f"Size: {size_mb:.2f} MB (Optimised by 95%!)"
                     )

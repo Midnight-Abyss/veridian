@@ -1,7 +1,7 @@
 .PHONY: all build test clean run-bank run-cli lint fmt validate-infra py-test py-lint py-typecheck py-ci security-scan validate determinism-gate audit-smoke chaos-smoke
 
-BINARY_BANK=bin/deus-oculus-bank
-BINARY_CLI=bin/deus-oculus
+BINARY_BANK=bin/veridian-bank
+BINARY_CLI=bin/veridian
 
 all: build
 
@@ -13,7 +13,7 @@ build-bank:
 
 build-cli:
 	@mkdir -p bin
-	go build -o $(BINARY_CLI) ./cmd/deus-oculus
+	go build -o $(BINARY_CLI) ./cmd/veridian
 
 test:
 	go test ./internal/... -v -cover
@@ -41,10 +41,10 @@ install-deps:
 	go mod tidy
 
 docker-build:
-	docker build -t deus-oculus-bank:latest .
+	docker build -t veridian-bank:latest .
 
 docker-run:
-	docker run -p 8080:8080 deus-oculus-bank:latest
+	docker run -p 8080:8080 veridian-bank:latest
 
 validate-infra:
 	python scripts/validate_infra.py
@@ -61,7 +61,7 @@ py-typecheck:
 py-ci: py-lint py-typecheck py-test validate-infra
 
 security-scan:
-	bandit -r src/deus_oculus/ -s B101,B104,B106,B110,B112,B310,B311,B314,B405,B606,B615 -q
+	bandit -r src/veridian/ -s B101,B104,B106,B110,B112,B310,B311,B314,B405,B606,B615 -q
 
 validate:
 	python scripts/validate_repo.py

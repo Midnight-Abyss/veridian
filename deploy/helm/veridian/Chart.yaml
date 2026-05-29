@@ -1,0 +1,14 @@
+apiVersion: v2
+name: veridian
+description: Fraud-intelligence decisioning platform with real-time rules, AI advisory, and blockchain audit
+type: application
+version: 0.3.0
+appVersion: "0.3.0"
+keywords:
+  - fraud-detection
+  - decisioning
+  - rules-engine
+  - fintech
+maintainers:
+  - name: Abyssal Genesis
+    url: https://github.com/Abyssal-Genesis

@@ -2,8 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
-from deus_oculus.engine import evaluate_transaction
 from scripts.verify_audit_artifact import AuditVerificationError, verify_decision_audit_hash
+from veridian.engine import evaluate_transaction
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "examples" / "decision-envelope.example.json"

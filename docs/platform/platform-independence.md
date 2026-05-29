@@ -1,6 +1,6 @@
 # Platform-Independent Runtime Guide
 
-Deus Oculus can now be run in multiple ways from the same codebase:
+Veridian can now be run in multiple ways from the same codebase:
 
 ## 1) Local Python app (Linux/macOS)
 
@@ -31,7 +31,7 @@ From WSL shell:
 From Windows CMD calling WSL:
 
 ```cmd
-wsl bash -lc "cd /mnt/c/path/to/deus_oculus && ./scripts/run-api.sh"
+wsl bash -lc "cd /mnt/c/path/to/veridian && ./scripts/run-api.sh"
 ```
 
 ## 5) Container image (cloud-ready)
@@ -39,8 +39,8 @@ wsl bash -lc "cd /mnt/c/path/to/deus_oculus && ./scripts/run-api.sh"
 Build and run with Docker:
 
 ```bash
-docker build -t deus-oculus:local .
-docker run --rm -p 8080:8080 -v $(pwd)/data:/data deus-oculus:local
+docker build -t veridian:local .
+docker run --rm -p 8080:8080 -v $(pwd)/data:/data veridian:local
 ```
 
 ## 6) Docker Compose (local cloud-like setup)
@@ -55,6 +55,6 @@ All launchers support the same core environment variables:
 
 - `HOST` (default `127.0.0.1`)
 - `PORT` (default `8080`)
-- `DB_PATH` (default `./data/deus_oculus.db`)
-- `DEUS_OCULUS_API_KEY` (default `dev-api-key`)
+- `DB_PATH` (default `./data/veridian.db`)
+- `VERIDIAN_API_KEY` (default `dev-api-key`)
 - `RATE_LIMIT_PER_MINUTE` (default `120`)

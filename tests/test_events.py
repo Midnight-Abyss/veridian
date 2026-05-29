@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from deus_oculus.events import (
+from veridian.events import (
     AsyncEventBus,
     EventTopic,
     InMemoryEventBus,

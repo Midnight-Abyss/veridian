@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import validate_repo as vr  # noqa: E402
 
-from deus_oculus.engine import (  # noqa: E402
+from veridian.engine import (  # noqa: E402
     AI_FIELDS,
     AI_MODES,
     ALLOWED_FIELDS,
@@ -162,7 +162,7 @@ class EngineTests(unittest.TestCase):
         cmd = [
             "python",
             "-m",
-            "deus_oculus.cli",
+            "veridian.cli",
             str(EXAMPLE),
             "--ai-enforcement",
         ]

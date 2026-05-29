@@ -1,7 +1,7 @@
 ============================= test session starts =============================
 platform win32 -- Python 3.13.7, pytest-9.0.2, pluggy-1.6.0 -- C:\Python313\python.exe
 cachedir: .pytest_cache
-rootdir: C:\Users\MOHIT KARMAKAR\deus_oculus
+rootdir: C:\Users\MOHIT KARMAKAR\veridian
 configfile: pyproject.toml
 plugins: anyio-4.10.0, cov-7.1.0
 collecting ... collected 68 items

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from deus_oculus.guardrails import (
+from veridian.guardrails import (
     build_few_shot_prompt,
     validate_ai_output,
     validate_request_text,
@@ -117,7 +117,7 @@ def test_few_shot_prompt_contains_examples() -> None:
     assert "riskScore" in prompt
     assert "justification" in prompt
     # Verify prompt does NOT leak system-level secrets
-    assert "DEUS_OCULUS" not in prompt
+    assert "VERIDIAN" not in prompt
     assert "jwt_secret" not in prompt.lower()
 
 

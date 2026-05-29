@@ -21,21 +21,21 @@ jobs:
         run: python -m pip install -e .
       - name: Start API
         env:
-          DEUS_OCULUS_JWT_SECRET: ci-jwt-secret
-          DEUS_OCULUS_JWT_ISSUER: deus-oculus
-          DEUS_OCULUS_JWT_AUDIENCE: deus-oculus-api
+          VERIDIAN_JWT_SECRET: ci-jwt-secret
+          VERIDIAN_JWT_ISSUER: veridian
+          VERIDIAN_JWT_AUDIENCE: veridian-api
         run: |
           set -euo pipefail
           mkdir -p data
-          deus-oculus-server \
+          veridian-server \
             --host 127.0.0.1 \
             --port 8080 \
-            --db-path ./data/deus_oculus_ci.db \
-            --jwt-secret "$DEUS_OCULUS_JWT_SECRET" \
-            --jwt-issuer "$DEUS_OCULUS_JWT_ISSUER" \
-            --jwt-audience "$DEUS_OCULUS_JWT_AUDIENCE" \
-            --rate-limit-per-minute 10000 > /tmp/deus-oculus-api.log 2>&1 &
-          echo $! > /tmp/deus-oculus-api.pid
+            --db-path ./data/veridian_ci.db \
+            --jwt-secret "$VERIDIAN_JWT_SECRET" \
+            --jwt-issuer "$VERIDIAN_JWT_ISSUER" \
+            --jwt-audience "$VERIDIAN_JWT_AUDIENCE" \
+            --rate-limit-per-minute 10000 > /tmp/veridian-api.log 2>&1 &
+          echo $! > /tmp/veridian-api.pid
       - name: Wait for readiness
         run: |
           set -euo pipefail
@@ -46,12 +46,12 @@ jobs:
             sleep 1
           done
           echo "API failed to become ready"
-          cat /tmp/deus-oculus-api.log
+          cat /tmp/veridian-api.log
           exit 1
       - name: Run load harness
         run: |
           set -euo pipefail
-          TOKEN=$(python scripts/gen_jwt.py --secret ci-jwt-secret --issuer deus-oculus --audience deus-oculus-api --subject ci --scopes decisions:write --tenants bank-a --expires-in 3600)
+          TOKEN=$(python scripts/gen_jwt.py --secret ci-jwt-secret --issuer veridian --audience veridian-api --subject ci --scopes decisions:write --tenants bank-a --expires-in 3600)
           python scripts/load_test.py --base-url http://127.0.0.1:8080 --token "$TOKEN" --tenant-id bank-a --requests 120 --concurrency 8 > perf-result.json
           cat perf-result.json
       - name: Enforce perf budget
@@ -75,11 +75,11 @@ jobs:
           name: perf-budget-artifacts
           path: |
             perf-result.json
-            /tmp/deus-oculus-api.log
+            /tmp/veridian-api.log
           if-no-files-found: warn
       - name: Stop API
         if: always()
         run: |
-          if [ -f /tmp/deus-oculus-api.pid ]; then
-            kill "$(cat /tmp/deus-oculus-api.pid)" || true
+          if [ -f /tmp/veridian-api.pid ]; then
+            kill "$(cat /tmp/veridian-api.pid)" || true
           fi
