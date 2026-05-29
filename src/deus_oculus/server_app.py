@@ -205,8 +205,8 @@ def seed_demo_data(state: BankState) -> dict[str, Any]:
             currency="USD",
             daily_withdrawal_limit=Decimal("50000.00"),
         )
-        state.account_service._accounts[acc_id] = acc  # type: ignore[attr-defined]
-        state.account_service._account_numbers[acc.account_number] = acc_id  # type: ignore[attr-defined]
+        state.account_service._accounts[acc_id] = acc
+        state.account_service._account_numbers[acc.account_number] = acc_id
         seed_info["accounts"].append({
             "id": acc_id, "account_number": acc.account_number,
             "customer_id": cust.id, "type": acc_type.value, "balance": balance,
@@ -279,12 +279,13 @@ def _read_json_body(handler: BaseHTTPRequestHandler) -> dict | None:
     if length <= 0:
         return None
     try:
-        return json.loads(handler.rfile.read(length).decode())
+        data = json.loads(handler.rfile.read(length).decode())
+        return data if isinstance(data, dict) else None
     except Exception:
         return None
 
 
-def make_bank_handler(state: BankState):  # type: ignore[return]
+def make_bank_handler(state: BankState):  # noqa: C901
     """Create the bank HTTP request handler class bound to state."""
 
     # URL patterns → method name

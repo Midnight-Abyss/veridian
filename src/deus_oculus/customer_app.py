@@ -141,7 +141,7 @@ class BankServerClient:
     def get_transactions(self, account_id: str, limit: int = 30) -> list[dict]:
         data = self._get(f"/api/v1/accounts/{account_id}/transactions?limit={limit}")
         if data and not data.get("_http_error"):
-            return data.get("transactions", [])
+            return list(data.get("transactions", []))
         return []
 
     def submit_transaction(self, payload: dict) -> dict | None:
@@ -153,7 +153,7 @@ class BankServerClient:
     def get_demo_accounts(self) -> list[dict]:
         data = self._get("/api/v1/system/demo-accounts")
         if data and not data.get("_http_error"):
-            return data.get("demo_accounts", [])
+            return list(data.get("demo_accounts", []))
         return []
 
     def is_alive(self) -> bool:
@@ -252,7 +252,7 @@ class LoginScreen:
             accounts = self.client.get_demo_accounts()
             alive = self.client.is_alive()
             if alive:
-                self.root.after(0, lambda a=alive, accs=accounts: self._update_server_status(a, accs))
+                self.root.after(0, lambda a=alive, accs=accounts: self._update_server_status(a, accs))  # type: ignore[misc]
                 return
             time.sleep(1)
         # Server offline after retries
@@ -278,7 +278,7 @@ class LoginScreen:
                 pin = acc.get("pin", "")
                 btn = tk.Button(
                     self._demo_section, text=f"{name}  ({cid}  •  PIN: {pin})",
-                    command=lambda c=cid, p=pin: self._fill_demo(c, p),
+                    command=lambda c=cid, p=pin: self._fill_demo(c, p),  # type: ignore[misc]
                     bg=BG_CARD, fg=ACCENT_TEAL, font=_font(9),
                     relief=tk.FLAT, pady=6, cursor="hand2",
                     activebackground=BG_ROW_ALT,

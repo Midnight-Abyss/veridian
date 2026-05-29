@@ -148,7 +148,7 @@ class BankServerClient:
     def get_review_queue(self) -> list[dict]:
         data = self._get("/api/v1/officer/queue")
         if data and not data.get("_http_error"):
-            return data.get("queue", [])
+            return list(data.get("queue", []))
         return []
 
     def get_defense_posture(self) -> dict | None:
@@ -160,7 +160,7 @@ class BankServerClient:
     def get_threats(self) -> list[dict]:
         data = self._get("/api/v1/defense/threats")
         if data and not data.get("_http_error"):
-            return data.get("patterns", [])
+            return list(data.get("patterns", []))
         return []
 
     def get_ledger_integrity(self) -> dict | None:
@@ -172,7 +172,7 @@ class BankServerClient:
     def get_ledger_entries(self, limit: int = 15) -> list[dict]:
         data = self._get(f"/api/v1/ledger/entries?limit={limit}")
         if data and not data.get("_http_error"):
-            return data.get("entries", [])
+            return list(data.get("entries", []))
         return []
 
     def get_stats(self) -> dict | None:
@@ -525,7 +525,7 @@ class OfficerApp:
 
             row = tk.Frame(self._queue_inner, bg=row_bg, cursor="hand2")
             row.pack(fill=tk.X, pady=1)
-            row.bind("<Button-1>", lambda e, fid=full_id, txd=tx: self._select_tx(fid, txd))
+            row.bind("<Button-1>", lambda e, fid=full_id, txd=tx: self._select_tx(fid, txd))  # type: ignore[misc]
 
             _row_full_id = full_id
             _row_tx = tx
@@ -534,7 +534,7 @@ class OfficerApp:
                 lbl = tk.Label(row_widget, text=text, font=_font(9), bg=rbg, fg=color,
                          width=width, anchor=tk.W)
                 lbl.pack(side=tk.LEFT, padx=2, pady=6)
-                lbl.bind("<Button-1>", lambda e, fid=_fid, txd=_txd: self._select_tx(fid, txd))
+                lbl.bind("<Button-1>", lambda e, fid=_fid, txd=_txd: self._select_tx(fid, txd))  # type: ignore[misc]
 
             _lbl(tx_id, 18)
             _lbl(tx_type, 10, ACCENT_TEAL)
