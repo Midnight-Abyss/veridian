@@ -2,6 +2,7 @@ import os
 import subprocess
 from pathlib import Path
 
+
 def get_desktop_path() -> Path:
     # Try dynamic registry lookup or fallback to common paths
     try:
@@ -27,6 +28,7 @@ def get_desktop_path() -> Path:
         return standard_desktop
     return user_profile
 
+
 def main():
     desktop = get_desktop_path()
     print(f"Detected Desktop Path: {desktop}")
@@ -45,6 +47,7 @@ def main():
     # Run powershell command
     subprocess.run(["powershell", "-Command", ps_script], check=True)
     print("Shortcut created successfully on Desktop!")
+
 
 if __name__ == "__main__":
     main()

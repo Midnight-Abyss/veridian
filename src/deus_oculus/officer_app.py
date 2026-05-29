@@ -244,7 +244,7 @@ class ConnectionScreen:
         self._retry_btn.pack_forget()
 
         def _check() -> None:
-            for attempt in range(5):
+            for _attempt in range(5):
                 if self.client.is_alive():
                     self.root.after(0, self._on_success)
                     return
@@ -527,11 +527,14 @@ class OfficerApp:
             row.pack(fill=tk.X, pady=1)
             row.bind("<Button-1>", lambda e, fid=full_id, txd=tx: self._select_tx(fid, txd))
 
-            def _lbl(text: str, width: int, color: str = FG_LIGHT, row_widget: tk.Frame = row, rbg: str = row_bg) -> None:
+            _row_full_id = full_id
+            _row_tx = tx
+
+            def _lbl(text: str, width: int, color: str = FG_LIGHT, row_widget: tk.Frame = row, rbg: str = row_bg, _fid: str = _row_full_id, _txd: dict = _row_tx) -> None:
                 lbl = tk.Label(row_widget, text=text, font=_font(9), bg=rbg, fg=color,
                          width=width, anchor=tk.W)
                 lbl.pack(side=tk.LEFT, padx=2, pady=6)
-                lbl.bind("<Button-1>", lambda e, fid=full_id, txd=tx: self._select_tx(fid, txd))
+                lbl.bind("<Button-1>", lambda e, fid=_fid, txd=_txd: self._select_tx(fid, txd))
 
             _lbl(tx_id, 18)
             _lbl(tx_type, 10, ACCENT_TEAL)

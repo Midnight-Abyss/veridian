@@ -1,4 +1,4 @@
-.PHONY: all build test clean run-bank run-cli lint fmt validate-infra py-test py-lint py-typecheck py-ci
+.PHONY: all build test clean run-bank run-cli lint fmt validate-infra py-test py-lint py-typecheck py-ci security-scan validate determinism-gate audit-smoke chaos-smoke
 
 BINARY_BANK=bin/deus-oculus-bank
 BINARY_CLI=bin/deus-oculus
@@ -59,3 +59,18 @@ py-typecheck:
 	python -m mypy src tests --ignore-missing-imports
 
 py-ci: py-lint py-typecheck py-test validate-infra
+
+security-scan:
+	bandit -r src/deus_oculus/ -s B101,B104,B106,B110,B112,B310,B311,B314,B405,B606,B615 -q
+
+validate:
+	python scripts/validate_repo.py
+
+determinism-gate:
+	python scripts/replay_golden_vectors.py
+
+audit-smoke:
+	python scripts/verify_audit_artifact.py
+
+chaos-smoke:
+	python -m pytest tests/test_phase13_14.py::test_chaos_monkey -v --tb=short

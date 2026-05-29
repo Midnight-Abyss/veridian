@@ -104,7 +104,7 @@ def main() -> None:
             description=app["description"],
         )
 
-    print(f"\nDone. Start order:\n  1. DeusOculus BankServer\n  2. DeusOculus OfficerConsole (or CustomerClient)")
+    print("\nDone. Start order:\n  1. DeusOculus BankServer\n  2. DeusOculus OfficerConsole (or CustomerClient)")
 
 
 if __name__ == "__main__":

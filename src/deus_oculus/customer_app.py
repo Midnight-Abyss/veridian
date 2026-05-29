@@ -248,7 +248,7 @@ class LoginScreen:
 
     def _fetch_demo_accounts(self) -> None:
         """Fetch demo accounts from server and update UI."""
-        for attempt in range(3):
+        for _attempt in range(3):
             accounts = self.client.get_demo_accounts()
             alive = self.client.is_alive()
             if alive:
