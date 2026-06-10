@@ -1,7 +1,7 @@
 """Repository layer tests using SQLite in-memory database.
 
 Covers: CustomerRepository, AccountRepository, TransactionRepository,
-        LedgerRepository, AuditRepository, DisputeRepository, UnitOfWork.
+         LedgerRepository, AuditRepository, DisputeRepository, UnitOfWork.
 """
 
 from __future__ import annotations
@@ -831,8 +831,6 @@ class TestUnitOfWork:
 
         with uow.begin() as u:
             audit = u.audit.add(entity_type="test", entity_id="e-1", action="create")
-
-        uow2 = UnitOfWork("sqlite:///:memory:")
 
     def test_session_outside_context_raises(self):
         uow = UnitOfWork("sqlite:///:memory:")
