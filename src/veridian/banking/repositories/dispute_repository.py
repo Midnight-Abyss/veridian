@@ -48,14 +48,14 @@ class DisputeRepository:
         return self._session.query(DisputeModel).filter_by(id=dispute_id).first()  # type: ignore[no-any-return]
 
     def list_by_customer(self, customer_id: str, limit: int = 50) -> list[DisputeModel]:
-        return (  # type: ignore[no-any-return]
+        return (
             self._session.query(DisputeModel).filter_by(customer_id=customer_id).order_by(DisputeModel.created_at.desc()).limit(limit).all()
-        )
+        )  # type: ignore[no-any-return]
 
     def list_by_status(self, status: str, limit: int = 100) -> list[DisputeModel]:
-        return (  # type: ignore[no-any-return]
+        return (
             self._session.query(DisputeModel).filter_by(status=status).order_by(DisputeModel.created_at.desc()).limit(limit).all()
-        )
+        )  # type: ignore[no-any-return]
 
     def update_status(
         self,

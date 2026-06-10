@@ -50,23 +50,23 @@ class AuditRepository:
         return model
 
     def get_by_entity(self, entity_type: str, entity_id: str, limit: int = 100) -> list[AuditLogModel]:
-        return (  # type: ignore[no-any-return]
+        return (
             self._session.query(AuditLogModel)
             .filter_by(entity_type=entity_type, entity_id=entity_id)
             .order_by(AuditLogModel.timestamp.desc())
             .limit(limit)
             .all()
-        )
+        )  # type: ignore[no-any-return]
 
     def get_by_action(self, action: str, limit: int = 100) -> list[AuditLogModel]:
-        return (  # type: ignore[no-any-return]
+        return (
             self._session.query(AuditLogModel).filter_by(action=action).order_by(AuditLogModel.timestamp.desc()).limit(limit).all()
-        )
+        )  # type: ignore[no-any-return]
 
     def get_by_user(self, user_id: str, limit: int = 100) -> list[AuditLogModel]:
-        return (  # type: ignore[no-any-return]
+        return (
             self._session.query(AuditLogModel).filter_by(user_id=user_id).order_by(AuditLogModel.timestamp.desc()).limit(limit).all()
-        )
+        )  # type: ignore[no-any-return]
 
     def get_by_date_range(
         self,
@@ -74,7 +74,7 @@ class AuditRepository:
         to_date: datetime,
         limit: int = 100,
     ) -> list[AuditLogModel]:
-        return (  # type: ignore[no-any-return]
+        return (
             self._session.query(AuditLogModel)
             .filter(
                 AuditLogModel.timestamp >= from_date,
@@ -83,7 +83,7 @@ class AuditRepository:
             .order_by(AuditLogModel.timestamp.desc())
             .limit(limit)
             .all()
-        )
+        )  # type: ignore[no-any-return]
 
     def get_head_hash(self) -> str:
         latest = self._session.query(AuditLogModel).order_by(AuditLogModel.timestamp.desc()).first()
