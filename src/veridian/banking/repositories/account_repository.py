@@ -75,7 +75,7 @@ class AccountRepository:
         model.closed_at = account.closed_at
         model.last_activity_at = account.last_activity_at
 
-        return model  # type: ignore[no-any-return]
+        return account
 
     def list_by_status(self, status: AccountStatus) -> list[Account]:
         models = self._session.query(AccountModel).filter_by(status=status.value).all()
