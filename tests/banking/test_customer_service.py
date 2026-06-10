@@ -1,6 +1,8 @@
 import pytest
-from veridian.banking.services.customer_service import CustomerService, DuplicateCustomerError, CustomerNotFoundError
+
 from veridian.banking.customer import Customer
+from veridian.banking.services.customer_service import CustomerNotFoundError, CustomerService, DuplicateCustomerError
+
 
 @pytest.fixture
 def customer_service():

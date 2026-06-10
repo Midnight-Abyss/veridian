@@ -1,8 +1,11 @@
-import pytest
+from decimal import Decimal
 from unittest.mock import MagicMock
+
+import pytest
+
 from veridian.banking.services.fraud_integration import FraudIntegrationService
 from veridian.banking.transaction import Transaction
-from decimal import Decimal
+
 
 @pytest.fixture
 def sample_transaction():

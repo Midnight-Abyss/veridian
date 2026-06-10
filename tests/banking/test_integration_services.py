@@ -1,14 +1,17 @@
-import pytest
 from decimal import Decimal
-from veridian.banking.enums import TransactionType
-from veridian.banking.services.account_service import AccountService
-from veridian.banking.services.transaction_service import TransactionService
-from veridian.banking.services.payment_service import PaymentService
-from veridian.banking.services.compliance_service import ComplianceService
-from veridian.banking.services.fraud_integration import FraudIntegrationService
-from veridian.banking.services.customer_service import CustomerService
-from veridian.banking.customer import Customer
+
+import pytest
+
 from veridian.banking.account import Account
+from veridian.banking.customer import Customer
+from veridian.banking.enums import TransactionType, AccountType
+from veridian.banking.services.account_service import AccountService
+from veridian.banking.services.compliance_service import ComplianceService
+from veridian.banking.services.customer_service import CustomerService
+from veridian.banking.services.fraud_integration import FraudIntegrationService
+from veridian.banking.services.payment_service import PaymentService
+from veridian.banking.services.transaction_service import TransactionService
+
 
 @pytest.fixture
 def services():

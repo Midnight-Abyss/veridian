@@ -36,7 +36,6 @@ from veridian.banking.repositories import (
 from veridian.banking.repositories.models import Base
 from veridian.banking.transaction import Transaction
 
-
 # ---------------------------------------------------------------------------
 # Shared fixtures
 # ---------------------------------------------------------------------------

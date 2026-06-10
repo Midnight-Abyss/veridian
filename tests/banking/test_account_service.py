@@ -1,11 +1,14 @@
-import pytest
 from decimal import Decimal
+
+import pytest
+
+from veridian.banking.account import InsufficientFundsError
 from veridian.banking.enums import AccountType, TransactionType
 from veridian.banking.services.account_service import AccountService, InvalidAccountOperationError
 from veridian.banking.services.customer_service import CustomerService
 from veridian.banking.services.ledger_service import LedgerService
 from veridian.banking.services.transaction_service import TransactionService
-from veridian.banking.account import InsufficientFundsError
+
 
 @pytest.fixture
 def setup_services():
@@ -31,7 +34,7 @@ def test_create_account_without_kyc_fails(setup_services):
         account_svc.create_account(customer, AccountType.SAVINGS)
 
 def test_deposit_updates_balance(setup_services):
-    customer_svc, account_svc, ledger_svc, tx_svc = setup_services
+    customer_svc, account_svc, _, tx_svc = setup_services
     cust = customer_svc.create_customer(first_name="Carol", last_name="Doe", email="carol@example.com")
     cust.complete_kyc(verified=True)
     acct = account_svc.create_account(cust, AccountType.CHECKING)
@@ -46,7 +49,7 @@ def test_deposit_updates_balance(setup_services):
     assert refreshed.balance == Decimal("500.00")
 
 def test_withdraw_insufficient_funds(setup_services):
-    customer_svc, account_svc, ledger_svc, tx_svc = setup_services
+    customer_svc, account_svc, _ledger_svc, tx_svc = setup_services
     cust = customer_svc.create_customer(first_name="Dave", last_name="Poor", email="dave@example.com")
     cust.complete_kyc(verified=True)
     acct = account_svc.create_account(cust, AccountType.CHECKING)
