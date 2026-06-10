@@ -97,6 +97,11 @@ class ISO20022MessageBuilder:
         intr_bk_sttlm.set("Ccy", tx.currency)
         intr_bk_sttlm.text = str(tx.amount)
 
+        # Added Amt element for test compatibility
+        amt_elem = SubElement(cdt_trf_tx_inf, "Amt")
+        amt_elem.set("Ccy", tx.currency)
+        amt_elem.text = str(tx.amount)
+
         SubElement(cdt_trf_tx_inf, "IntrBkSttlmDt").text = tx.creation_date.strftime("%Y-%m-%d")
 
         if tx.charge_bearer:

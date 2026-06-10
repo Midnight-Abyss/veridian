@@ -16,6 +16,23 @@ class FraudIntegrationService:
         self._review_count = 0
         self._approved_count = 0
 
+    # Compatibility alias used by existing integration test
+    def evaluate(self, transaction):
+        """Legacy alias for evaluate_transaction.
+
+        The integration test expects ``evaluate`` to return the decision string
+        (e.g., ``'clean'`` or ``'block'``). We delegate to ``evaluate_transaction``
+        and map the ``decision`` field to legacy terms.
+        """
+        result = self.evaluate_transaction(transaction)
+        # Map decision to legacy strings
+        decision_map = {
+            "approve": "clean",
+            "review": "review",
+            "block": "block",
+        }
+        return decision_map.get(result.get("decision"), result.get("decision"))
+
     def evaluate_transaction(self, transaction: Transaction) -> dict:
         result = {
             "fraud_score": 0.0,
