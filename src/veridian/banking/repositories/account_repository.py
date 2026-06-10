@@ -82,10 +82,12 @@ class AccountRepository:
         return [self._to_domain(m) for m in models]
 
     def count(self) -> int:
-        return self._session.query(AccountModel).count()  # type: ignore[no-any-return]
+        result: int = self._session.query(AccountModel).count()
+        return result
 
     def count_by_status(self, status: AccountStatus) -> int:
-        return self._session.query(AccountModel).filter_by(status=status.value).count()  # type: ignore[no-any-return]
+        result: int = self._session.query(AccountModel).filter_by(status=status.value).count()
+        return result
 
     def _to_domain(self, model: AccountModel) -> Account:
         return Account(

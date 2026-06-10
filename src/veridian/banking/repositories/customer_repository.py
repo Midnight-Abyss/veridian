@@ -35,7 +35,7 @@ class CustomerRepository:
             sanctions_last_check=customer.sanctions_last_check,
             sanctions_match=customer.sanctions_match,
             pep_status=customer.pep_status,
-            metadata=customer.metadata,
+            extra_metadata=customer.metadata,
             created_at=customer.created_at,
             updated_at=customer.updated_at,
         )
@@ -79,13 +79,14 @@ class CustomerRepository:
         model.sanctions_last_check = customer.sanctions_last_check
         model.sanctions_match = customer.sanctions_match
         model.pep_status = customer.pep_status
-        model.metadata = customer.metadata
+        model.extra_metadata = customer.metadata
         model.updated_at = customer.updated_at
 
         return customer
 
     def count(self) -> int:
-        return self._session.query(CustomerModel).count()  # type: ignore[no-any-return]
+        result: int = self._session.query(CustomerModel).count()
+        return result
 
     def _to_domain(self, model: CustomerModel) -> Customer:
         return Customer(
@@ -107,7 +108,7 @@ class CustomerRepository:
             sanctions_last_check=model.sanctions_last_check,
             sanctions_match=model.sanctions_match,
             pep_status=model.pep_status,
-            metadata=model.metadata or {},
+            metadata=model.extra_metadata or {},
             created_at=model.created_at,
             updated_at=model.updated_at,
         )

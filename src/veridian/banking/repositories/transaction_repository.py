@@ -30,7 +30,7 @@ class TransactionRepository:
             amount=transaction.amount,
             currency=transaction.currency,
             description=transaction.description,
-            metadata=transaction.metadata,
+            extra_metadata=transaction.metadata,
             fraud_score=transaction.fraud_score,
             fraud_decision=transaction.fraud_decision,
             fraud_reason=transaction.fraud_reason,
@@ -124,15 +124,17 @@ class TransactionRepository:
         model.fraud_decision = transaction.fraud_decision
         model.fraud_reason = transaction.fraud_reason
         model.reference_number = transaction.reference_number
-        model.metadata = transaction.metadata
+        model.extra_metadata = transaction.metadata
 
         return self._to_domain(model)
 
     def count(self) -> int:
-        return self._session.query(TransactionModel).count()  # type: ignore[no-any-return]
+        result: int = self._session.query(TransactionModel).count()
+        return result
 
     def count_by_status(self, status: TransactionStatus) -> int:
-        return self._session.query(TransactionModel).filter_by(status=status.value).count()  # type: ignore[no-any-return]
+        result: int = self._session.query(TransactionModel).filter_by(status=status.value).count()
+        return result
 
     def sum_amount_by_status(self, status: TransactionStatus) -> Decimal:
         result = self._session.query(TransactionModel.amount).filter_by(status=status.value).all()
@@ -151,7 +153,7 @@ class TransactionRepository:
             amount=Decimal(str(model.amount)),
             currency=model.currency,
             description=model.description or "",
-            metadata=model.metadata or {},
+            metadata=model.extra_metadata or {},
             fraud_score=model.fraud_score,
             fraud_decision=model.fraud_decision,
             fraud_reason=model.fraud_reason,

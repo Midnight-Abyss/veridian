@@ -50,23 +50,26 @@ class AuditRepository:
         return model
 
     def get_by_entity(self, entity_type: str, entity_id: str, limit: int = 100) -> list[AuditLogModel]:
-        return (
+        result: list[AuditLogModel] = (
             self._session.query(AuditLogModel)
             .filter_by(entity_type=entity_type, entity_id=entity_id)
             .order_by(AuditLogModel.timestamp.desc())
             .limit(limit)
             .all()
-        )  # type: ignore[no-any-return]
+        )
+        return result
 
     def get_by_action(self, action: str, limit: int = 100) -> list[AuditLogModel]:
-        return (
+        result: list[AuditLogModel] = (
             self._session.query(AuditLogModel).filter_by(action=action).order_by(AuditLogModel.timestamp.desc()).limit(limit).all()
-        )  # type: ignore[no-any-return]
+        )
+        return result
 
     def get_by_user(self, user_id: str, limit: int = 100) -> list[AuditLogModel]:
-        return (
+        result: list[AuditLogModel] = (
             self._session.query(AuditLogModel).filter_by(user_id=user_id).order_by(AuditLogModel.timestamp.desc()).limit(limit).all()
-        )  # type: ignore[no-any-return]
+        )
+        return result
 
     def get_by_date_range(
         self,
@@ -74,7 +77,7 @@ class AuditRepository:
         to_date: datetime,
         limit: int = 100,
     ) -> list[AuditLogModel]:
-        return (
+        result: list[AuditLogModel] = (
             self._session.query(AuditLogModel)
             .filter(
                 AuditLogModel.timestamp >= from_date,
@@ -83,24 +86,26 @@ class AuditRepository:
             .order_by(AuditLogModel.timestamp.desc())
             .limit(limit)
             .all()
-        )  # type: ignore[no-any-return]
+        )
+        return result
 
     def get_head_hash(self) -> str:
-        latest = self._session.query(AuditLogModel).order_by(AuditLogModel.timestamp.desc()).first()
-        return latest.hash if latest else "0" * 64
+        latest: AuditLogModel | None = self._session.query(AuditLogModel).order_by(AuditLogModel.timestamp.desc()).first()
+        return str(latest.hash) if latest else "0" * 64
 
     def verify_integrity(self) -> bool:
         entries = self._session.query(AuditLogModel).order_by(AuditLogModel.timestamp.asc()).all()
         if not entries:
             return True
 
-        expected_previous = "0" * 64
+        expected_previous: str = "0" * 64
         for entry in entries:
-            if entry.previous_hash != expected_previous:
+            if str(entry.previous_hash) != expected_previous:
                 return False
-            expected_previous = entry.hash
+            expected_previous = str(entry.hash)
 
         return True
 
     def count(self) -> int:
-        return self._session.query(AuditLogModel).count()  # type: ignore[no-any-return]
+        result: int = self._session.query(AuditLogModel).count()
+        return result

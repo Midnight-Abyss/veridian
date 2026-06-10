@@ -33,7 +33,7 @@ class LedgerRepository:
             hash=entry.hash,
             previous_hash=entry.previous_hash,
             description=entry.description,
-            metadata=entry.metadata,
+            extra_metadata=entry.metadata,
         )
         self._session.add(model)
         return entry
@@ -87,10 +87,12 @@ class LedgerRepository:
         return entry.hash if entry else "0" * 64
 
     def count(self) -> int:
-        return self._session.query(LedgerEntryModel).count()  # type: ignore[no-any-return]
+        result: int = self._session.query(LedgerEntryModel).count()
+        return result
 
     def count_by_account(self, account_id: str) -> int:
-        return self._session.query(LedgerEntryModel).filter_by(account_id=account_id).count()  # type: ignore[no-any-return]
+        result: int = self._session.query(LedgerEntryModel).filter_by(account_id=account_id).count()
+        return result
 
     def _to_domain(self, model: LedgerEntryModel) -> LedgerEntry:
         return LedgerEntry(
@@ -106,5 +108,5 @@ class LedgerRepository:
             hash=model.hash,
             previous_hash=model.previous_hash,
             description=model.description or "",
-            metadata=model.metadata or {},
+            metadata=model.extra_metadata or {},
         )

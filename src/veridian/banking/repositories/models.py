@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
-    Column,
     DateTime,
     Float,
     ForeignKey,
@@ -17,40 +17,49 @@ from sqlalchemy import (
     String,
     Text,
 )
-from sqlalchemy.orm import declarative_base, relationship
-
-Base = declarative_base()
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
-class CustomerModel(Base):  # type: ignore[misc,valid-type]
+class Base(DeclarativeBase):
+    pass
+
+
+class CustomerModel(Base):
     __tablename__ = "customers"
 
-    id = Column(String(36), primary_key=True)
-    external_id = Column(String(255), nullable=True, index=True)
-    first_name = Column(String(100), nullable=False)
-    last_name = Column(String(100), nullable=False)
-    email = Column(String(255), nullable=False, unique=True, index=True)
-    phone = Column(String(20), nullable=True)
-    date_of_birth = Column(String(10), nullable=True)
-    nationality = Column(String(100), nullable=True)
-    address = Column(JSON, nullable=True)
-    kyc_status = Column(String(50), nullable=False, default="not_started")
-    kyc_verified_at = Column(DateTime, nullable=True)
-    kyc_expires_at = Column(DateTime, nullable=True)
-    risk_rating = Column(String(20), nullable=False, default="low")
-    risk_score = Column(Float, nullable=False, default=0.0)
-    sanctions_screened = Column(Boolean, nullable=False, default=False)
-    sanctions_last_check = Column(DateTime, nullable=True)
-    sanctions_match = Column(Boolean, nullable=False, default=False)
-    pep_status = Column(Boolean, nullable=False, default=False)
-    metadata = Column(JSON, nullable=True)
-    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    external_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, unique=True, index=True)
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    date_of_birth: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    nationality: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    address: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    kyc_status: Mapped[str] = mapped_column(String(50), nullable=False, default="not_started")
+    kyc_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    kyc_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    risk_rating: Mapped[str] = mapped_column(String(20), nullable=False, default="low")
+    risk_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    sanctions_screened: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    sanctions_last_check: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    sanctions_match: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    pep_status: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    extra_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
-    accounts = relationship("AccountModel", back_populates="customer")
+    accounts: Mapped[list[AccountModel]] = relationship("AccountModel", back_populates="customer")
 
 
-class AccountModel(Base):  # type: ignore[misc,valid-type]
+class AccountModel(Base):
     __tablename__ = "accounts"
     __table_args__ = (
         Index("idx_accounts_customer", "customer_id"),
@@ -58,34 +67,43 @@ class AccountModel(Base):  # type: ignore[misc,valid-type]
         Index("idx_accounts_number", "account_number"),
     )
 
-    id = Column(String(36), primary_key=True)
-    customer_id = Column(String(36), ForeignKey("customers.id"), nullable=False)
-    account_number = Column(String(10), nullable=False, unique=True)
-    type = Column(String(50), nullable=False)
-    status = Column(String(20), nullable=False, default="pending_kyc")
-    balance = Column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
-    available_balance = Column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
-    currency = Column(String(3), nullable=False, default="USD")
-    overdraft_limit = Column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
-    daily_withdrawal_limit = Column(Numeric(20, 2), nullable=False, default=Decimal("10000.00"))
-    daily_withdrawn = Column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
-    monthly_withdrawn = Column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
-    interest_rate = Column(Numeric(5, 4), nullable=False, default=Decimal("0.0000"))
-    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
-    frozen_at = Column(DateTime, nullable=True)
-    closed_at = Column(DateTime, nullable=True)
-    last_activity_at = Column(DateTime, nullable=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    customer_id: Mapped[str] = mapped_column(String(36), ForeignKey("customers.id"), nullable=False)
+    account_number: Mapped[str] = mapped_column(String(10), nullable=False, unique=True)
+    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending_kyc")
+    balance: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
+    available_balance: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    overdraft_limit: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
+    daily_withdrawal_limit: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False, default=Decimal("10000.00"))
+    daily_withdrawn: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
+    monthly_withdrawn: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
+    interest_rate: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False, default=Decimal("0.0000"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+    frozen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_activity_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    customer = relationship("CustomerModel", back_populates="accounts")
-    source_transactions = relationship(
+    customer: Mapped[CustomerModel] = relationship("CustomerModel", back_populates="accounts")
+    source_transactions: Mapped[list[TransactionModel]] = relationship(
         "TransactionModel", foreign_keys="TransactionModel.source_account_id", back_populates="source_account"
     )
-    dest_transactions = relationship("TransactionModel", foreign_keys="TransactionModel.dest_account_id", back_populates="dest_account")
-    ledger_entries = relationship("LedgerEntryModel", back_populates="account")
+    dest_transactions: Mapped[list[TransactionModel]] = relationship(
+        "TransactionModel", foreign_keys="TransactionModel.dest_account_id", back_populates="dest_account"
+    )
+    ledger_entries: Mapped[list[LedgerEntryModel]] = relationship("LedgerEntryModel", back_populates="account")
 
 
-class TransactionModel(Base):  # type: ignore[misc,valid-type]
+class TransactionModel(Base):
     __tablename__ = "transactions"
     __table_args__ = (
         Index("idx_transactions_source", "source_account_id"),
@@ -95,38 +113,46 @@ class TransactionModel(Base):  # type: ignore[misc,valid-type]
         Index("idx_transactions_idempotency", "idempotency_key", unique=True),
     )
 
-    id = Column(String(36), primary_key=True)
-    idempotency_key = Column(String(255), nullable=False, unique=True)
-    type = Column(String(50), nullable=False)
-    status = Column(String(30), nullable=False, default="pending")
-    source_account_id = Column(String(36), ForeignKey("accounts.id"), nullable=True)
-    dest_account_id = Column(String(36), ForeignKey("accounts.id"), nullable=True)
-    amount = Column(Numeric(20, 2), nullable=False)
-    currency = Column(String(3), nullable=False, default="USD")
-    description = Column(String(500), nullable=True)
-    metadata = Column(JSON, nullable=True)
-    fraud_score = Column(Float, nullable=True)
-    fraud_decision = Column(String(50), nullable=True)
-    fraud_reason = Column(String(500), nullable=True)
-    reference_number = Column(String(50), nullable=True)
-    fee_amount = Column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
-    exchange_rate = Column(Numeric(10, 6), nullable=True)
-    originating_ip = Column(String(45), nullable=True)
-    user_agent = Column(String(500), nullable=True)
-    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
-    processed_at = Column(DateTime, nullable=True)
-    completed_at = Column(DateTime, nullable=True)
-    failed_at = Column(DateTime, nullable=True)
-    reversed_at = Column(DateTime, nullable=True)
-    reversal_transaction_id = Column(String(36), ForeignKey("transactions.id"), nullable=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
+    source_account_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("accounts.id"), nullable=True)
+    dest_account_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("accounts.id"), nullable=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    extra_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON, nullable=True)
+    fraud_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fraud_decision: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    fraud_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    reference_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    fee_amount: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False, default=Decimal("0.00"))
+    exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(10, 6), nullable=True)
+    originating_ip: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reversed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    reversal_transaction_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("transactions.id"), nullable=True
+    )
 
-    source_account = relationship("AccountModel", foreign_keys=[source_account_id], back_populates="source_transactions")
-    dest_account = relationship("AccountModel", foreign_keys=[dest_account_id], back_populates="dest_transactions")
-    ledger_entries = relationship("LedgerEntryModel", back_populates="transaction")
-    reversal_transaction = relationship("TransactionModel", remote_side=[id])
+    source_account: Mapped[AccountModel | None] = relationship(
+        "AccountModel", foreign_keys=[source_account_id], back_populates="source_transactions"
+    )
+    dest_account: Mapped[AccountModel | None] = relationship(
+        "AccountModel", foreign_keys=[dest_account_id], back_populates="dest_transactions"
+    )
+    ledger_entries: Mapped[list[LedgerEntryModel]] = relationship("LedgerEntryModel", back_populates="transaction")
+    reversal_transaction: Mapped[TransactionModel | None] = relationship("TransactionModel", remote_side=[id])
 
 
-class LedgerEntryModel(Base):  # type: ignore[misc,valid-type]
+class LedgerEntryModel(Base):
     __tablename__ = "ledger_entries"
     __table_args__ = (
         Index("idx_ledger_account", "account_id"),
@@ -134,25 +160,27 @@ class LedgerEntryModel(Base):  # type: ignore[misc,valid-type]
         Index("idx_ledger_timestamp", "timestamp"),
     )
 
-    id = Column(String(36), primary_key=True)
-    transaction_id = Column(String(36), ForeignKey("transactions.id"), nullable=False)
-    account_id = Column(String(36), ForeignKey("accounts.id"), nullable=False)
-    entry_type = Column(String(10), nullable=False)
-    amount = Column(Numeric(20, 2), nullable=False)
-    currency = Column(String(3), nullable=False)
-    balance_before = Column(Numeric(20, 2), nullable=False)
-    balance_after = Column(Numeric(20, 2), nullable=False)
-    timestamp = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
-    hash = Column(String(64), nullable=False)
-    previous_hash = Column(String(64), nullable=False)
-    description = Column(String(500), nullable=True)
-    metadata = Column(JSON, nullable=True)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    transaction_id: Mapped[str] = mapped_column(String(36), ForeignKey("transactions.id"), nullable=False)
+    account_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id"), nullable=False)
+    entry_type: Mapped[str] = mapped_column(String(10), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    balance_before: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
+    balance_after: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    extra_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON, nullable=True)
 
-    transaction = relationship("TransactionModel", back_populates="ledger_entries")
-    account = relationship("AccountModel", back_populates="ledger_entries")
+    transaction: Mapped[TransactionModel] = relationship("TransactionModel", back_populates="ledger_entries")
+    account: Mapped[AccountModel] = relationship("AccountModel", back_populates="ledger_entries")
 
 
-class ComplianceAlertModel(Base):  # type: ignore[misc,valid-type]
+class ComplianceAlertModel(Base):
     __tablename__ = "compliance_alerts"
     __table_args__ = (
         Index("idx_compliance_entity", "entity_id"),
@@ -160,18 +188,20 @@ class ComplianceAlertModel(Base):  # type: ignore[misc,valid-type]
         Index("idx_compliance_severity", "severity"),
     )
 
-    id = Column(String(36), primary_key=True)
-    alert_type = Column(String(100), nullable=False)
-    severity = Column(String(20), nullable=False)
-    description = Column(String(1000), nullable=False)
-    entity_id = Column(String(36), nullable=False)
-    entity_type = Column(String(50), nullable=False)
-    metadata = Column(JSON, nullable=True)
-    status = Column(String(20), nullable=False, default="open")
-    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    alert_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    severity: Mapped[str] = mapped_column(String(20), nullable=False)
+    description: Mapped[str] = mapped_column(String(1000), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    extra_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
 
 
-class AuditLogModel(Base):  # type: ignore[misc,valid-type]
+class AuditLogModel(Base):
     __tablename__ = "audit_logs"
     __table_args__ = (
         Index("idx_audit_entity", "entity_type", "entity_id"),
@@ -180,21 +210,23 @@ class AuditLogModel(Base):  # type: ignore[misc,valid-type]
         Index("idx_audit_user", "user_id"),
     )
 
-    id = Column(String(36), primary_key=True)
-    entity_type = Column(String(50), nullable=False)
-    entity_id = Column(String(36), nullable=False)
-    action = Column(String(100), nullable=False)
-    user_id = Column(String(36), nullable=True)
-    previous_state = Column(JSON, nullable=True)
-    new_state = Column(JSON, nullable=True)
-    ip_address = Column(String(45), nullable=True)
-    user_agent = Column(String(500), nullable=True)
-    timestamp = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
-    hash = Column(String(64), nullable=False)
-    previous_hash = Column(String(64), nullable=False)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    previous_state: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    new_state: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    timestamp: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
 
 
-class DisputeModel(Base):  # type: ignore[misc,valid-type]
+class DisputeModel(Base):
     __tablename__ = "disputes"
     __table_args__ = (
         Index("idx_dispute_transaction", "transaction_id"),
@@ -202,20 +234,27 @@ class DisputeModel(Base):  # type: ignore[misc,valid-type]
         Index("idx_dispute_customer", "customer_id"),
     )
 
-    id = Column(String(36), primary_key=True)
-    transaction_id = Column(String(36), ForeignKey("transactions.id"), nullable=False)
-    customer_id = Column(String(36), ForeignKey("customers.id"), nullable=False)
-    type = Column(String(50), nullable=False)
-    status = Column(String(30), nullable=False, default="submitted")
-    amount = Column(Numeric(20, 2), nullable=False)
-    currency = Column(String(3), nullable=False)
-    reason = Column(Text, nullable=False)
-    evidence = Column(JSON, nullable=True)
-    resolution = Column(Text, nullable=True)
-    resolved_at = Column(DateTime, nullable=True)
-    resolved_by = Column(String(36), nullable=True)
-    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
-    updated_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    transaction_id: Mapped[str] = mapped_column(String(36), ForeignKey("transactions.id"), nullable=False)
+    customer_id: Mapped[str] = mapped_column(String(36), ForeignKey("customers.id"), nullable=False)
+    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, default="submitted")
+    amount: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    resolution: Mapped[str | None] = mapped_column(Text, nullable=True)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    resolved_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
-    transaction = relationship("TransactionModel")
-    customer = relationship("CustomerModel")
+    transaction: Mapped[TransactionModel] = relationship("TransactionModel")
+    customer: Mapped[CustomerModel] = relationship("CustomerModel")
