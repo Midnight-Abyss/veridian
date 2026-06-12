@@ -32,6 +32,11 @@ dev = [
     "ruff>=0.3",
     "bandit>=1.7",
     "alembic>=1.13",
+    "numpy>=1.24",
+]
+ml = [
+    "numpy>=1.24",
+    "torch>=2.0",
 ]
 
 [project.scripts]

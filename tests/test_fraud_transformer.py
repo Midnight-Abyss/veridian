@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import pytest
-import torch
+
+torch = pytest.importorskip("torch", reason="torch not installed — skipping GPU/ML tests")
 
 from veridian.ml.fraud_transformer import (
     FraudFeatureTokenizer,

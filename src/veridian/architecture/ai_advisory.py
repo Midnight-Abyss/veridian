@@ -24,7 +24,12 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
+try:
+    import numpy as np
+    _NUMPY_AVAILABLE = True
+except ImportError:  # pragma: no cover
+    np = None  # type: ignore[assignment]
+    _NUMPY_AVAILABLE = False
 
 # Lazy import — torch not required at module load time
 _fraudformer_backend: Any = None
@@ -91,8 +96,11 @@ class FeatureExtractor:
         features["triggered_ratio"] = features["triggered_rule_count"] / total_signals
         return features
 
-    def to_vector(self, features: dict[str, float]) -> np.ndarray:
-        return np.array([[features.get(name, 0.0) for name in self.FEATURE_NAMES]], dtype=np.float32)
+    def to_vector(self, features: dict[str, float]) -> Any:
+        """Return a numpy array if available, else a plain list."""
+        if _NUMPY_AVAILABLE:
+            return np.array([[features.get(name, 0.0) for name in self.FEATURE_NAMES]], dtype=np.float32)  # type: ignore[union-attr]
+        return [[features.get(name, 0.0) for name in self.FEATURE_NAMES]]
 
 
 # ---------------------------------------------------------------------------
