@@ -13,6 +13,7 @@ from xml.etree.ElementTree import (  # nosec B405 — standard library Element a
     SubElement,
     tostring,
 )
+from xml.etree.ElementTree import Element as _Element
 
 try:
     _safe_et = importlib.import_module("defusedxml.ElementTree")
@@ -209,7 +210,7 @@ class ISO20022MessageBuilder:
     _NS = "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.02"
     _NS_MAP = {"iso": "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.02"}
 
-    def _ns_find(self, node, tag: str):  # type: ignore[no-untyped-def]
+    def _ns_find(self, node: _Element, tag: str) -> _Element | None:
         """Find element by tag, trying namespace-prefixed path first."""
         result = node.find(f".//iso:{tag}", self._NS_MAP)
         if result is None:

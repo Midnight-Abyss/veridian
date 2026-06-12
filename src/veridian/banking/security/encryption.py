@@ -78,7 +78,7 @@ class EncryptionService:
                 aesgcm = AESGCM(key)
 
                 aad = associated_data.encode() if associated_data else None
-                return aesgcm.decrypt(nonce, ciphertext, aad).decode()
+                return str(aesgcm.decrypt(nonce, ciphertext, aad).decode())
             except ImportError as err:
                 raise EncryptionError("cryptography library required for AES-256-GCM decryption") from err
         elif algorithm == "fallback-xor":
