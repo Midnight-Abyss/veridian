@@ -99,7 +99,7 @@ class FeatureExtractor:
     def to_vector(self, features: dict[str, float]) -> Any:
         """Return a numpy array if available, else a plain list."""
         if _NUMPY_AVAILABLE:
-            return np.array([[features.get(name, 0.0) for name in self.FEATURE_NAMES]], dtype=np.float32)  # type: ignore[union-attr]
+            return np.array([[features.get(name, 0.0) for name in self.FEATURE_NAMES]], dtype=np.float32)
         return [[features.get(name, 0.0) for name in self.FEATURE_NAMES]]
 
 
