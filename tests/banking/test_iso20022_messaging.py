@@ -44,7 +44,7 @@ def test_validate_missing_elements():
     # Create minimal XML missing required MsgId and CreDtTm
     from xml.etree.ElementTree import Element, SubElement, tostring
     root = Element("Document")
-    grp_hdr = SubElement(root, "GrpHdr")
+    _grp_hdr = SubElement(root, "GrpHdr")
     # Intentionally omit MsgId and CreDtTm
     xml = tostring(root, encoding="unicode")
     builder = ISO20022MessageBuilder()

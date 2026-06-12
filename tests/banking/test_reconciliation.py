@@ -26,7 +26,7 @@ def services():
 
 @pytest.fixture
 def funded_account(services):
-    customer_svc, account_svc, ledger_svc, tx_svc, engine = services
+    customer_svc, account_svc, _ledger_svc, tx_svc, _engine = services
     customer = customer_svc.create_customer(
         first_name="Bob", last_name="Builder", email="bob@example.com"
     )

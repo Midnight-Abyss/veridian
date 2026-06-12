@@ -206,53 +206,63 @@ class ISO20022MessageBuilder:
 
         return tostring(root, encoding="unicode")
 
+    _NS = "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.02"
+    _NS_MAP = {"iso": "urn:iso:std:iso:20022:tech:xsd:pacs.008.001.02"}
+
+    def _ns_find(self, node, tag: str):  # type: ignore[no-untyped-def]
+        """Find element by tag, trying namespace-prefixed path first."""
+        result = node.find(f".//iso:{tag}", self._NS_MAP)
+        if result is None:
+            result = node.find(f".//{tag}")
+        return result
+
     def parse_pacs008(self, xml_content: str) -> ISO20022Transaction:
         root = _safe_et.fromstring(xml_content)  # nosec B314 — parsed via defusedxml wrapper, fallback standard lib is annotated
         tx = ISO20022Transaction()
 
-        grp_hdr = root.find(".//GrpHdr")
+        grp_hdr = self._ns_find(root, "GrpHdr")
         if grp_hdr is not None:
-            msg_id = grp_hdr.find("MsgId")
+            msg_id = self._ns_find(grp_hdr, "MsgId")
             if msg_id is not None:
                 tx.message_id = msg_id.text or ""
-            cre_dt_tm = grp_hdr.find("CreDtTm")
+            cre_dt_tm = self._ns_find(grp_hdr, "CreDtTm")
             if cre_dt_tm is not None:
                 tx.creation_date = datetime.fromisoformat(cre_dt_tm.text or "")
 
-        cdt_trf_tx_inf = root.find(".//CdtTrfTxInf")
+        cdt_trf_tx_inf = self._ns_find(root, "CdtTrfTxInf")
         if cdt_trf_tx_inf is not None:
-            pmt_id = cdt_trf_tx_inf.find("PmtId")
+            pmt_id = self._ns_find(cdt_trf_tx_inf, "PmtId")
             if pmt_id is not None:
-                instr_id = pmt_id.find("InstrId")
+                instr_id = self._ns_find(pmt_id, "InstrId")
                 if instr_id is not None:
                     tx.instruction_id = instr_id.text or ""
-                end_to_end = pmt_id.find("EndToEndId")
+                end_to_end = self._ns_find(pmt_id, "EndToEndId")
                 if end_to_end is not None:
                     tx.end_to_end_id = end_to_end.text or ""
-                tx_id = pmt_id.find("TxId")
+                tx_id = self._ns_find(pmt_id, "TxId")
                 if tx_id is not None:
                     tx.transaction_id = tx_id.text or ""
 
-            intr_bk_sttlm_amt = cdt_trf_tx_inf.find("IntrBkSttlmAmt")
+            intr_bk_sttlm_amt = self._ns_find(root, "IntrBkSttlmAmt")
             if intr_bk_sttlm_amt is not None:
                 tx.amount = Decimal(intr_bk_sttlm_amt.text or "0")
                 tx.currency = intr_bk_sttlm_amt.get("Ccy", "USD")
 
-            dbtr = cdt_trf_tx_inf.find("Dbtr")
+            dbtr = self._ns_find(cdt_trf_tx_inf, "Dbtr")
             if dbtr is not None:
-                nm = dbtr.find("Nm")
+                nm = self._ns_find(dbtr, "Nm")
                 if nm is not None:
                     tx.debtor = ISO20022Party(name=nm.text or "", id="", country="")
 
-            cdtr = cdt_trf_tx_inf.find("Cdtr")
+            cdtr = self._ns_find(cdt_trf_tx_inf, "Cdtr")
             if cdtr is not None:
-                nm = cdtr.find("Nm")
+                nm = self._ns_find(cdtr, "Nm")
                 if nm is not None:
                     tx.creditor = ISO20022Party(name=nm.text or "", id="", country="")
 
-            rmt_inf = cdt_trf_tx_inf.find("RmtInf")
+            rmt_inf = self._ns_find(cdt_trf_tx_inf, "RmtInf")
             if rmt_inf is not None:
-                ustrd = rmt_inf.find("Ustrd")
+                ustrd = self._ns_find(rmt_inf, "Ustrd")
                 if ustrd is not None:
                     tx.remittance_info = ustrd.text or ""
 

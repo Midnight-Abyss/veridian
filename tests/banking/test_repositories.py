@@ -684,7 +684,7 @@ class TestDisputeRepository:
     def test_add_and_get_by_id(self, session):
         self._setup(session)
         repo = DisputeRepository(session)
-        dispute = repo.add(
+        _dispute = repo.add(
             dispute_id="disp-1",
             transaction_id="tx-1",
             customer_id="cust-1",
@@ -830,7 +830,7 @@ class TestUnitOfWork:
         uow.create_tables()
 
         with uow.begin() as u:
-            audit = u.audit.add(entity_type="test", entity_id="e-1", action="create")
+            _audit = u.audit.add(entity_type="test", entity_id="e-1", action="create")
 
     def test_session_outside_context_raises(self):
         uow = UnitOfWork("sqlite:///:memory:")

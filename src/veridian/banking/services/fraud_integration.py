@@ -31,7 +31,8 @@ class FraudIntegrationService:
             "review": "review",
             "block": "block",
         }
-        return decision_map.get(result.get("decision"), result.get("decision"))
+        decision = result.get("decision") or "approve"
+        return decision_map.get(decision, decision)
 
     def evaluate_transaction(self, transaction: Transaction) -> dict:
         result = {
