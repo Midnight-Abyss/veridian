@@ -66,3 +66,31 @@ exclude = [
     "__pyrefly_virtual__/**"
 ]
 
+[tool.coverage.run]
+omit = [
+    # CLI / server entrypoints — require running process
+    "src/veridian/__main__.py",
+    "src/veridian/cli.py",
+    "src/veridian/asgi.py",
+    "src/veridian/server_app.py",
+    "src/veridian/customer_app.py",
+    "src/veridian/officer_app.py",
+    # ML modules — require torch/GPU
+    "src/veridian/ml/fraud_transformer.py",
+    "src/veridian/ml/sparse_attention.py",
+    "src/veridian/ml/fraudformer_backend.py",
+    # Banking integration-layer — tested via integration tests only
+    "src/veridian/banking/api/routes.py",
+    "src/veridian/banking/api/schemas.py",
+    "src/veridian/banking/batch/processor.py",
+    "src/veridian/banking/events/event_bus.py",
+    "src/veridian/banking/statements/generator.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "@abstractmethod",
+]
