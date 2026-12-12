@@ -134,3 +134,8 @@ Before production deployment:
 - Tune `BANK_RATE_LIMIT` for the deployment and place the API behind network-level abuse controls.
 
 The in-process rate limiter is a per-instance safeguard, not a replacement for a distributed gateway limit. The Go API still requires tenant/scope authorization at individual resource boundaries before multi-tenant production use.
+
+
+## Engineering roadmap
+
+See [UPGRADE_ROADMAP.md](UPGRADE_ROADMAP.md) for prioritized gaps, implementation order and release gates.
