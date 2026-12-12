@@ -73,6 +73,7 @@ def test_transfer_commits_balances_transaction_and_both_ledger_legs(service):
     assert sum(entry.amount for entry in entries if entry.entry_type == EntryType.DEBIT) == Decimal("25.00")
     assert sum(entry.amount for entry in entries if entry.entry_type == EntryType.CREDIT) == Decimal("25.00")
     assert all(entry.verify() for entry in entries)
+    assert all(entry.timestamp.tzinfo is not None for entry in entries)
 
 
 def test_idempotent_replay_does_not_debit_twice(service):
