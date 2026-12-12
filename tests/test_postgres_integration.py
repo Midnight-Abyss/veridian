@@ -222,3 +222,38 @@ def test_transaction_idempotency_is_unique_per_tenant():
             (shared_key, tenant_a, tenant_b),
         )
         assert cur.fetchone()[0] == 2
+
+def test_customer_email_uniqueness_is_enforced_per_tenant():
+    """PostgreSQL enforces tenant-scoped email uniqueness (migration 005)."""
+    import psycopg
+
+    suffix = uuid.uuid4().hex
+    shared_email = f"shared-{suffix}@example.test"
+    tenant_a = f"tenant-a-{suffix}"
+    tenant_b = f"tenant-b-{suffix}"
+
+    with psycopg.connect(DB_URL) as conn, conn.cursor() as cur:
+        for tenant_id in (tenant_a, tenant_b):
+            cur.execute(
+                """
+                INSERT INTO customers (id, tenant_id, first_name, last_name, email)
+                VALUES (%s, %s, 'Test', 'Customer', %s)
+                """,
+                (str(uuid.uuid4()), tenant_id, shared_email),
+            )
+
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            with conn.transaction():
+                cur.execute(
+                    """
+                    INSERT INTO customers (id, tenant_id, first_name, last_name, email)
+                    VALUES (%s, %s, 'Duplicate', 'Customer', %s)
+                    """,
+                    (str(uuid.uuid4()), tenant_a, shared_email),
+                )
+
+        cur.execute(
+            "SELECT COUNT(*) FROM customers WHERE email = %s AND tenant_id IN (%s, %s)",
+            (shared_email, tenant_a, tenant_b),
+        )
+        assert cur.fetchone()[0] == 2
