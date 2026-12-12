@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..enums import EntryType
 from ..ledger import LedgerEntry
-from .models import LedgerEntryModel
+from .models import AccountModel, LedgerEntryModel, TransactionModel
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -20,6 +20,12 @@ class LedgerRepository:
         self._session = session
 
     def add(self, entry: LedgerEntry) -> LedgerEntry:
+        account = self._session.query(AccountModel).filter_by(id=entry.account_id).first()
+        transaction = self._session.query(TransactionModel).filter_by(id=entry.transaction_id).first()
+        if account is None or transaction is None:
+            raise ValueError("Ledger entry account and transaction must exist")
+        if account.tenant_id != entry.tenant_id or transaction.tenant_id != entry.tenant_id:
+            raise ValueError("Ledger entry, account and transaction must share a tenant")
         model = LedgerEntryModel(
             id=entry.id,
             tenant_id=entry.tenant_id,
