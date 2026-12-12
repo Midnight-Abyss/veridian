@@ -22,6 +22,7 @@ class TransactionRepository:
     def add(self, transaction: Transaction) -> Transaction:
         model = TransactionModel(
             id=transaction.id,
+            tenant_id=transaction.tenant_id,
             idempotency_key=transaction.idempotency_key,
             type=transaction.type.value,
             status=transaction.status.value,
@@ -54,6 +55,14 @@ class TransactionRepository:
         if not model:
             return None
         return self._to_domain(model)
+
+    def get_by_id_for_tenant(self, tenant_id: str, transaction_id: str) -> Transaction | None:
+        model = self._session.query(TransactionModel).filter_by(tenant_id=tenant_id, id=transaction_id).first()
+        return self._to_domain(model) if model else None
+
+    def get_by_idempotency_key_for_tenant(self, tenant_id: str, idempotency_key: str) -> Transaction | None:
+        model = self._session.query(TransactionModel).filter_by(tenant_id=tenant_id, idempotency_key=idempotency_key).first()
+        return self._to_domain(model) if model else None
 
     def get_by_idempotency_key(self, idempotency_key: str) -> Transaction | None:
         model = self._session.query(TransactionModel).filter_by(idempotency_key=idempotency_key).first()
@@ -145,6 +154,7 @@ class TransactionRepository:
     def _to_domain(self, model: TransactionModel) -> Transaction:
         return Transaction(
             id=model.id,
+            tenant_id=model.tenant_id,
             idempotency_key=model.idempotency_key,
             type=TransactionType(model.type),
             status=TransactionStatus(model.status),
