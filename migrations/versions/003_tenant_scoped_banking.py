@@ -16,8 +16,10 @@ def upgrade() -> None:
     for table in ("customers", "accounts", "transactions", "ledger_entries"):
         op.add_column(
             table,
-            sa.Column("tenant_id", sa.String(length=128), nullable=False, server_default="legacy"),
+            sa.Column("tenant_id", sa.String(length=128), nullable=True),
         )
+        op.execute(sa.text(f"UPDATE {table} SET tenant_id = 'legacy' WHERE tenant_id IS NULL"))
+        op.alter_column(table, "tenant_id", nullable=False)
 
     op.create_index("ix_customers_tenant_id", "customers", ["tenant_id"])
     op.create_index("idx_accounts_tenant_customer", "accounts", ["tenant_id", "customer_id"])
