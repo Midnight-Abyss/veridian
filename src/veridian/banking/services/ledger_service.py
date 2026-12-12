@@ -100,6 +100,7 @@ class LedgerService:
             balance_after=credit_balance_after,
             description=description,
             metadata=metadata,
+            tenant_id=tenant_id,
         )
 
         return debit_entry, credit_entry
