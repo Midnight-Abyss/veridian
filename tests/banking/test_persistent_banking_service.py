@@ -8,7 +8,7 @@ import pytest
 from veridian.banking.account import Account, AccountNotFoundError, InsufficientFundsError
 from veridian.banking.customer import Customer
 from veridian.banking.enums import AccountStatus, AccountType, EntryType, TransactionStatus
-from veridian.banking.repositories import UnitOfWork
+from veridian.banking.repositories import AccountRepository, UnitOfWork
 from veridian.banking.services.persistent_banking_service import PersistentBankingService
 from veridian.banking.transaction import IdempotencyConflictError
 
@@ -118,3 +118,28 @@ def test_tenant_scoped_accounts_and_idempotency_are_independent(service):
     assert transaction_b.tenant_id == "tenant-b"
     with pytest.raises(AccountNotFoundError):
         service.get_account("tenant-a", source_b)
+
+
+def test_partial_database_update_failure_rolls_back_transaction_and_ledger(service, monkeypatch):
+    source_id, destination_id = seed_pair(service, "tenant-a", "a7")
+    original_update = AccountRepository.update_for_tenant
+    calls = 0
+
+    def fail_after_second_update(repository, tenant_id, account):
+        nonlocal calls
+        calls += 1
+        result = original_update(repository, tenant_id, account)
+        if calls == 2:
+            raise RuntimeError("simulated persistence failure after account updates")
+        return result
+
+    monkeypatch.setattr(AccountRepository, "update_for_tenant", fail_after_second_update)
+    with pytest.raises(RuntimeError, match="simulated persistence failure"):
+        service.transfer("tenant-a", "rollback-key", source_id, destination_id, Decimal("20.00"))
+
+    assert service.get_account("tenant-a", source_id).balance == Decimal("100.00")
+    assert service.get_account("tenant-a", destination_id).balance == Decimal("0.00")
+    with service._uow.begin() as uow:
+        assert uow.transactions.get_by_idempotency_key_for_tenant("tenant-a", "rollback-key") is None
+        assert uow.ledger.get_by_account_for_tenant("tenant-a", source_id) == []
+        assert uow.ledger.get_by_account_for_tenant("tenant-a", destination_id) == []
