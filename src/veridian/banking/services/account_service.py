@@ -68,6 +68,7 @@ class AccountService:
             overdraft_limit=overdraft_limit,
             interest_rate=interest_rate,
             daily_withdrawal_limit=daily_withdrawal_limit,
+            tenant_id=customer.tenant_id,
         )
 
         self._accounts[account_id] = account
