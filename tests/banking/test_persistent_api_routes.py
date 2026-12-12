@@ -9,11 +9,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from veridian.banking.account import Account
+from veridian.banking.api.persistent_routes import create_persistent_banking_router
 from veridian.banking.customer import Customer
 from veridian.banking.enums import AccountStatus, AccountType
 from veridian.banking.repositories import UnitOfWork
 from veridian.banking.services.persistent_banking_service import PersistentBankingService
-from veridian.banking.api.persistent_routes import create_persistent_banking_router
 from veridian.config import ServiceConfig
 
 
