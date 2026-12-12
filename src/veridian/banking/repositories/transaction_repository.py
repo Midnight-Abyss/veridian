@@ -137,10 +137,12 @@ class TransactionRepository:
         return [self._to_domain(m) for m in models]
 
     def update(self, transaction: Transaction) -> Transaction:
-        self._validate_reversal_reference(transaction.tenant_id, transaction.reversal_transaction_id)
         model = self._session.query(TransactionModel).filter_by(id=transaction.id).first()
         if not model:
             raise ValueError(f"Transaction {transaction.id} not found")
+        if model.tenant_id != transaction.tenant_id:
+            raise ValueError("Transaction tenant cannot be changed")
+        self._validate_reversal_reference(model.tenant_id, transaction.reversal_transaction_id)
 
         model.status = transaction.status.value
         model.processed_at = transaction.processed_at
