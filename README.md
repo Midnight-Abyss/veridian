@@ -123,7 +123,7 @@ go test ./internal/... -v -cover
 
 ## Go API security configuration
 
-The Go banking API now requires a signed HS256 JWT with a valid `exp`, `iss`, `aud`, subject, scope and tenant claim. A raw bearer copy of the signing secret is not accepted. The issuer and audience defaults align with the Python service (`veridian` and `veridian-api`).
+The Go banking API now requires a signed HS256 JWT with a valid `exp`, `iss`, `aud`, subject, scope and tenant claim. A raw bearer copy of the signing secret is not accepted. The issuer and audience defaults align with the Python service (`veridian` and `veridian-api`). Read routes require `bank:read`; state-changing routes require `bank:write` (or an administrative scope). Account ownership is derived from the signed token's tenant and subject; a client-supplied `customer_id` is ignored. Account and transaction reads and mutations are checked against that owner key to prevent cross-subject and cross-tenant IDOR.
 
 Before production deployment:
 - Set a unique `BANK_JWT_SECRET` of at least 32 bytes (or provide the shared `VERIDIAN_JWT_SECRET`).
