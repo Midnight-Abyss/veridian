@@ -21,7 +21,7 @@ class TransactionService:
         self._account_service = account_service
         self._ledger_service = ledger_service
         self._transactions: dict[str, Transaction] = {}
-        self._idempotency_keys: dict[str, str] = {}
+        self._idempotency_keys: dict[tuple[str, str], str] = {}
         self._locks: dict[str, threading.Lock] = {}
         self._global_lock = threading.Lock()
 
@@ -35,9 +35,10 @@ class TransactionService:
             raise TransactionError(f"Transaction {transaction_id} not found")
         return self._transactions[transaction_id]
 
-    def get_transaction_by_idempotency_key(self, idempotency_key: str) -> Transaction | None:
-        if idempotency_key in self._idempotency_keys:
-            return self._transactions[self._idempotency_keys[idempotency_key]]
+    def get_transaction_by_idempotency_key(self, idempotency_key: str, tenant_id: str = "legacy") -> Transaction | None:
+        scoped_key = (tenant_id, idempotency_key)
+        if scoped_key in self._idempotency_keys:
+            return self._transactions[self._idempotency_keys[scoped_key]]
         return None
 
     def list_transactions(self, account_id: str, limit: int = 50) -> list[Transaction]:
@@ -57,9 +58,19 @@ class TransactionService:
         metadata: dict | None = None,
         originating_ip: str | None = None,
     ) -> Transaction:
+        account_ids = [account_id for account_id in (source_account_id, dest_account_id) if account_id]
+        if not account_ids:
+            raise InvalidTransactionError("At least one account is required to determine transaction tenant")
+
+        account_tenants = {self._account_service.get_account(account_id).tenant_id for account_id in account_ids}
+        if len(account_tenants) != 1:
+            raise InvalidTransactionError("A transaction cannot span multiple tenants")
+        tenant_id = next(iter(account_tenants))
+        scoped_key = (tenant_id, idempotency_key)
+
         with self._global_lock:
-            if idempotency_key in self._idempotency_keys:
-                existing = self._transactions[self._idempotency_keys[idempotency_key]]
+            if scoped_key in self._idempotency_keys:
+                existing = self._transactions[self._idempotency_keys[scoped_key]]
                 if existing.status == TransactionStatus.PENDING:
                     raise IdempotencyConflictError(f"Idempotency key {idempotency_key} already in use by pending transaction")
                 return existing
@@ -75,12 +86,13 @@ class TransactionService:
             description=description,
             metadata=metadata or {},
             originating_ip=originating_ip,
+            tenant_id=tenant_id,
         )
         transaction.validate()
 
         with self._global_lock:
             self._transactions[transaction.id] = transaction
-            self._idempotency_keys[idempotency_key] = transaction.id
+            self._idempotency_keys[scoped_key] = transaction.id
 
         return transaction
 
@@ -124,6 +136,7 @@ class TransactionService:
                 credit_balance_after=dest_balance_after,
                 description=transaction.description,
                 metadata=transaction.metadata,
+                tenant_id=transaction.tenant_id,
             )
 
             transaction.complete()
