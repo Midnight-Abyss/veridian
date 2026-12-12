@@ -7,16 +7,18 @@ It is not mounted by the default ASGI application.
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from fastapi import APIRouter, HTTPException, Request, status
 
 from ...auth import apply_auth_constraints, decode_jwt
-from ...config import ServiceConfig
 from ..account import AccountNotFoundError, InsufficientFundsError
-from ..transaction import IdempotencyConflictError, InvalidTransactionError
 from ..services.persistent_banking_service import PersistentBankingService
+from ..transaction import IdempotencyConflictError, InvalidTransactionError
 from .schemas import AccountResponse, TransactionResponse, TransferRequest
+
+if TYPE_CHECKING:
+    from ...config import ServiceConfig
 
 
 class BankingPrincipal(NamedTuple):
