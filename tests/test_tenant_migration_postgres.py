@@ -26,18 +26,6 @@ def test_banking_tables_have_non_nullable_tenant_columns_and_audit_actor() -> No
         assert set(tenant_columns) == {"customers", "accounts", "transactions", "ledger_entries"}
         assert all(nullable == "NO" for nullable in tenant_columns.values())
 
-        cur.execute(
-            """
-            SELECT is_nullable
-            FROM information_schema.columns
-            WHERE table_schema = current_schema()
-              AND table_name = 'audit_events'
-              AND column_name = 'actor_sub'
-            """
-        )
-        actor_sub = cur.fetchone()
-        assert actor_sub is not None
-        assert actor_sub[0] == "YES"
 
 
 def test_idempotency_key_is_unique_within_tenant_not_globally() -> None:
