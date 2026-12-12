@@ -74,11 +74,23 @@ class CustomerRepository:
         models = self._session.query(CustomerModel).order_by(CustomerModel.created_at.desc()).limit(limit).offset(offset).all()
         return [self._to_domain(m) for m in models]
 
+    def update_for_tenant(self, tenant_id: str, customer: Customer) -> Customer:
+        model = self._session.query(CustomerModel).filter_by(tenant_id=tenant_id, id=customer.id).first()
+        if not model:
+            raise ValueError(f"Customer {customer.id} not found in tenant {tenant_id}")
+        self._apply_update(model, customer)
+        return customer
+
     def update(self, customer: Customer) -> Customer:
         model = self._session.query(CustomerModel).filter_by(id=customer.id).first()
         if not model:
             raise ValueError(f"Customer {customer.id} not found")
 
+        self._apply_update(model, customer)
+        return customer
+
+    @staticmethod
+    def _apply_update(model: CustomerModel, customer: Customer) -> None:
         model.first_name = customer.first_name
         model.last_name = customer.last_name
         model.email = customer.email
@@ -97,8 +109,6 @@ class CustomerRepository:
         model.pep_status = customer.pep_status
         model.extra_metadata = customer.metadata
         model.updated_at = customer.updated_at
-
-        return customer
 
     def count(self) -> int:
         result: int = self._session.query(CustomerModel).count()
