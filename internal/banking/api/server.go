@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -20,6 +21,90 @@ import (
 type rateWindow struct {
 	started time.Time
 	count   int
+}
+
+type jwtClaimsContextKey struct{}
+
+type requestClaims struct {
+	Subject string   `json:"sub"`
+	Scope   string   `json:"scope"`
+	Scopes  []string `json:"scopes"`
+	Tenant  string   `json:"tenant"`
+	Tenants []string `json:"tenants"`
+}
+
+func claimsFromRequest(r *http.Request) requestClaims {
+	claims, _ := r.Context().Value(jwtClaimsContextKey{}).(requestClaims)
+	return claims
+}
+
+func ownerKey(claims requestClaims) string {
+	if claims.Subject == "" || claims.Tenant == "" {
+		return ""
+	}
+	return claims.Tenant + ":" + claims.Subject
+}
+
+func hasRequiredScope(claims requestClaims, required string) bool {
+	if required == "" {
+		return true
+	}
+	allowed := map[string]struct{}{"bank:admin": {}, "admin": {}}
+	for _, scope := range strings.Fields(claims.Scope) {
+		allowed[scope] = struct{}{}
+	}
+	for _, scope := range claims.Scopes {
+		allowed[scope] = struct{}{}
+	}
+	_, ok := allowed[required]
+	_, bankAdmin := allowed["bank:admin"]
+	_, admin := allowed["admin"]
+	return ok || bankAdmin || admin
+}
+
+func requiredRouteScope(method string) string {
+	if method == http.MethodGet {
+		return "bank:read"
+	}
+	return "bank:write"
+}
+
+func (s *Server) accountOwnedBy(r *http.Request, accountID string) bool {
+	claims := claimsFromRequest(r)
+	key := ownerKey(claims)
+	if key == "" || s.accountService == nil {
+		return false
+	}
+	account, err := s.accountService.GetAccount(accountID)
+	return err == nil && account.CustomerID == key
+}
+
+func (s *Server) requireAccountOwner(w http.ResponseWriter, r *http.Request, accountID string) bool {
+	if !s.accountOwnedBy(r, accountID) {
+		writeError(w, http.StatusNotFound, "account not found")
+		return false
+	}
+	return true
+}
+
+func (s *Server) transactionOwnedBy(r *http.Request, tx *domain.Transaction) bool {
+	if tx == nil {
+		return false
+	}
+	owned := false
+	if tx.SourceAccountID != "" {
+		if !s.accountOwnedBy(r, tx.SourceAccountID) {
+			return false
+		}
+		owned = true
+	}
+	if tx.DestAccountID != "" {
+		if !s.accountOwnedBy(r, tx.DestAccountID) {
+			return false
+		}
+		owned = true
+	}
+	return owned
 }
 
 type Server struct {
@@ -75,7 +160,6 @@ func (s *Server) Run() error {
 
 func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		CustomerID     string `json:"customer_id"`
 		Type           string `json:"type"`
 		Currency       string `json:"currency"`
 		OverdraftLimit int64  `json:"overdraft_limit"`
@@ -89,7 +173,12 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 		req.Currency = "USD"
 	}
 
-	acc, err := s.accountService.CreateAccount(req.CustomerID, domain.AccountType(req.Type), req.Currency, req.OverdraftLimit)
+	customerID := ownerKey(claimsFromRequest(r))
+	if customerID == "" {
+		writeError(w, http.StatusUnauthorized, "authenticated subject and tenant are required")
+		return
+	}
+	acc, err := s.accountService.CreateAccount(customerID, domain.AccountType(req.Type), req.Currency, req.OverdraftLimit)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -101,8 +190,8 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getAccount(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	acc, err := s.accountService.GetAccount(id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+	if err != nil || !s.accountOwnedBy(r, id) {
+		writeError(w, http.StatusNotFound, "account not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, acc)
@@ -111,8 +200,8 @@ func (s *Server) getAccount(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getBalance(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	acc, err := s.accountService.GetAccount(id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+	if err != nil || !s.accountOwnedBy(r, id) {
+		writeError(w, http.StatusNotFound, "account not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -125,6 +214,9 @@ func (s *Server) getBalance(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) freezeAccount(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.requireAccountOwner(w, r, id) {
+		return
+	}
 	acc, err := s.accountService.FreezeAccount(id)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -135,6 +227,9 @@ func (s *Server) freezeAccount(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) unfreezeAccount(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.requireAccountOwner(w, r, id) {
+		return
+	}
 	acc, err := s.accountService.UnfreezeAccount(id)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -145,6 +240,9 @@ func (s *Server) unfreezeAccount(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) closeAccount(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.requireAccountOwner(w, r, id) {
+		return
+	}
 	acc, err := s.accountService.CloseAccount(id)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -169,6 +267,9 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 
 	if req.Currency == "" {
 		req.Currency = "USD"
+	}
+	if !s.requireAccountOwner(w, r, req.SourceAccountID) || !s.requireAccountOwner(w, r, req.DestAccountID) {
+		return
 	}
 
 	tx, err := s.transactionService.CreateTransaction(
@@ -210,6 +311,9 @@ func (s *Server) deposit(w http.ResponseWriter, r *http.Request) {
 	if req.Currency == "" {
 		req.Currency = "USD"
 	}
+	if !s.requireAccountOwner(w, r, req.AccountID) {
+		return
+	}
 
 	tx, err := s.transactionService.CreateTransaction(
 		domain.TransactionTypeDeposit,
@@ -250,6 +354,9 @@ func (s *Server) withdraw(w http.ResponseWriter, r *http.Request) {
 	if req.Currency == "" {
 		req.Currency = "USD"
 	}
+	if !s.requireAccountOwner(w, r, req.AccountID) {
+		return
+	}
 
 	tx, err := s.transactionService.CreateTransaction(
 		domain.TransactionTypeWithdrawal,
@@ -277,8 +384,8 @@ func (s *Server) withdraw(w http.ResponseWriter, r *http.Request) {
 func (s *Server) getTransaction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	tx, err := s.transactionService.GetTransaction(id)
-	if err != nil {
-		writeError(w, http.StatusNotFound, err.Error())
+	if err != nil || !s.transactionOwnedBy(r, tx) {
+		writeError(w, http.StatusNotFound, "transaction not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, tx)
@@ -310,7 +417,24 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r)
+		parts := strings.Split(token, ".")
+		payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "invalid token claims")
+			return
+		}
+		var claims requestClaims
+		if json.Unmarshal(payload, &claims) != nil || ownerKey(claims) == "" {
+			writeError(w, http.StatusUnauthorized, "token subject and tenant are required")
+			return
+		}
+		if !hasRequiredScope(claims, requiredRouteScope(r.Method)) {
+			writeError(w, http.StatusForbidden, "insufficient scope")
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), jwtClaimsContextKey{}, claims)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
