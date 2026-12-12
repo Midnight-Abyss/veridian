@@ -1,8 +1,8 @@
-# Veridian — Hardened Banking System
+# Veridian — Banking and Fraud Decisioning Prototype
 
 ## Architecture Overview
 
-This project implements a formally verified, production-grade banking system integrated with the Veridian fraud intelligence platform.
+Veridian is an experimental banking and fraud-decisioning prototype. It combines domain models, Go and Python application surfaces, SQLAlchemy repositories, fraud controls and audit/reconciliation components. Its formal specifications and tests cover selected invariants; they do not certify the complete system as production-ready. Use the upgrade roadmap and release gates before any real financial use.
 
 ### Formal Verification (TLA+)
 
@@ -28,9 +28,15 @@ internal/
     api/             — REST API with auth, CORS, rate limiting
     fraud/           — Fraud evaluation engine
     compliance/      — AML/CTR/SAR alerting
-    repository/      — PostgreSQL persistence
+    repository/      — PostgreSQL repository adapter (not yet wired into the Go server)
   config/            — Configuration management
 ```
+
+### Python banking persistence
+
+The Python SQLAlchemy repository layer supports tenant-aware customer, account, transaction and ledger records. Alembic migration `003_tenant_scoped_banking` assigns existing rows to the isolated `legacy` tenant and changes transaction idempotency uniqueness to `(tenant_id, idempotency_key)`. Tenant-scoped repository methods are available for reads and updates; cross-tenant account/transaction/ledger associations are rejected by repository validation.
+
+The Python and Go banking application services are not yet fully wired to this durable repository layer. The Go HTTP server still constructs in-memory services. A green test suite or successful migration does not make this prototype suitable for processing real funds.
 
 ### Compliance Framework
 
@@ -133,7 +139,7 @@ Before production deployment:
 - Set exact browser origins in `BANK_ALLOWED_ORIGINS`; wildcard CORS is disabled.
 - Tune `BANK_RATE_LIMIT` for the deployment and place the API behind network-level abuse controls.
 
-The in-process rate limiter is a per-instance safeguard, not a replacement for a distributed gateway limit. The Go API still requires tenant/scope authorization at individual resource boundaries before multi-tenant production use.
+The in-process rate limiter is a per-instance safeguard, not a replacement for a distributed gateway limit. The Go API now performs tenant/subject ownership checks at account and transaction resource boundaries. However, its current server wiring remains in-memory; the PostgreSQL repository adapter is not connected to those handlers. The Python SQLAlchemy repository layer now has tenant columns and scoped repository operations, but the application services are not yet backed by it. Do not treat either path as durable production banking.
 
 
 ## Engineering roadmap
