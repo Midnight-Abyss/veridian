@@ -12,14 +12,16 @@ Build a defensible banking/fraud prototype with correct authorization, durable l
 4. Add tests for cross-subject and cross-tenant access, scope separation and raw-secret rejection. **Implemented and verified by CI.**
 5. Reject cross-tenant reversal references and attempts to reassign a persisted transaction's tenant through repository updates. **Implemented; CI verification pending.**
 5. Keep account and transaction services out of production use until durable transactional persistence is enabled.
+6. Add authentication, scope checks, and signed tenant context to the standalone FastAPI banking router before mounting or exposing it. **Not implemented; router remains unmounted.**
 
 ### P1 — Ledger correctness
 1. Add tenant identity to persisted customers, accounts, transactions and ledger entries; scope repository reads/updates and transaction idempotency by tenant. **Implemented; PostgreSQL migrations and database constraints are verified in CI.**
 2. Implement atomic database-backed transfers with deterministic account locking, idempotent replay, balanced ledger entries and rollback on partial failure. **Implemented in `PersistentBankingService`; CI tests cover commit and rollback behavior.**
 3. Wire Python banking services and Go banking handlers to the durable repositories with authenticated tenant context. **Not yet implemented.**
-4. Make all deposit, withdrawal, fee, reversal and administrative account operations use the same database transaction boundary.
-5. Add crash-recovery and reconciliation tests for process termination and uncertain commit outcomes.
-6. Add database-enforced tenant constraints/RLS and tenant-aware uniqueness at every repository boundary.
+4. Add route-level authentication and tenant authorization to `banking/api/routes.py`; its current handlers use a process-global service registry and accept no authenticated tenant context. Keep it unmounted until this is complete.
+5. Make all deposit, withdrawal, fee, reversal and administrative account operations use the same database transaction boundary.
+6. Add crash-recovery and reconciliation tests for process termination and uncertain commit outcomes.
+7. Add database-enforced tenant constraints/RLS and tenant-aware uniqueness at every repository boundary.
 
 ### P2 — Compliance and operations
 1. Add auditable administrative actions and segregation of duties.
@@ -34,7 +36,7 @@ Build a defensible banking/fraud prototype with correct authorization, durable l
 
 ## Current maturity boundary
 
-The tenant-aware SQLAlchemy schema, tenant-scoped repository methods, tenant-aware in-memory transaction propagation and the standalone `PersistentBankingService` transfer path are implemented. PostgreSQL migrations, tenant idempotency constraints, audit actor persistence, transfer commit and rollback behavior are covered by CI. The Go banking server and Python API services still use in-memory service state; they are not yet wired to the durable repositories. No production financial processing is approved by these changes.
+The tenant-aware SQLAlchemy schema, tenant-scoped repository methods, tenant-aware in-memory transaction propagation and the standalone `PersistentBankingService` transfer path are implemented. PostgreSQL migrations, tenant idempotency constraints, audit actor persistence, transfer commit and rollback behavior are covered by CI. The Go banking server and Python API services still use in-memory service state; they are not yet wired to the durable repositories. The separate FastAPI banking router (`banking/api/routes.py`) is not mounted by `asgi.create_app`; its handlers currently use a mutable process-global service registry and have no authentication, scope enforcement, or tenant context. It must remain unmounted until those controls are implemented and tested. No production financial processing is approved by these changes.
 
 ## Non-linear implementation workflow
 Treat authorization and ledger invariants as release gates. While durable persistence is being built, continue independent compliance, testing and observability slices. Never relax account ownership or idempotency checks to unblock integration.
