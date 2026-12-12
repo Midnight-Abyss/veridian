@@ -467,3 +467,16 @@ class TestTransaction:
         ref = Transaction.generate_reference()
         assert ref.startswith("TXN-")
         assert len(ref) > 10
+
+    @pytest.mark.parametrize('amount', [Decimal('NaN'), Decimal('Infinity'), Decimal('-Infinity')])
+    def test_non_finite_amount_is_rejected(self, amount):
+        transaction = Transaction(
+            id='tx-non-finite',
+            idempotency_key='idem-non-finite',
+            type=TransactionType.TRANSFER,
+            source_account_id='acc-1',
+            dest_account_id='acc-2',
+            amount=amount,
+        )
+        with pytest.raises(InvalidTransactionError, match='finite'):
+            transaction.validate()
