@@ -202,19 +202,27 @@ def test_transaction_service_scopes_idempotency_and_rejects_cross_tenant_transfe
 
 def test_customer_email_uniqueness_is_tenant_scoped(session: Session) -> None:
     customers = CustomerRepository(session)
-    customers.add(make_customer("customer-a", "tenant-a"))
-    customers.add(make_customer("customer-b", "tenant-b"))
+    customer_a = make_customer("customer-a", "tenant-a")
+    customer_b = make_customer("customer-b", "tenant-b")
+    customer_a.email = "shared@example.test"
+    customer_b.email = "shared@example.test"
+    customers.add(customer_a)
+    customers.add(customer_b)
     session.commit()
 
-    assert customers.get_by_email_for_tenant("tenant-a", "customer-a@example.test").id == "customer-a"
-    assert customers.get_by_email_for_tenant("tenant-b", "customer-a@example.test") is None
+    assert customers.get_by_email_for_tenant("tenant-a", "shared@example.test").id == "customer-a"
+    assert customers.get_by_email_for_tenant("tenant-b", "shared@example.test").id == "customer-b"
 
 
 def test_customer_email_cannot_be_duplicated_within_tenant(session: Session) -> None:
     from sqlalchemy.exc import IntegrityError
 
     customers = CustomerRepository(session)
-    customers.add(make_customer("customer-a", "tenant-a"))
-    customers.add(make_customer("customer-b", "tenant-a"))
+    customer_a = make_customer("customer-a", "tenant-a")
+    customer_b = make_customer("customer-b", "tenant-a")
+    customer_a.email = "duplicate@example.test"
+    customer_b.email = "duplicate@example.test"
+    customers.add(customer_a)
+    customers.add(customer_b)
     with pytest.raises(IntegrityError):
         session.commit()
