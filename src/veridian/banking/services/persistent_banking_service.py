@@ -69,6 +69,7 @@ class PersistentBankingService:
         dest_account_id: str,
         amount: Decimal,
         currency: str,
+        description: str,
     ) -> bool:
         return (
             existing.type == TransactionType.INTERNAL_TRANSFER
@@ -76,6 +77,7 @@ class PersistentBankingService:
             and existing.dest_account_id == dest_account_id
             and existing.amount == amount
             and existing.currency == currency
+            and existing.description == description
         )
 
     def transfer(
@@ -121,7 +123,7 @@ class PersistentBankingService:
                     account = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
                     resolved_currency = account.currency if account else ""
                 if existing and self._matches_request(
-                    existing, source_account_id, dest_account_id, amount, resolved_currency
+                    existing, source_account_id, dest_account_id, amount, resolved_currency, description
                 ):
                     return existing
             raise
@@ -141,7 +143,7 @@ class PersistentBankingService:
             if existing:
                 source = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
                 expected_currency = currency or (source.currency if source else "")
-                if self._matches_request(existing, source_account_id, dest_account_id, amount, expected_currency):
+                if self._matches_request(existing, source_account_id, dest_account_id, amount, expected_currency, description):
                     return existing
                 raise IdempotencyConflictError("Idempotency key was already used for a different transfer")
 
