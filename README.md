@@ -39,6 +39,8 @@ The Python SQLAlchemy repository layer supports tenant-aware customer, account, 
 `PersistentBankingService` now provides a database-backed transfer path that locks accounts in deterministic order and commits both balance updates, the completed transaction and both ledger entries in one Unit of Work. It also scopes idempotency by tenant and rolls back the full operation on persistence failure. The existing Python and Go HTTP entrypoints are not yet wired to this adapter; the Go HTTP server still constructs in-memory services. A green test suite or successful migration does not make this prototype suitable for processing real funds.
 
 ### Banking API security boundary
+A separate opt-in adapter, `src/veridian/banking/api/persistent_routes.py`, now provides JWT-scope- and tenant-claim-protected account reads and durable transfers through `PersistentBankingService`. It is intentionally not mounted by the default ASGI app; the legacy router is still unsafe to expose and the remaining banking operations are not yet migrated.
+
 
 The standalone FastAPI banking router in `src/veridian/banking/api/routes.py` is **not mounted** by the decisioning ASGI application. Its current handlers use a mutable process-global service registry and do not enforce JWT authentication, route scopes, or tenant authorization. Do not mount or expose this router until authenticated tenant context is propagated through every handler and all reads and writes use tenant-scoped durable services. The separate `veridian-server` banking demo also remains an in-memory application and must not be treated as durable financial infrastructure.
 
