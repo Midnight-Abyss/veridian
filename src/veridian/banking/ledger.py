@@ -37,6 +37,7 @@ class LedgerEntry:
     previous_hash: str = ""
     description: str = ""
     metadata: dict = field(default_factory=dict)
+    tenant_id: str = "legacy"
 
     def compute_hash(self) -> str:
         payload = (
@@ -54,6 +55,7 @@ class LedgerEntry:
     def to_dict(self) -> dict:
         return {
             "id": self.id,
+            "tenant_id": self.tenant_id,
             "transaction_id": self.transaction_id,
             "account_id": self.account_id,
             "entry_type": self.entry_type.value,
