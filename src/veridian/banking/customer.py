@@ -72,6 +72,7 @@ class Customer:
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     metadata: dict = field(default_factory=dict)
+    tenant_id: str = "legacy"
 
     def validate(self) -> None:
         if not self.first_name.strip():
@@ -136,6 +137,7 @@ class Customer:
     def to_dict(self) -> dict:
         return {
             "id": self.id,
+            "tenant_id": self.tenant_id,
             "external_id": self.external_id,
             "first_name": self.first_name,
             "last_name": self.last_name,
