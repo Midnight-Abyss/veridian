@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
 from sqlalchemy import create_engine
@@ -24,7 +25,9 @@ class UnitOfWork:
     def __init__(self, database_url: str = "sqlite:///banking.db", echo: bool = False) -> None:
         self._engine = create_engine(database_url, echo=echo)
         self._session_factory = sessionmaker(bind=self._engine, expire_on_commit=False)
-        self._session: Session | None = None
+        self._session_context: ContextVar[Session | None] = ContextVar(
+            f"veridian_uow_session_{id(self)}", default=None
+        )
 
     def create_tables(self) -> None:
         Base.metadata.create_all(self._engine)
@@ -34,22 +37,26 @@ class UnitOfWork:
 
     @contextmanager
     def begin(self) -> Generator[UnitOfWork, None, None]:
-        self._session = self._session_factory()
+        if self._session_context.get() is not None:
+            raise RuntimeError("Nested Unit of Work contexts are not supported")
+        session = self._session_factory()
+        token = self._session_context.set(session)
         try:
             yield self
-            self._session.commit()
+            session.commit()
         except Exception:
-            self._session.rollback()
+            session.rollback()
             raise
         finally:
-            self._session.close()
-            self._session = None
+            session.close()
+            self._session_context.reset(token)
 
     @property
     def session(self) -> Session:
-        if self._session is None:
+        session = self._session_context.get()
+        if session is None:
             raise RuntimeError("Unit of Work not started. Use 'with uow.begin() as uow:'")
-        return self._session
+        return session
 
     @property
     def customers(self) -> CustomerRepository:
@@ -76,13 +83,10 @@ class UnitOfWork:
         return DisputeRepository(self.session)
 
     def commit(self) -> None:
-        if self._session:
-            self._session.commit()
+        self.session.commit()
 
     def rollback(self) -> None:
-        if self._session:
-            self._session.rollback()
+        self.session.rollback()
 
     def flush(self) -> None:
-        if self._session:
-            self._session.flush()
+        self.session.flush()
