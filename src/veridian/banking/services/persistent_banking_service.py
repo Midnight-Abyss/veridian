@@ -7,15 +7,18 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import IntegrityError
 
 from ..account import Account, AccountNotFoundError
-from ..customer import Customer
 from ..enums import EntryType, TransactionType
 from ..ledger import LedgerEntry
-from ..transaction import IdempotencyConflictError, InvalidTransactionError, Transaction
 from ..repositories.unit_of_work import UnitOfWork
+from ..transaction import IdempotencyConflictError, InvalidTransactionError, Transaction
+
+if TYPE_CHECKING:
+    from ..customer import Customer
 
 
 class PersistentBankingService:
