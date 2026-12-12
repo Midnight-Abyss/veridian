@@ -69,6 +69,8 @@ class Transaction:
             raise InvalidTransactionError(f"Transaction {self.id} in status {self.status.value} cannot be reversed")
 
     def validate(self) -> None:
+        if not self.amount.is_finite():
+            raise InvalidTransactionError("Transaction amount must be finite")
         if self.amount <= Decimal("0.00"):
             raise InvalidTransactionError("Transaction amount must be positive")
         if self.amount.as_tuple().exponent < -2:  # type: ignore[operator]
