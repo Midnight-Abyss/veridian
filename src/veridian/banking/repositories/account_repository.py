@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..account import Account
 from ..enums import AccountStatus, AccountType
-from .models import AccountModel
+from .models import AccountModel, CustomerModel
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -18,6 +18,11 @@ class AccountRepository:
         self._session = session
 
     def add(self, account: Account) -> Account:
+        customer = self._session.query(CustomerModel).filter_by(id=account.customer_id).first()
+        if customer is None:
+            raise ValueError(f"Customer {account.customer_id} not found")
+        if customer.tenant_id != account.tenant_id:
+            raise ValueError("Account tenant must match its customer tenant")
         model = AccountModel(
             id=account.id,
             tenant_id=account.tenant_id,
