@@ -8,6 +8,7 @@ is not set (local dev without Postgres).
 from __future__ import annotations
 
 import os
+import uuid
 
 import psycopg
 
@@ -150,3 +151,70 @@ def test_audit_events_persist_authenticated_actor_subject(repo):
         row = cur.fetchone()
     assert row is not None
     assert row[0] == "authenticated-user-42"
+
+
+def test_banking_tables_have_non_nullable_tenant_columns():
+    with psycopg.connect(DB_URL) as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT table_name, is_nullable
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND column_name = 'tenant_id'
+              AND table_name IN ('customers', 'accounts', 'transactions', 'ledger_entries')
+            """
+        )
+        columns = {table: nullable for table, nullable in cur.fetchall()}
+    assert set(columns) == {"customers", "accounts", "transactions", "ledger_entries"}
+    assert all(nullable == "NO" for nullable in columns.values())
+
+
+def test_transaction_idempotency_is_unique_per_tenant():
+    suffix = uuid.uuid4().hex
+    tenant_a = f"tenant-a-{suffix}"
+    tenant_b = f"tenant-b-{suffix}"
+    customer_a, customer_b = str(uuid.uuid4()), str(uuid.uuid4())
+    account_a, account_b = str(uuid.uuid4()), str(uuid.uuid4())
+    shared_key = f"same-key-{suffix}"
+
+    with psycopg.connect(DB_URL) as conn, conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO customers (id, tenant_id, first_name, last_name, email) VALUES (%s, %s, 'A', 'One', %s)",
+            (customer_a, tenant_a, f"{customer_a}@example.test"),
+        )
+        cur.execute(
+            "INSERT INTO customers (id, tenant_id, first_name, last_name, email) VALUES (%s, %s, 'B', 'Two', %s)",
+            (customer_b, tenant_b, f"{customer_b}@example.test"),
+        )
+        cur.execute(
+            "INSERT INTO accounts (id, tenant_id, customer_id, account_number, type) VALUES (%s, %s, %s, %s, 'checking')",
+            (account_a, tenant_a, customer_a, suffix[:10]),
+        )
+        cur.execute(
+            "INSERT INTO accounts (id, tenant_id, customer_id, account_number, type) VALUES (%s, %s, %s, %s, 'checking')",
+            (account_b, tenant_b, customer_b, suffix[10:20]),
+        )
+        for tenant_id, account_id in ((tenant_a, account_a), (tenant_b, account_b)):
+            cur.execute(
+                """
+                INSERT INTO transactions (id, tenant_id, idempotency_key, type, dest_account_id, amount)
+                VALUES (%s, %s, %s, 'deposit', %s, 100)
+                """,
+                (str(uuid.uuid4()), tenant_id, shared_key, account_id),
+            )
+
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            with conn.transaction():
+                cur.execute(
+                    """
+                    INSERT INTO transactions (id, tenant_id, idempotency_key, type, dest_account_id, amount)
+                    VALUES (%s, %s, %s, 'deposit', %s, 100)
+                    """,
+                    (str(uuid.uuid4()), tenant_a, shared_key, account_a),
+                )
+
+        cur.execute(
+            "SELECT COUNT(*) FROM transactions WHERE idempotency_key = %s AND tenant_id IN (%s, %s)",
+            (shared_key, tenant_a, tenant_b),
+        )
+        assert cur.fetchone()[0] == 2
