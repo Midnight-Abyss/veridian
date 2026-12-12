@@ -168,6 +168,7 @@ class TransactionService:
                 balance_after=balance_after,
                 description=transaction.description,
                 metadata=transaction.metadata,
+                tenant_id=transaction.tenant_id,
             )
 
             transaction.complete()
@@ -199,6 +200,7 @@ class TransactionService:
                 balance_after=balance_after,
                 description=transaction.description,
                 metadata=transaction.metadata,
+                tenant_id=transaction.tenant_id,
             )
 
             transaction.complete()
@@ -250,6 +252,7 @@ class TransactionService:
                 balance_after=balance_after,
                 description=transaction.description or "Fee",
                 metadata=transaction.metadata,
+                tenant_id=transaction.tenant_id,
             )
 
             transaction.complete()
@@ -278,6 +281,7 @@ class TransactionService:
                 balance_after=balance_after,
                 description=transaction.description or "Interest",
                 metadata=transaction.metadata,
+                tenant_id=transaction.tenant_id,
             )
 
             transaction.complete()
