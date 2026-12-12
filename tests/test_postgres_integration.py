@@ -10,8 +10,6 @@ from __future__ import annotations
 import os
 import uuid
 
-import psycopg
-
 import pytest
 
 DB_URL = os.getenv("VERIDIAN_DB_URL", "")
@@ -136,6 +134,8 @@ class TestPostgresBatchFlow:
 
 
 def test_audit_events_persist_authenticated_actor_subject(repo):
+    import psycopg
+
     repo.add_audit_event(
         TENANT,
         "actor.subject.test",
@@ -154,6 +154,8 @@ def test_audit_events_persist_authenticated_actor_subject(repo):
 
 
 def test_banking_tables_have_non_nullable_tenant_columns():
+    import psycopg
+
     with psycopg.connect(DB_URL) as conn, conn.cursor() as cur:
         cur.execute(
             """
@@ -170,6 +172,8 @@ def test_banking_tables_have_non_nullable_tenant_columns():
 
 
 def test_transaction_idempotency_is_unique_per_tenant():
+    import psycopg
+
     suffix = uuid.uuid4().hex
     tenant_a = f"tenant-a-{suffix}"
     tenant_b = f"tenant-b-{suffix}"
