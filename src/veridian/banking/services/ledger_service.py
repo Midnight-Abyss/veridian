@@ -38,6 +38,7 @@ class LedgerService:
         balance_after: Decimal,
         description: str = "",
         metadata: dict | None = None,
+        tenant_id: str = "legacy",
     ) -> LedgerEntry:
         entry = LedgerEntry(
             id=str(uuid.uuid4()),
@@ -50,6 +51,7 @@ class LedgerService:
             balance_after=balance_after,
             description=description,
             metadata=metadata or {},
+            tenant_id=tenant_id,
         )
 
         account_chain = self.get_chain(account_id)
@@ -70,6 +72,7 @@ class LedgerService:
         credit_balance_after: Decimal,
         description: str = "",
         metadata: dict | None = None,
+        tenant_id: str = "legacy",
     ) -> tuple[LedgerEntry, LedgerEntry]:
         if debit_account_id == credit_account_id:
             raise DoubleEntryViolationError("Debit and credit accounts must be different")
@@ -84,6 +87,7 @@ class LedgerService:
             balance_after=debit_balance_after,
             description=description,
             metadata=metadata,
+            tenant_id=tenant_id,
         )
 
         credit_entry = self.create_entry(
