@@ -45,10 +45,12 @@ jobs:
           POSTGRES_USER: veridian
           POSTGRES_PASSWORD: testpass
           POSTGRES_DB: veridian_test
+          PGUSER: veridian
+          PGDATABASE: veridian_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd 'pg_isready -U veridian -d veridian_test'
+          --health-cmd pg_isready
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
