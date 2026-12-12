@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..enums import TransactionStatus, TransactionType
 from ..transaction import Transaction
-from .models import TransactionModel
+from .models import AccountModel, TransactionModel
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -20,6 +20,12 @@ class TransactionRepository:
         self._session = session
 
     def add(self, transaction: Transaction) -> Transaction:
+        account_ids = [value for value in (transaction.source_account_id, transaction.dest_account_id) if value]
+        if not account_ids:
+            raise ValueError("A persisted transaction must reference at least one account")
+        accounts = self._session.query(AccountModel).filter(AccountModel.id.in_(account_ids)).all()
+        if len(accounts) != len(set(account_ids)) or any(account.tenant_id != transaction.tenant_id for account in accounts):
+            raise ValueError("Transaction accounts must exist in the same tenant")
         model = TransactionModel(
             id=transaction.id,
             tenant_id=transaction.tenant_id,
