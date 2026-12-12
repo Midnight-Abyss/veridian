@@ -16,6 +16,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -26,7 +27,7 @@ class Base(DeclarativeBase):
 
 class CustomerModel(Base):
     __tablename__ = "customers"
-    __table_args__ = (Index("uq_customers_tenant_email", "tenant_id", "email", unique=True),)
+    __table_args__ = (UniqueConstraint("tenant_id", "email", name="uq_customers_tenant_email"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy", index=True)

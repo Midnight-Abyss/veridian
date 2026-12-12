@@ -14,15 +14,14 @@ depends_on = None
 
 def upgrade() -> None:
     op.drop_constraint("customers_email_key", "customers", type_="unique")
-    op.create_index(
+    op.create_unique_constraint(
         "uq_customers_tenant_email",
         "customers",
         ["tenant_id", "email"],
-        unique=True,
     )
 
 
 def downgrade() -> None:
     # A downgrade can fail if different tenants now contain the same email.
-    op.drop_index("uq_customers_tenant_email", table_name="customers")
+    op.drop_constraint("uq_customers_tenant_email", "customers", type_="unique")
     op.create_unique_constraint("customers_email_key", "customers", ["email"])
