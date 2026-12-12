@@ -1,7 +1,9 @@
 """Atomic persistence and tenant-isolation tests for PersistentBankingService."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Barrier
 
 import pytest
 
@@ -144,3 +146,19 @@ def test_partial_database_update_failure_rolls_back_transaction_and_ledger(servi
         assert uow.transactions.get_by_idempotency_key_for_tenant("tenant-a", "rollback-key") is None
         assert uow.ledger.get_by_account_for_tenant("tenant-a", source_id) == []
         assert uow.ledger.get_by_account_for_tenant("tenant-a", destination_id) == []
+
+
+def test_shared_unit_of_work_uses_distinct_sessions_per_thread():
+    uow = UnitOfWork("sqlite:///:memory:")
+    barrier = Barrier(2)
+
+    def open_context():
+        with uow.begin() as active:
+            session = active.session
+            barrier.wait(timeout=5)
+            return session
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        sessions = list(executor.map(lambda _: open_context(), range(2)))
+
+    assert sessions[0] is not sessions[1]
