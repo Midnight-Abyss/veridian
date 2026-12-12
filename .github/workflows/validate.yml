@@ -69,7 +69,7 @@ jobs:
       - name: Run integration tests against PostgreSQL
         env:
           VERIDIAN_DB_URL: postgresql://veridian:testpass@localhost:5432/veridian_test
-        run: pytest tests/test_postgres_integration.py -v --tb=short
+        run: pytest tests/test_postgres_integration.py tests/test_tenant_migration_postgres.py -v --tb=short
 
   go-banking:
     runs-on: ubuntu-latest
