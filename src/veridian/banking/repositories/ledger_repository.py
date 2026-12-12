@@ -107,6 +107,19 @@ class LedgerRepository:
             return None
         return self._to_domain(model)
 
+    def get_latest_entry_for_tenant(self, tenant_id: str, account_id: str) -> LedgerEntry | None:
+        model = (
+            self._session.query(LedgerEntryModel)
+            .filter_by(tenant_id=tenant_id, account_id=account_id)
+            .order_by(LedgerEntryModel.timestamp.desc(), LedgerEntryModel.id.desc())
+            .first()
+        )
+        return self._to_domain(model) if model else None
+
+    def get_head_hash_for_tenant(self, tenant_id: str, account_id: str) -> str:
+        entry = self.get_latest_entry_for_tenant(tenant_id, account_id)
+        return entry.hash if entry else "0" * 64
+
     def get_head_hash(self, account_id: str) -> str:
         entry = self.get_latest_entry(account_id)
         return entry.hash if entry else "0" * 64
