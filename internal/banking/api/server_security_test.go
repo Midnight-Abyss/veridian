@@ -7,9 +7,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"deus-oculus-bank/internal/banking/domain"
+	"deus-oculus-bank/internal/banking/ledger"
+	"deus-oculus-bank/internal/banking/service"
 	"deus-oculus-bank/internal/config"
 )
 
@@ -140,5 +144,104 @@ func TestRateLimitMiddlewareEnforcesPerIPWindow(t *testing.T) {
 	handler.ServeHTTP(secondResponse, second)
 	if secondResponse.Code != http.StatusTooManyRequests {
 		t.Fatalf("second request should be rate limited, got %d", secondResponse.Code)
+	}
+}
+
+func TestAuthMiddlewareEnforcesBankScopes(t *testing.T) {
+	secret := "test-secret-that-is-long-enough-for-hmac"
+	server := New(&config.Config{JWTSecret: secret, JWTIssuer: "veridian", JWTAudience: "veridian-api"}, nil, nil)
+	handler := server.authMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	readOnly := validClaims()
+	readOnly["scope"] = "bank:read"
+	request := httptest.NewRequest(http.MethodPost, "/v1/banking/transfers", nil)
+	request.Header.Set("Authorization", "Bearer "+signTestJWT(t, secret, readOnly))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("write route must reject read-only token, got %d", response.Code)
+	}
+
+	readRequest := httptest.NewRequest(http.MethodGet, "/v1/banking/accounts/a1", nil)
+	readRequest.Header.Set("Authorization", "Bearer "+signTestJWT(t, secret, readOnly))
+	readResponse := httptest.NewRecorder()
+	handler.ServeHTTP(readResponse, readRequest)
+	if readResponse.Code != http.StatusNoContent {
+		t.Fatalf("read route should accept read scope, got %d", readResponse.Code)
+	}
+}
+
+func TestAccountEndpointsEnforceTenantAndSubjectOwnership(t *testing.T) {
+	secret := "test-secret-that-is-long-enough-for-hmac"
+	cfg := &config.Config{JWTSecret: secret, JWTIssuer: "veridian", JWTAudience: "veridian-api"}
+	accounts := service.NewAccountService()
+	transactions := service.NewTransactionService(accounts, ledger.NewLedger())
+	server := New(cfg, accounts, transactions)
+
+	owner := requestClaims{Subject: "test-user", Tenant: "tenant-a"}
+	account, err := accounts.CreateAccount(ownerKey(owner), domain.AccountTypeChecking, "USD", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/banking/accounts/{id}", server.getAccount)
+	handler := server.authMiddleware(mux)
+
+	ownerRequest := httptest.NewRequest(http.MethodGet, "/v1/banking/accounts/"+account.ID, nil)
+	ownerRequest.Header.Set("Authorization", "Bearer "+signTestJWT(t, secret, validClaims()))
+	ownerResponse := httptest.NewRecorder()
+	handler.ServeHTTP(ownerResponse, ownerRequest)
+	if ownerResponse.Code != http.StatusOK {
+		t.Fatalf("owner should access account, got %d", ownerResponse.Code)
+	}
+
+	foreignClaims := validClaims()
+	foreignClaims["sub"] = "different-user"
+	foreignRequest := httptest.NewRequest(http.MethodGet, "/v1/banking/accounts/"+account.ID, nil)
+	foreignRequest.Header.Set("Authorization", "Bearer "+signTestJWT(t, secret, foreignClaims))
+	foreignResponse := httptest.NewRecorder()
+	handler.ServeHTTP(foreignResponse, foreignRequest)
+	if foreignResponse.Code != http.StatusNotFound {
+		t.Fatalf("foreign subject must not access account, got %d", foreignResponse.Code)
+	}
+
+	otherTenantClaims := validClaims()
+	otherTenantClaims["tenant"] = "tenant-b"
+	tenantRequest := httptest.NewRequest(http.MethodGet, "/v1/banking/accounts/"+account.ID, nil)
+	tenantRequest.Header.Set("Authorization", "Bearer "+signTestJWT(t, secret, otherTenantClaims))
+	tenantResponse := httptest.NewRecorder()
+	handler.ServeHTTP(tenantResponse, tenantRequest)
+	if tenantResponse.Code != http.StatusNotFound {
+		t.Fatalf("foreign tenant must not access account, got %d", tenantResponse.Code)
+	}
+}
+
+func TestCreateAccountIgnoresClientSuppliedOwner(t *testing.T) {
+	secret := "test-secret-that-is-long-enough-for-hmac"
+	cfg := &config.Config{JWTSecret: secret, JWTIssuer: "veridian", JWTAudience: "veridian-api"}
+	accounts := service.NewAccountService()
+	server := New(cfg, accounts, nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/banking/accounts", server.createAccount)
+	handler := server.authMiddleware(mux)
+
+	body := strings.NewReader(`{"customer_id":"attacker-controlled","type":"checking","currency":"USD"}`)
+	request := httptest.NewRequest(http.MethodPost, "/v1/banking/accounts", body)
+	request.Header.Set("Authorization", "Bearer "+signTestJWT(t, secret, validClaims()))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("expected account creation, got %d: %s", response.Code, response.Body.String())
+	}
+
+	created := accounts.ListAccounts("tenant-a:test-user")
+	if len(created) != 1 {
+		t.Fatalf("account must be bound to token subject and tenant, got %d", len(created))
+	}
+	if len(accounts.ListAccounts("attacker-controlled")) != 0 {
+		t.Fatal("client-supplied customer_id must be ignored")
 	}
 }
