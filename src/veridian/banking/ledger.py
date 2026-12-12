@@ -40,8 +40,17 @@ class LedgerEntry:
     tenant_id: str = "legacy"
 
     def compute_hash(self) -> str:
+        # SQLite may return timezone-naive datetimes even when the original
+        # value was UTC-aware. Treat naive persisted timestamps as UTC and
+        # canonicalize aware values to UTC so a database round-trip does not
+        # invalidate an otherwise unchanged ledger hash.
+        timestamp = self.timestamp
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        else:
+            timestamp = timestamp.astimezone(timezone.utc)
         payload = (
-            f"{self.previous_hash}{self.transaction_id}{self.account_id}{self.amount}{self.timestamp.isoformat()}{self.entry_type.value}"
+            f"{self.previous_hash}{self.transaction_id}{self.account_id}{self.amount}{timestamp.isoformat()}{self.entry_type.value}"
         )
         return hashlib.sha256(payload.encode()).hexdigest()
 
