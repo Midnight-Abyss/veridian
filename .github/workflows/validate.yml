@@ -66,3 +66,16 @@ jobs:
         env:
           VERIDIAN_DB_URL: postgresql://veridian:testpass@localhost:5432/veridian_test
         run: pytest tests/test_postgres_integration.py -v --tb=short
+
+  go-banking:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: go.sum
+      - name: Run Go unit and security tests
+        run: go test ./internal/... -race -cover
+      - name: Run Go vet
+        run: go vet ./...
