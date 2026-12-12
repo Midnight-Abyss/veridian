@@ -41,6 +41,7 @@ class CustomerService:
         nationality: str | None = None,
         external_id: str | None = None,
         address: Address | None = None,
+        tenant_id: str = "legacy",
     ) -> Customer:
         if email in self._emails:
             raise DuplicateCustomerError(f"Customer with email {email} already exists")
@@ -56,6 +57,7 @@ class CustomerService:
             date_of_birth=date_of_birth,
             nationality=nationality or "",
             address=address or Address(),
+            tenant_id=tenant_id,
         )
         customer.validate()
 
