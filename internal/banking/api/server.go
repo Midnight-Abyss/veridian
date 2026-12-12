@@ -49,7 +49,7 @@ func hasRequiredScope(claims requestClaims, required string) bool {
 	if required == "" {
 		return true
 	}
-	allowed := map[string]struct{}{"bank:admin": {}, "admin": {}}
+	allowed := make(map[string]struct{})
 	for _, scope := range strings.Fields(claims.Scope) {
 		allowed[scope] = struct{}{}
 	}
