@@ -143,6 +143,23 @@ class TransactionRepository:
 
         return self._to_domain(model)
 
+    def update_for_tenant(self, tenant_id: str, transaction: Transaction) -> Transaction:
+        model = self._session.query(TransactionModel).filter_by(tenant_id=tenant_id, id=transaction.id).first()
+        if not model:
+            raise ValueError(f"Transaction {transaction.id} not found in tenant {tenant_id}")
+        model.status = transaction.status.value
+        model.processed_at = transaction.processed_at
+        model.completed_at = transaction.completed_at
+        model.failed_at = transaction.failed_at
+        model.reversed_at = transaction.reversed_at
+        model.reversal_transaction_id = transaction.reversal_transaction_id
+        model.fraud_score = transaction.fraud_score
+        model.fraud_decision = transaction.fraud_decision
+        model.fraud_reason = transaction.fraud_reason
+        model.reference_number = transaction.reference_number
+        model.extra_metadata = transaction.metadata
+        return self._to_domain(model)
+
     def count(self) -> int:
         result: int = self._session.query(TransactionModel).count()
         return result
