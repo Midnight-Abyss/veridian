@@ -226,3 +226,39 @@ def test_customer_email_cannot_be_duplicated_within_tenant(session: Session) -> 
     customers.add(customer_b)
     with pytest.raises(IntegrityError):
         session.commit()
+
+def test_transaction_repository_rejects_cross_tenant_reversal_reference(session: Session) -> None:
+    customers = CustomerRepository(session)
+    customers.add(make_customer("cust-a", "tenant-a"))
+    customers.add(make_customer("cust-b", "tenant-b"))
+    accounts = AccountRepository(session)
+    accounts.add(make_account("acc-a", "cust-a", "tenant-a"))
+    accounts.add(make_account("acc-b", "cust-b", "tenant-b"))
+    transactions = TransactionRepository(session)
+    original = make_transaction("tx-original", "acc-b", "tenant-b")
+    transactions.add(original)
+    session.flush()
+
+    reversal = make_transaction("tx-reversal", "acc-a", "tenant-a")
+    reversal.reversal_transaction_id = original.id
+    with pytest.raises(ValueError, match="same tenant"):
+        transactions.add(reversal)
+
+
+def test_transaction_repository_rejects_cross_tenant_reversal_on_update(session: Session) -> None:
+    customers = CustomerRepository(session)
+    customers.add(make_customer("cust-a", "tenant-a"))
+    customers.add(make_customer("cust-b", "tenant-b"))
+    accounts = AccountRepository(session)
+    accounts.add(make_account("acc-a", "cust-a", "tenant-a"))
+    accounts.add(make_account("acc-b", "cust-b", "tenant-b"))
+    transactions = TransactionRepository(session)
+    original = make_transaction("tx-original", "acc-b", "tenant-b")
+    current = make_transaction("tx-current", "acc-a", "tenant-a")
+    transactions.add(original)
+    transactions.add(current)
+    session.commit()
+
+    current.reversal_transaction_id = original.id
+    with pytest.raises(ValueError, match="same tenant"):
+        transactions.update_for_tenant("tenant-a", current)
