@@ -53,8 +53,17 @@ class AccountRepository:
             return None
         return self._to_domain(model)
 
-    def get_by_id_for_tenant(self, tenant_id: str, account_id: str) -> Account | None:
-        model = self._session.query(AccountModel).filter_by(tenant_id=tenant_id, id=account_id).first()
+    def get_by_id_for_tenant(
+        self,
+        tenant_id: str,
+        account_id: str,
+        *,
+        for_update: bool = False,
+    ) -> Account | None:
+        query = self._session.query(AccountModel).filter_by(tenant_id=tenant_id, id=account_id)
+        if for_update:
+            query = query.with_for_update()
+        model = query.first()
         return self._to_domain(model) if model else None
 
     def get_by_number_for_tenant(self, tenant_id: str, account_number: str) -> Account | None:
