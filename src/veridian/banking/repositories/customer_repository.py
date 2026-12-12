@@ -18,6 +18,7 @@ class CustomerRepository:
     def add(self, customer: Customer) -> Customer:
         model = CustomerModel(
             id=customer.id,
+            tenant_id=customer.tenant_id,
             external_id=customer.external_id,
             first_name=customer.first_name,
             last_name=customer.last_name,
@@ -47,6 +48,21 @@ class CustomerRepository:
         if not model:
             return None
         return self._to_domain(model)
+
+    def get_by_id_for_tenant(self, tenant_id: str, customer_id: str) -> Customer | None:
+        model = self._session.query(CustomerModel).filter_by(tenant_id=tenant_id, id=customer_id).first()
+        return self._to_domain(model) if model else None
+
+    def list_for_tenant(self, tenant_id: str, limit: int = 100, offset: int = 0) -> list[Customer]:
+        models = (
+            self._session.query(CustomerModel)
+            .filter_by(tenant_id=tenant_id)
+            .order_by(CustomerModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+            .all()
+        )
+        return [self._to_domain(model) for model in models]
 
     def get_by_email(self, email: str) -> Customer | None:
         model = self._session.query(CustomerModel).filter_by(email=email).first()
@@ -91,6 +107,7 @@ class CustomerRepository:
     def _to_domain(self, model: CustomerModel) -> Customer:
         return Customer(
             id=model.id,
+            tenant_id=model.tenant_id,
             external_id=model.external_id or "",
             first_name=model.first_name,
             last_name=model.last_name,
