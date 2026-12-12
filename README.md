@@ -119,3 +119,18 @@ python -m pytest tests/ -q
 # Go tests
 go test ./internal/... -v -cover
 ```
+
+
+## Go API security configuration
+
+The Go banking API now requires a signed HS256 JWT with a valid `exp`, `iss`, `aud`, subject, scope and tenant claim. A raw bearer copy of the signing secret is not accepted. The issuer and audience defaults align with the Python service (`veridian` and `veridian-api`).
+
+Before production deployment:
+- Set a unique `BANK_JWT_SECRET` of at least 32 bytes (or provide the shared `VERIDIAN_JWT_SECRET`).
+- Set `BANK_ENV=production`.
+- Use a database URL with `sslmode=require`, `verify-ca` or `verify-full`.
+- Configure TLS certificate/key files, or explicitly use a trusted TLS-terminating proxy.
+- Set exact browser origins in `BANK_ALLOWED_ORIGINS`; wildcard CORS is disabled.
+- Tune `BANK_RATE_LIMIT` for the deployment and place the API behind network-level abuse controls.
+
+The in-process rate limiter is a per-instance safeguard, not a replacement for a distributed gateway limit. The Go API still requires tenant/scope authorization at individual resource boundaries before multi-tenant production use.
