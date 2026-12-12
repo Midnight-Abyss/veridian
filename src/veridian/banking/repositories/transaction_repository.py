@@ -19,7 +19,19 @@ class TransactionRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def _validate_reversal_reference(self, tenant_id: str, reversal_transaction_id: str | None) -> None:
+        if reversal_transaction_id is None:
+            return
+        original = (
+            self._session.query(TransactionModel)
+            .filter_by(tenant_id=tenant_id, id=reversal_transaction_id)
+            .first()
+        )
+        if original is None:
+            raise ValueError("Reversal transaction must reference an existing transaction in the same tenant")
+
     def add(self, transaction: Transaction) -> Transaction:
+        self._validate_reversal_reference(transaction.tenant_id, transaction.reversal_transaction_id)
         account_ids = [value for value in (transaction.source_account_id, transaction.dest_account_id) if value]
         if not account_ids:
             raise ValueError("A persisted transaction must reference at least one account")
@@ -125,6 +137,7 @@ class TransactionRepository:
         return [self._to_domain(m) for m in models]
 
     def update(self, transaction: Transaction) -> Transaction:
+        self._validate_reversal_reference(transaction.tenant_id, transaction.reversal_transaction_id)
         model = self._session.query(TransactionModel).filter_by(id=transaction.id).first()
         if not model:
             raise ValueError(f"Transaction {transaction.id} not found")
@@ -144,6 +157,9 @@ class TransactionRepository:
         return self._to_domain(model)
 
     def update_for_tenant(self, tenant_id: str, transaction: Transaction) -> Transaction:
+        if transaction.tenant_id != tenant_id:
+            raise ValueError("Transaction tenant must match the repository tenant")
+        self._validate_reversal_reference(tenant_id, transaction.reversal_transaction_id)
         model = self._session.query(TransactionModel).filter_by(tenant_id=tenant_id, id=transaction.id).first()
         if not model:
             raise ValueError(f"Transaction {transaction.id} not found in tenant {tenant_id}")
