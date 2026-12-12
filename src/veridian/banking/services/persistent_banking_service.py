@@ -99,6 +99,8 @@ class PersistentBankingService:
             raise InvalidTransactionError("A valid idempotency key is required")
         if not source_account_id or not dest_account_id or source_account_id == dest_account_id:
             raise InvalidTransactionError("Distinct source and destination accounts are required")
+        if not amount.is_finite():
+            raise InvalidTransactionError("Transfer amount must be finite")
         if amount <= Decimal("0.00"):
             raise InvalidTransactionError("Transfer amount must be positive")
 
