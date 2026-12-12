@@ -47,4 +47,5 @@ Cross-tenant access is denied, all state changes are idempotent and atomic, ledg
 - [x] Replace globally unique customer email with a database-enforced unique key on `(tenant_id, email)`.
 - [x] Add a tenant-scoped email lookup to the customer repository.
 - [x] Add regression coverage proving separate tenants can use the same email while duplicates within one tenant are rejected.
-- [ ] Apply Alembic migration `005_tenant_scoped_customer_email` to deployed databases before enabling this behavior in production.
+- [x] Add a PostgreSQL integration regression proving identical emails are accepted across tenants but rejected within the same tenant; the test runs after the CI migration step.
+- [ ] Apply Alembic migration `005_tenant_scoped_customer_email` to any deployed database before enabling this behavior there.
