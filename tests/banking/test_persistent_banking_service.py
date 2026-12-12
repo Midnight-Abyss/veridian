@@ -12,7 +12,7 @@ from veridian.banking.customer import Customer
 from veridian.banking.enums import AccountStatus, AccountType, EntryType, TransactionStatus
 from veridian.banking.repositories import AccountRepository, UnitOfWork
 from veridian.banking.services.persistent_banking_service import PersistentBankingService
-from veridian.banking.transaction import IdempotencyConflictError
+from veridian.banking.transaction import IdempotencyConflictError, InvalidTransactionError
 
 
 @pytest.fixture()
@@ -162,3 +162,13 @@ def test_shared_unit_of_work_uses_distinct_sessions_per_thread():
         sessions = list(executor.map(lambda _: open_context(), range(2)))
 
     assert sessions[0] is not sessions[1]
+
+@pytest.mark.parametrize('amount', [Decimal('NaN'), Decimal('Infinity'), Decimal('-Infinity')])
+def test_transfer_rejects_non_finite_amounts_before_any_mutation(service, amount):
+    source_id, destination_id = seed_pair(service, 'tenant-a', 'af')
+    with pytest.raises(InvalidTransactionError, match='finite'):
+        service.transfer('tenant-a', 'non-finite', source_id, destination_id, amount)
+    assert service.get_account('tenant-a', source_id).balance == Decimal('100.00')
+    assert service.get_account('tenant-a', destination_id).balance == Decimal('0.00')
+    with service._uow.begin() as uow:
+        assert uow.transactions.get_by_idempotency_key_for_tenant('tenant-a', 'non-finite') is None
