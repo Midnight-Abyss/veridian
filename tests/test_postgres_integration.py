@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import os
 
+import psycopg
+
 import pytest
 
 DB_URL = os.getenv("VERIDIAN_DB_URL", "")
@@ -130,3 +132,21 @@ class TestPostgresBatchFlow:
         # Other tenant should
         result = repo.get_by_transaction_id(other_tenant, "pg-cross-001")
         assert result is not None
+
+
+def test_audit_events_persist_authenticated_actor_subject(repo):
+    repo.add_audit_event(
+        TENANT,
+        "actor.subject.test",
+        {"purpose": "schema contract"},
+        transaction_id="pg-actor-subject",
+        actor_sub="authenticated-user-42",
+    )
+    with psycopg.connect(DB_URL) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT actor_sub FROM audit_events WHERE tenant_id = %s AND event_type = %s",
+            (TENANT, "actor.subject.test"),
+        )
+        row = cur.fetchone()
+    assert row is not None
+    assert row[0] == "authenticated-user-42"
