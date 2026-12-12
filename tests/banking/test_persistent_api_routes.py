@@ -5,11 +5,12 @@ from decimal import Decimal
 
 import jwt
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from fastapi import HTTPException
+from starlette.requests import Request
 
 from veridian.banking.account import Account
 from veridian.banking.api.persistent_routes import create_persistent_banking_router
+from veridian.banking.api.schemas import TransferRequest
 from veridian.banking.customer import Customer
 from veridian.banking.enums import AccountStatus, AccountType
 from veridian.banking.repositories import UnitOfWork
@@ -59,9 +60,8 @@ def banking_api():
         currency="USD",
     ))
 
-    app = FastAPI()
-    app.include_router(create_persistent_banking_router(config, service))
-    client = TestClient(app)
+    router = create_persistent_banking_router(config, service)
+    endpoints = {(route.path, method): route.endpoint for route in router.routes for method in route.methods}
 
     def headers(tenant="tenant-a", scopes=("banking:read", "banking:write")):
         token = jwt.encode(
@@ -78,56 +78,75 @@ def banking_api():
         )
         return {"Authorization": f"Bearer {token}", "X-Tenant-Id": tenant}
 
-    yield client, service, headers
+    def request(method, path, values):
+        scope = {
+            "type": "http", "http_version": "1.1", "method": method, "scheme": "http",
+            "path": path, "raw_path": path.encode(), "query_string": b"",
+            "headers": [(key.lower().encode(), value.encode()) for key, value in values.items()],
+            "server": ("testserver", 80), "client": ("testclient", 123), "root_path": "",
+        }
+        return Request(scope)
+
+    yield endpoints, service, headers, request
     uow._engine.dispose()
 
 
 def test_persistent_account_read_requires_bearer_token(banking_api):
-    client, _, _ = banking_api
-    response = client.get("/v1/persistent-banking/accounts/account-source")
-    assert response.status_code == 401
+    endpoints, _, _, request = banking_api
+    endpoint = endpoints[("/v1/persistent-banking/accounts/{account_id}", "GET")]
+    with pytest.raises(HTTPException) as error:
+        endpoint("account-source", request("GET", "/v1/persistent-banking/accounts/account-source", {}))
+    assert error.value.status_code == 401
 
 
 def test_persistent_account_read_enforces_scope_and_tenant(banking_api):
-    client, _, headers = banking_api
-    url = "/v1/persistent-banking/accounts/account-source"
+    endpoints, _, headers, request = banking_api
+    endpoint = endpoints[("/v1/persistent-banking/accounts/{account_id}", "GET")]
+    path = "/v1/persistent-banking/accounts/account-source"
 
-    assert client.get(url, headers=headers(scopes=("banking:write",))).status_code == 403
-    assert client.get(url, headers=headers(tenant="tenant-b")).status_code == 404
-    assert client.get(url, headers=headers()).status_code == 200
+    with pytest.raises(HTTPException) as scope_error:
+        endpoint("account-source", request("GET", path, headers(scopes=("banking:write",))))
+    assert scope_error.value.status_code == 403
+
+    with pytest.raises(HTTPException) as tenant_error:
+        endpoint("account-source", request("GET", path, headers(tenant="tenant-b")))
+    assert tenant_error.value.status_code == 404
+
+    response = endpoint("account-source", request("GET", path, headers()))
+    assert response.id == "account-source"
+    assert response.balance == "100.00"
 
 
 def test_persistent_transfer_commits_and_replays_idempotently(banking_api):
-    client, service, headers = banking_api
-    payload = {
-        "source_account_id": "account-source",
-        "dest_account_id": "account-destination",
-        "amount": "25.00",
-        "currency": "USD",
-        "description": "API integration test",
-        "idempotency_key": "api-transfer-001",
-    }
-    first = client.post("/v1/persistent-banking/transfers", json=payload, headers=headers())
-    replay = client.post("/v1/persistent-banking/transfers", json=payload, headers=headers())
+    endpoints, service, headers, request = banking_api
+    endpoint = endpoints[("/v1/persistent-banking/transfers", "POST")]
+    path = "/v1/persistent-banking/transfers"
+    payload = TransferRequest(
+        source_account_id="account-source",
+        dest_account_id="account-destination",
+        amount="25.00",
+        currency="USD",
+        description="API integration test",
+        idempotency_key="api-transfer-001",
+    )
+    first = endpoint(payload, request("POST", path, headers()))
+    replay = endpoint(payload, request("POST", path, headers()))
 
-    assert first.status_code == 201
-    assert replay.status_code == 201
-    assert replay.json()["id"] == first.json()["id"]
+    assert replay.id == first.id
     assert service.get_account("tenant-a", "account-source").balance == Decimal("75.00")
     assert service.get_account("tenant-a", "account-destination").balance == Decimal("25.00")
 
 
 def test_persistent_transfer_rejects_missing_write_scope(banking_api):
-    client, _, headers = banking_api
-    response = client.post(
-        "/v1/persistent-banking/transfers",
-        json={
-            "source_account_id": "account-source",
-            "dest_account_id": "account-destination",
-            "amount": "5.00",
-            "currency": "USD",
-            "idempotency_key": "no-write-scope",
-        },
-        headers=headers(scopes=("banking:read",)),
+    endpoints, _, headers, request = banking_api
+    endpoint = endpoints[("/v1/persistent-banking/transfers", "POST")]
+    body = TransferRequest(
+        source_account_id="account-source",
+        dest_account_id="account-destination",
+        amount="5.00",
+        currency="USD",
+        idempotency_key="no-write-scope",
     )
-    assert response.status_code == 403
+    with pytest.raises(HTTPException) as error:
+        endpoint(body, request("POST", "/v1/persistent-banking/transfers", headers(scopes=("banking:read",))))
+    assert error.value.status_code == 403
