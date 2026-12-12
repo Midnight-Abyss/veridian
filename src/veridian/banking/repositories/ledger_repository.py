@@ -22,6 +22,7 @@ class LedgerRepository:
     def add(self, entry: LedgerEntry) -> LedgerEntry:
         model = LedgerEntryModel(
             id=entry.id,
+            tenant_id=entry.tenant_id,
             transaction_id=entry.transaction_id,
             account_id=entry.account_id,
             entry_type=entry.entry_type.value,
@@ -43,6 +44,24 @@ class LedgerRepository:
         if not model:
             return None
         return self._to_domain(model)
+
+    def get_by_id_for_tenant(self, tenant_id: str, entry_id: str) -> LedgerEntry | None:
+        model = self._session.query(LedgerEntryModel).filter_by(tenant_id=tenant_id, id=entry_id).first()
+        return self._to_domain(model) if model else None
+
+    def get_by_account_for_tenant(self, tenant_id: str, account_id: str, limit: int = 100) -> list[LedgerEntry]:
+        models = (
+            self._session.query(LedgerEntryModel)
+            .filter_by(tenant_id=tenant_id, account_id=account_id)
+            .order_by(LedgerEntryModel.timestamp.desc())
+            .limit(limit)
+            .all()
+        )
+        return [self._to_domain(model) for model in models]
+
+    def get_by_transaction_for_tenant(self, tenant_id: str, transaction_id: str) -> list[LedgerEntry]:
+        models = self._session.query(LedgerEntryModel).filter_by(tenant_id=tenant_id, transaction_id=transaction_id).all()
+        return [self._to_domain(model) for model in models]
 
     def get_by_account(self, account_id: str, limit: int = 100) -> list[LedgerEntry]:
         models = (
@@ -97,6 +116,7 @@ class LedgerRepository:
     def _to_domain(self, model: LedgerEntryModel) -> LedgerEntry:
         return LedgerEntry(
             id=model.id,
+            tenant_id=model.tenant_id,
             transaction_id=model.transaction_id,
             account_id=model.account_id,
             entry_type=EntryType(model.entry_type),
