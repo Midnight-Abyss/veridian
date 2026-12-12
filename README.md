@@ -34,9 +34,9 @@ internal/
 
 ### Python banking persistence
 
-The Python SQLAlchemy repository layer supports tenant-aware customer, account, transaction and ledger records. Alembic migration `003_tenant_scoped_banking` assigns existing rows to the isolated `legacy` tenant and changes transaction idempotency uniqueness to `(tenant_id, idempotency_key)`. Tenant-scoped repository methods are available for reads and updates; cross-tenant account/transaction/ledger associations are rejected by repository validation.
+The Python SQLAlchemy repository layer supports tenant-aware customer, account, transaction and ledger records. Alembic migration `003_tenant_scoped_banking` assigns existing rows to the isolated `legacy` tenant and changes transaction idempotency uniqueness to `(tenant_id, idempotency_key)`. Migration `004_audit_actor_subject` adds the authenticated subject to persisted audit events. Tenant-scoped repository methods are available for reads and updates; cross-tenant account/transaction/ledger associations are rejected by repository validation.
 
-The Python and Go banking application services are not yet fully wired to this durable repository layer. The Go HTTP server still constructs in-memory services. A green test suite or successful migration does not make this prototype suitable for processing real funds.
+`PersistentBankingService` now provides a database-backed transfer path that locks accounts in deterministic order and commits both balance updates, the completed transaction and both ledger entries in one Unit of Work. It also scopes idempotency by tenant and rolls back the full operation on persistence failure. The existing Python and Go HTTP entrypoints are not yet wired to this adapter; the Go HTTP server still constructs in-memory services. A green test suite or successful migration does not make this prototype suitable for processing real funds.
 
 ### Compliance Framework
 
