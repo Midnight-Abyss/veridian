@@ -14,11 +14,11 @@ from sqlalchemy.exc import IntegrityError
 from ..account import Account, AccountNotFoundError
 from ..enums import EntryType, TransactionType
 from ..ledger import LedgerEntry
-from ..repositories.unit_of_work import UnitOfWork
 from ..transaction import IdempotencyConflictError, InvalidTransactionError, Transaction
 
 if TYPE_CHECKING:
     from ..customer import Customer
+    from ..repositories.unit_of_work import UnitOfWork
 
 
 class PersistentBankingService:
