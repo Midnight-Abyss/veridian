@@ -54,6 +54,7 @@ class Account:
     frozen_at: datetime | None = None
     closed_at: datetime | None = None
     last_activity_at: datetime | None = None
+    tenant_id: str = "legacy"
 
     @staticmethod
     def generate_account_number() -> str:
@@ -152,6 +153,7 @@ class Account:
     def to_dict(self) -> dict:
         return {
             "id": self.id,
+            "tenant_id": self.tenant_id,
             "customer_id": self.customer_id,
             "account_number": self.account_number,
             "type": self.type.value,
