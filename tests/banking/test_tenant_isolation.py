@@ -184,6 +184,11 @@ def test_transaction_service_scopes_idempotency_and_rejects_cross_tenant_transfe
     assert tx_b.tenant_id == "tenant-b"
     assert tx_a.id != tx_b.id
 
+    transactions.process_transaction(tx_a)
+    transactions.process_transaction(tx_b)
+    assert ledger_service.get_transaction_entries(tx_a.id)[0].tenant_id == "tenant-a"
+    assert ledger_service.get_transaction_entries(tx_b.id)[0].tenant_id == "tenant-b"
+
     with pytest.raises(InvalidTransactionError, match="multiple tenants"):
         transactions.create_transaction(
             TransactionType.INTERNAL_TRANSFER,
