@@ -48,6 +48,7 @@ class Transaction:
     exchange_rate: Decimal | None = None
     originating_ip: str | None = None
     user_agent: str | None = None
+    tenant_id: str = "legacy"
 
     @staticmethod
     def generate_reference() -> str:
@@ -136,6 +137,7 @@ class Transaction:
     def to_dict(self) -> dict:
         return {
             "id": self.id,
+            "tenant_id": self.tenant_id,
             "idempotency_key": self.idempotency_key,
             "type": self.type.value,
             "status": self.status.value,
