@@ -1,19 +1,33 @@
 package api
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"deus-oculus-bank/internal/banking/domain"
 	"deus-oculus-bank/internal/banking/service"
 	"deus-oculus-bank/internal/config"
 )
 
+type rateWindow struct {
+	started time.Time
+	count   int
+}
+
 type Server struct {
-	cfg              *config.Config
-	accountService   *service.AccountService
+	cfg                *config.Config
+	accountService     *service.AccountService
 	transactionService *service.TransactionService
+	rateMu             sync.Mutex
+	rateWindows        map[string]rateWindow
 }
 
 func New(cfg *config.Config, accSvc *service.AccountService, txSvc *service.TransactionService) *Server {
@@ -21,6 +35,7 @@ func New(cfg *config.Config, accSvc *service.AccountService, txSvc *service.Tran
 		cfg:              cfg,
 		accountService:   accSvc,
 		transactionService: txSvc,
+		rateWindows:      make(map[string]rateWindow),
 	}
 }
 
@@ -43,7 +58,19 @@ func (s *Server) Run() error {
 	handler = s.corsMiddleware(handler)
 	handler = s.rateLimitMiddleware(handler)
 
-	return http.ListenAndServe(s.cfg.Addr(), handler)
+	httpServer := &http.Server{
+		Addr:              s.cfg.Addr(),
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+	if s.cfg.TLSCertFile != "" && s.cfg.TLSKeyFile != "" {
+		return httpServer.ListenAndServeTLS(s.cfg.TLSCertFile, s.cfg.TLSKeyFile)
+	}
+	return httpServer.ListenAndServe()
 }
 
 func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
@@ -266,25 +293,20 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/v1/banking/health") {
+		if r.URL.Path == "/v1/banking/health" {
 			next.ServeHTTP(w, r)
 			return
 		}
 
 		auth := r.Header.Get("Authorization")
-		if auth == "" {
-			writeError(w, http.StatusUnauthorized, "missing authorization")
-			return
-		}
-
 		if !strings.HasPrefix(auth, "Bearer ") {
-			writeError(w, http.StatusUnauthorized, "invalid authorization format")
+			writeError(w, http.StatusUnauthorized, "missing or invalid bearer authorization")
 			return
 		}
 
-		token := strings.TrimPrefix(auth, "Bearer ")
-		if token != s.cfg.JWTSecret && !validateJWT(token, s.cfg.JWTSecret) {
-			writeError(w, http.StatusUnauthorized, "invalid token")
+		token := strings.TrimSpace(strings.TrimPrefix(auth, "Bearer "))
+		if !validateJWT(token, s.cfg.JWTSecret, s.cfg.JWTIssuer, s.cfg.JWTAudience) {
+			writeError(w, http.StatusUnauthorized, "invalid or expired token")
 			return
 		}
 
@@ -293,29 +315,146 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 }
 
 func (s *Server) corsMiddleware(next http.Handler) http.Handler {
+	allowed := make(map[string]struct{}, len(s.cfg.AllowedOrigins))
+	for _, origin := range s.cfg.AllowedOrigins {
+		allowed[origin] = struct{}{}
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Idempotency-Key")
-		w.Header().Set("Access-Control-Max-Age", "86400")
-
+		origin := r.Header.Get("Origin")
+		_, originAllowed := allowed[origin]
+		if origin != "" && originAllowed {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Idempotency-Key")
+			w.Header().Set("Access-Control-Max-Age", "600")
+		}
 		if r.Method == "OPTIONS" {
+			if origin != "" && !originAllowed {
+				writeError(w, http.StatusForbidden, "origin not allowed")
+				return
+			}
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-
 		next.ServeHTTP(w, r)
 	})
 }
 
 func (s *Server) rateLimitMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			ip = r.RemoteAddr
+		}
+		now := time.Now()
+		limit := s.cfg.RateLimitPerMin
+		if limit < 1 {
+			limit = 120
+		}
+
+		s.rateMu.Lock()
+		window := s.rateWindows[ip]
+		if window.started.IsZero() || now.Sub(window.started) >= time.Minute {
+			window = rateWindow{started: now, count: 0}
+		}
+		if window.count >= limit {
+			retryAfter := int(time.Until(window.started.Add(time.Minute)).Seconds()) + 1
+			s.rateMu.Unlock()
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+			writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
+			return
+		}
+		window.count++
+		s.rateWindows[ip] = window
+		if len(s.rateWindows) > 10000 {
+			for key, entry := range s.rateWindows {
+				if now.Sub(entry.started) >= time.Minute {
+					delete(s.rateWindows, key)
+				}
+			}
+		}
+		s.rateMu.Unlock()
+
 		next.ServeHTTP(w, r)
 	})
 }
 
-func validateJWT(token, secret string) bool {
-	return token == secret
+func validateJWT(token, secret, issuer, audience string) bool {
+	if token == "" || secret == "" || len(token) > 8192 {
+		return false
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return false
+	}
+
+	headerBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return false
+	}
+	var header struct {
+		Algorithm string `json:"alg"`
+	}
+	if json.Unmarshal(headerBytes, &header) != nil || header.Algorithm != "HS256" {
+		return false
+	}
+
+	signature, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil {
+		return false
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(parts[0] + "." + parts[1]))
+	if !hmac.Equal(signature, mac.Sum(nil)) {
+		return false
+	}
+
+	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return false
+	}
+	var claims struct {
+		Subject string      `json:"sub"`
+		Issuer  string      `json:"iss"`
+		Audience interface{} `json:"aud"`
+		Expires int64       `json:"exp"`
+		NotBefore int64     `json:"nbf"`
+		Scope   string      `json:"scope"`
+		Scopes  []string    `json:"scopes"`
+		Tenant  string      `json:"tenant"`
+		Tenants []string    `json:"tenants"`
+	}
+	if json.Unmarshal(payloadBytes, &claims) != nil {
+		return false
+	}
+	now := time.Now().Unix()
+	if claims.Subject == "" || claims.Expires <= now || (claims.NotBefore > 0 && claims.NotBefore > now) {
+		return false
+	}
+	if issuer != "" && claims.Issuer != issuer {
+		return false
+	}
+
+	audienceMatches := false
+	switch value := claims.Audience.(type) {
+	case string:
+		audienceMatches = value == audience
+	case []interface{}:
+		for _, item := range value {
+			if item == audience {
+				audienceMatches = true
+				break
+			}
+		}
+	}
+	if !audienceMatches {
+		return false
+	}
+
+	hasScope := strings.TrimSpace(claims.Scope) != "" || len(claims.Scopes) > 0
+	hasTenant := strings.TrimSpace(claims.Tenant) != "" || len(claims.Tenants) > 0
+	return hasScope && hasTenant
 }
 
 func writeJSON(w http.ResponseWriter, status int, v interface{}) {
