@@ -28,6 +28,7 @@ class CustomerModel(Base):
     __tablename__ = "customers"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy", index=True)
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -62,12 +63,14 @@ class CustomerModel(Base):
 class AccountModel(Base):
     __tablename__ = "accounts"
     __table_args__ = (
+        Index("idx_accounts_tenant_customer", "tenant_id", "customer_id"),
         Index("idx_accounts_customer", "customer_id"),
         Index("idx_accounts_status", "status"),
         Index("idx_accounts_number", "account_number"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy", index=True)
     customer_id: Mapped[str] = mapped_column(String(36), ForeignKey("customers.id"), nullable=False)
     account_number: Mapped[str] = mapped_column(String(10), nullable=False, unique=True)
     type: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -106,15 +109,17 @@ class AccountModel(Base):
 class TransactionModel(Base):
     __tablename__ = "transactions"
     __table_args__ = (
+        Index("idx_transactions_tenant_created", "tenant_id", "created_at"),
         Index("idx_transactions_source", "source_account_id"),
         Index("idx_transactions_dest", "dest_account_id"),
         Index("idx_transactions_status", "status"),
         Index("idx_transactions_created", "created_at"),
-        Index("idx_transactions_idempotency", "idempotency_key", unique=True),
+        Index("idx_transactions_tenant_idempotency", "tenant_id", "idempotency_key", unique=True),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy", index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
     type: Mapped[str] = mapped_column(String(50), nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
     source_account_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("accounts.id"), nullable=True)
@@ -155,12 +160,14 @@ class TransactionModel(Base):
 class LedgerEntryModel(Base):
     __tablename__ = "ledger_entries"
     __table_args__ = (
+        Index("idx_ledger_tenant_account", "tenant_id", "account_id"),
         Index("idx_ledger_account", "account_id"),
         Index("idx_ledger_transaction", "transaction_id"),
         Index("idx_ledger_timestamp", "timestamp"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy", index=True)
     transaction_id: Mapped[str] = mapped_column(String(36), ForeignKey("transactions.id"), nullable=False)
     account_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id"), nullable=False)
     entry_type: Mapped[str] = mapped_column(String(10), nullable=False)
