@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timezone
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -133,6 +134,11 @@ class LedgerRepository:
         return result
 
     def _to_domain(self, model: LedgerEntryModel) -> LedgerEntry:
+        timestamp = model.timestamp
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        else:
+            timestamp = timestamp.astimezone(timezone.utc)
         return LedgerEntry(
             id=model.id,
             tenant_id=model.tenant_id,
@@ -143,7 +149,7 @@ class LedgerRepository:
             currency=model.currency,
             balance_before=Decimal(str(model.balance_before)),
             balance_after=Decimal(str(model.balance_after)),
-            timestamp=model.timestamp,
+            timestamp=timestamp,
             hash=model.hash,
             previous_hash=model.previous_hash,
             description=model.description or "",
