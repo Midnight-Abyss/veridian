@@ -262,3 +262,17 @@ def test_transaction_repository_rejects_cross_tenant_reversal_on_update(session:
     current.reversal_transaction_id = original.id
     with pytest.raises(ValueError, match="same tenant"):
         transactions.update_for_tenant("tenant-a", current)
+
+def test_transaction_repository_rejects_tenant_reassignment_on_unscoped_update(session: Session) -> None:
+    customers = CustomerRepository(session)
+    customers.add(make_customer("cust-a", "tenant-a"))
+    accounts = AccountRepository(session)
+    accounts.add(make_account("acc-a", "cust-a", "tenant-a"))
+    transactions = TransactionRepository(session)
+    current = make_transaction("tx-current", "acc-a", "tenant-a")
+    transactions.add(current)
+    session.commit()
+
+    current.tenant_id = "tenant-attacker"
+    with pytest.raises(ValueError, match="cannot be changed"):
+        transactions.update(current)
