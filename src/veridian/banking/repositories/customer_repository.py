@@ -53,6 +53,11 @@ class CustomerRepository:
         model = self._session.query(CustomerModel).filter_by(tenant_id=tenant_id, id=customer_id).first()
         return self._to_domain(model) if model else None
 
+    def get_by_email_for_tenant(self, tenant_id: str, email: str) -> Customer | None:
+        """Look up a customer without crossing tenant boundaries."""
+        model = self._session.query(CustomerModel).filter_by(tenant_id=tenant_id, email=email).first()
+        return self._to_domain(model) if model else None
+
     def list_for_tenant(self, tenant_id: str, limit: int = 100, offset: int = 0) -> list[Customer]:
         models = (
             self._session.query(CustomerModel)

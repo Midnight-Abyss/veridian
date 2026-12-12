@@ -40,3 +40,11 @@ Treat authorization and ledger invariants as release gates. While durable persis
 
 ## Exit criteria
 Cross-tenant access is denied, all state changes are idempotent and atomic, ledger reconciliation is reproducible, and every privileged action has attributable audit evidence.
+
+
+## Completed implementation slice — tenant-scoped customer identity
+
+- [x] Replace globally unique customer email with a database-enforced unique key on `(tenant_id, email)`.
+- [x] Add a tenant-scoped email lookup to the customer repository.
+- [x] Add regression coverage proving separate tenants can use the same email while duplicates within one tenant are rejected.
+- [ ] Apply Alembic migration `005_tenant_scoped_customer_email` to deployed databases before enabling this behavior in production.

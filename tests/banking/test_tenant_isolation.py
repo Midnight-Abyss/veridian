@@ -197,3 +197,24 @@ def test_transaction_service_scopes_idempotency_and_rejects_cross_tenant_transfe
             source_account_id=account_a.id,
             dest_account_id=account_b.id,
         )
+
+
+
+def test_customer_email_uniqueness_is_tenant_scoped(session: Session) -> None:
+    customers = CustomerRepository(session)
+    customers.add(make_customer("customer-a", "tenant-a"))
+    customers.add(make_customer("customer-b", "tenant-b"))
+    session.commit()
+
+    assert customers.get_by_email_for_tenant("tenant-a", "customer-a@example.test").id == "customer-a"
+    assert customers.get_by_email_for_tenant("tenant-b", "customer-a@example.test") is None
+
+
+def test_customer_email_cannot_be_duplicated_within_tenant(session: Session) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    customers = CustomerRepository(session)
+    customers.add(make_customer("customer-a", "tenant-a"))
+    customers.add(make_customer("customer-b", "tenant-a"))
+    with pytest.raises(IntegrityError):
+        session.commit()
