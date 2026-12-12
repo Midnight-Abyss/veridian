@@ -13,12 +13,12 @@ from fastapi import APIRouter, HTTPException, Request, status
 
 from ...auth import apply_auth_constraints, decode_jwt
 from ..account import AccountNotFoundError, InsufficientFundsError
-from ..services.persistent_banking_service import PersistentBankingService
 from ..transaction import IdempotencyConflictError, InvalidTransactionError
 from .schemas import AccountResponse, TransactionResponse, TransferRequest
 
 if TYPE_CHECKING:
     from ...config import ServiceConfig
+    from ..services.persistent_banking_service import PersistentBankingService
 
 
 class BankingPrincipal(NamedTuple):
