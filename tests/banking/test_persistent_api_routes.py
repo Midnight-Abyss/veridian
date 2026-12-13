@@ -164,7 +164,7 @@ def test_persistent_app_factory_mounts_only_durable_authenticated_routes(banking
         allowed_scopes=("banking:read", "banking:write"),
     )
     app = create_persistent_banking_app(config, service)
-    paths = {route.path for route in app.routes}
+    paths = set(app.openapi()["paths"])
     assert "/v1/persistent-banking/accounts/{account_id}" in paths
     assert "/v1/persistent-banking/transfers" in paths
     assert "/v1/banking/customers" not in paths
