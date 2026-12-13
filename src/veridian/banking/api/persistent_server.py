@@ -7,8 +7,10 @@ a strong JWT secret, and an explicit tenant allowlist. It never seeds demo data.
 from __future__ import annotations
 
 import os
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Mapping
 from urllib.parse import urlsplit
+
+from fastapi import FastAPI
 
 import uvicorn
 
@@ -16,9 +18,6 @@ from ...config import ServiceConfig, validate_service_config
 from ..repositories import UnitOfWork
 from ..services.persistent_banking_service import PersistentBankingService
 from .persistent_app import create_persistent_banking_app
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 
 def _normalize_database_url(value: str) -> str:
@@ -30,10 +29,10 @@ def _normalize_database_url(value: str) -> str:
 
 
 def build_persistent_banking_runtime(
-    environ: dict[str, str] | None = None,
+    environ: Mapping[str, str] | None = None,
     *,
     unit_of_work_factory: Callable[..., UnitOfWork] = UnitOfWork,
-) -> tuple[object, UnitOfWork, ServiceConfig]:
+) -> tuple[FastAPI, UnitOfWork, ServiceConfig]:
     """Build a persistent-only ASGI app from explicit deployment settings."""
     env = os.environ if environ is None else environ
     database_url = _normalize_database_url(env.get("VERIDIAN_BANKING_DATABASE_URL", "").strip())
@@ -85,7 +84,7 @@ def build_persistent_banking_runtime(
     return app, uow, config
 
 
-def _csv_env_from(env: dict[str, str], name: str) -> tuple[str, ...]:
+def _csv_env_from(env: Mapping[str, str], name: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in env.get(name, "").split(",") if part.strip())
 
 
