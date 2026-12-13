@@ -87,3 +87,10 @@ veridian-persistent-bank
 - Import placement follows the repository's Ruff type-checking import policy.
 - Unsupported and non-durable database URLs now return a consistent durable-storage rejection message, preserving the existing deployment-boundary test contract.
 - Validation: CI run 344 passed Ruff, Bandit, mypy, repository checks, golden vectors, auditability, chaos, red-team guardrail, unit/coverage tests, PostgreSQL migrations/integration, and Go banking checks.
+
+
+## Implementation update — 2026-12-13 (tenant allowlist validation)
+
+- The persistent banking entrypoint now rejects duplicate tenant IDs, malformed identifiers, path-like values and allowlists larger than 100 entries.
+- This prevents ambiguous deployment configuration and keeps tenant identity values within a bounded, explicit syntax.
+- Existing explicit tenant allowlisting and JWT tenant-claim enforcement remain unchanged.
