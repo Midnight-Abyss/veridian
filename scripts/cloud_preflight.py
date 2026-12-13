@@ -3,7 +3,7 @@
 The checker validates configuration shape only; it never prints secret values,
 connects to AWS, runs migrations or deploys infrastructure.
 """
-from urllib.parse import parse_qs, urlparse
+import urllib.parse
 
 
 _PLACEHOLDERS = {"changeme", "change-me", "secret", "password", "example", "placeholder"}
@@ -12,11 +12,11 @@ _PLACEHOLDERS = {"changeme", "change-me", "secret", "password", "example", "plac
 def validate_cloud_preflight(env: dict[str, str]) -> list[str]:
     errors: list[str] = []
     database_url = env.get("DATABASE_URL", "")
-    parsed = urlparse(database_url)
+    parsed = urllib.parse.urlparse(database_url)
     if parsed.scheme not in {"postgres", "postgresql"} or not parsed.hostname:
         errors.append("DATABASE_URL must be a PostgreSQL connection URL")
     else:
-        sslmode = parse_qs(parsed.query).get("sslmode", [""])[0].lower()
+        sslmode = urllib.parse.parse_qs(parsed.query).get("sslmode", [""])[0].lower()
         if sslmode not in {"require", "verify-ca", "verify-full"}:
             errors.append("DATABASE_URL must require TLS with sslmode=require or stronger")
 
