@@ -20,3 +20,7 @@ Container/preflight work before host selection. App Runner for simpler managed w
 
 ## Acceptance
 Migration dry-run, tenant isolation, private database, externalized secrets, health checks, rollback, restore test and spend controls.
+
+## AWS emerging capability to evaluate
+
+- **Aurora DSQL:** single-Region and multi-Region clusters are available in Mumbai; multi-Region support also includes Singapore. Evaluate it as a separate distributed-SQL target for high-availability experiments, not as a transparent PostgreSQL replacement. Run migration, transaction, tenant isolation, backup and recovery tests before any banking workload migration. See https://aws.amazon.com/about-aws/whats-new/2026/07/amazon-aurora-dsql-adds-multi-region-clusters-four-more-regions/.
