@@ -17,8 +17,12 @@ from ..services.persistent_banking_service import PersistentBankingService
 from .persistent_app import create_persistent_banking_app
 
 
-def _csv_env(name: str) -> tuple[str, ...]:
-    return tuple(part.strip() for part in os.environ.get(name, "").split(",") if part.strip())
+def _normalize_database_url(value: str) -> str:
+    if value.startswith("postgres://"):
+        return "postgresql+psycopg://" + value[len("postgres://"):]
+    if value.startswith("postgresql://"):
+        return "postgresql+psycopg://" + value[len("postgresql://"):]
+    return value
 
 
 def build_persistent_banking_runtime(
@@ -28,8 +32,8 @@ def build_persistent_banking_runtime(
 ) -> tuple[object, UnitOfWork, ServiceConfig]:
     """Build a persistent-only ASGI app from explicit deployment settings."""
     env = os.environ if environ is None else environ
-    database_url = env.get("VERIDIAN_BANKING_DATABASE_URL", "").strip()
-    if not database_url or database_url in {"sqlite://", "sqlite:///:memory:"}:
+    database_url = _normalize_database_url(env.get("VERIDIAN_BANKING_DATABASE_URL", "").strip())
+    if not database_url or (database_url.startswith("sqlite") and (":memory:" in database_url or database_url == "sqlite://")):
         raise RuntimeError("VERIDIAN_BANKING_DATABASE_URL must identify durable storage; in-memory SQLite is forbidden")
 
     jwt_secret = env.get("VERIDIAN_JWT_SECRET", "")
