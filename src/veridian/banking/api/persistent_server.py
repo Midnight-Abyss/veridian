@@ -55,7 +55,7 @@ def build_persistent_banking_runtime(
             raise RuntimeError("SQLite URL query parameters and fragments are not supported")
         db_backend = "sqlite"
     else:
-        raise RuntimeError("VERIDIAN_BANKING_DATABASE_URL must use PostgreSQL or an absolute file-backed SQLite URL")
+        raise RuntimeError("VERIDIAN_BANKING_DATABASE_URL must identify durable storage using PostgreSQL or an absolute file-backed SQLite URL")
 
     jwt_secret = env.get("VERIDIAN_JWT_SECRET", "")
     if len(jwt_secret.encode("utf-8")) < 32:
