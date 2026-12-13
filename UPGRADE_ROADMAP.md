@@ -11,7 +11,7 @@ Build a defensible banking/fraud prototype with correct authorization, durable l
 3. Derive account ownership from signed claims rather than request-body fields. **Done.**
 4. Add tests for cross-subject and cross-tenant access, scope separation and raw-secret rejection. **Implemented and verified by CI.**
 5. Reject cross-tenant reversal references and attempts to reassign a persisted transaction's tenant through repository updates. **Implemented and verified by CI.**
-6. Reject non-finite transaction and transfer amounts before persistence or balance mutation. **Implemented with NaN and ±Infinity regression coverage.**
+6. Reject non-finite transaction and transfer amounts before persistence or balance mutation; require Decimal inputs at the persistent transfer boundary. **Implemented with NaN, ±Infinity and non-Decimal regression coverage.**
 7. Keep account and transaction services out of production use until durable transactional persistence is enabled.
 8. Add authentication, scope checks, and signed tenant context to the standalone FastAPI banking router before mounting or exposing it. **Not implemented; router remains unmounted.**
 
