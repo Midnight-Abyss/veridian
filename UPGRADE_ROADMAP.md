@@ -53,3 +53,21 @@ Cross-tenant access is denied, all state changes are idempotent and atomic, ledg
 - [x] Add regression coverage proving separate tenants can use the same email while duplicates within one tenant are rejected.
 - [x] Add a PostgreSQL integration regression proving identical emails are accepted across tenants but rejected within the same tenant; the test runs after the CI migration step.
 - [ ] Apply Alembic migration `005_tenant_scoped_customer_email` to any deployed database before enabling this behavior there.
+
+
+## Persistent-only banking deployment entrypoint (implemented)
+
+- Added `veridian-persistent-bank`, a separate ASGI entrypoint that mounts only the authenticated, tenant-scoped durable banking routes.
+- Startup fails closed unless `VERIDIAN_BANKING_DATABASE_URL`, a 32-byte `VERIDIAN_JWT_SECRET`, and an explicit non-wildcard `VERIDIAN_ALLOWED_TENANTS` list are supplied.
+- In-memory SQLite URLs are rejected. PostgreSQL URLs are normalized to SQLAlchemy's psycopg 3 dialect; install the `postgres` extra for PostgreSQL deployments.
+- The entrypoint does not seed demo accounts, does not mount the legacy in-memory bank server, and disables interactive API documentation.
+- This is an explicit deployment path, not a migration of the existing demo bank server or the decisioning ASGI app. Database migrations, TLS/reverse-proxy policy, secrets provisioning, tenant onboarding and end-to-end operational validation remain deployment requirements.
+
+Example environment contract (values must be supplied by the operator):
+
+```sh
+VERIDIAN_BANKING_DATABASE_URL='postgresql://USER:PASSWORD@DB_HOST:5432/DB_NAME' \
+VERIDIAN_JWT_SECRET='(at least 32 random bytes)' \
+VERIDIAN_ALLOWED_TENANTS='tenant-a,tenant-b' \
+veridian-persistent-bank
+```
