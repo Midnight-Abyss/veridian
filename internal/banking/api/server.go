@@ -18,6 +18,14 @@ import (
 	"deus-oculus-bank/internal/config"
 )
 
+// maxRequestBodyBytes limits inbound API payloads to 1 MiB. Banking endpoints
+// accept small JSON commands, not bulk uploads.
+const maxRequestBodyBytes int64 = 1 << 20
+
+func requestBodyLimitMiddleware(next http.Handler) http.Handler {
+	return http.MaxBytesHandler(next, maxRequestBodyBytes)
+}
+
 type rateWindow struct {
 	started time.Time
 	count   int
@@ -143,7 +151,7 @@ func (s *Server) Run() error {
 	handler = s.corsMiddleware(handler)
 	handler = s.rateLimitMiddleware(handler)
 	// Bound JSON and other request bodies before they reach route handlers.
-	handler = http.MaxBytesHandler(handler, 1<<20)
+	handler = requestBodyLimitMiddleware(handler)
 
 	httpServer := &http.Server{
 		Addr:              s.cfg.Addr(),
