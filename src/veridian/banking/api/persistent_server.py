@@ -7,10 +7,8 @@ a strong JWT secret, and an explicit tenant allowlist. It never seeds demo data.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
-
-from fastapi import FastAPI
 
 import uvicorn
 
@@ -18,6 +16,11 @@ from ...config import ServiceConfig, validate_service_config
 from ..repositories import UnitOfWork
 from ..services.persistent_banking_service import PersistentBankingService
 from .persistent_app import create_persistent_banking_app
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+
+    from fastapi import FastAPI
 
 
 def _normalize_database_url(value: str) -> str:
