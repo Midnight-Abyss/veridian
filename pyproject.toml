@@ -13,6 +13,7 @@ dependencies = [
     "fastapi>=0.111,<1",
     "uvicorn[standard]>=0.29,<1",
     "defusedxml>=0.7,<1",
+    "SQLAlchemy>=2.0,<3",
 ]
 
 [project.optional-dependencies]
@@ -43,6 +44,7 @@ ml = [
 veridian = "veridian.toolkit:main"
 veridian-eval = "veridian.cli:main"
 veridian-server = "veridian.asgi:run"
+veridian-persistent-bank = "veridian.banking.api.persistent_server:main"
 veridian-bank-server = "veridian.server_app:main"
 veridian-bank-officer = "veridian.officer_app:main"
 veridian-bank-customer = "veridian.customer_app:main"
