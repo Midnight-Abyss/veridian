@@ -52,7 +52,7 @@ def test_persistent_server_builds_only_persistent_routes() -> None:
 
 
 def test_postgres_urls_select_psycopg_v3_driver() -> None:
-    app, uow, config = build_persistent_banking_runtime(
+    _app, uow, config = build_persistent_banking_runtime(
         _env(VERIDIAN_BANKING_DATABASE_URL="postgresql://user:pass@localhost:5432/veridian"),
         unit_of_work_factory=FakeUnitOfWork,
     )
