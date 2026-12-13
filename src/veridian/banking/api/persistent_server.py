@@ -7,6 +7,7 @@ a strong JWT secret, and an explicit tenant allowlist. It never seeds demo data.
 from __future__ import annotations
 
 import os
+import re
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -67,9 +68,7 @@ def build_persistent_banking_runtime(
     if len(tenants) > 100 or len(set(tenants)) != len(tenants):
         raise RuntimeError("VERIDIAN_ALLOWED_TENANTS must contain at most 100 unique tenant IDs")
     if any(
-        len(tenant) > 128
-        or not tenant[0].isalnum()
-        or any(not (char.isalnum() or char in "._:-") for char in tenant)
+        re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", tenant) is None
         for tenant in tenants
     ):
         raise RuntimeError("VERIDIAN_ALLOWED_TENANTS contains an invalid tenant identifier")
