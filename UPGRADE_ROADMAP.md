@@ -105,3 +105,8 @@ veridian-persistent-bank
 ## Cloud experimentation plan — 2026-12-14
 
 A project-specific alternatives matrix and prioritized, non-linear implementation path is maintained in [docs/EXPERIMENTAL_ALTERNATIVES.md](docs/EXPERIMENTAL_ALTERNATIVES.md). The plan separates low-risk local contract work, opt-in cloud prototypes, and production-only validation. No paid AWS resources or external provider accounts were provisioned as part of this planning commit. Local/offline behavior remains the baseline; provider migrations require parity tests and explicit operational approval.
+
+
+## Cloud experiment implementation — 2026-12-14
+
+- Added a non-deploying cloud preflight checker for PostgreSQL TLS, JWT secret shape, explicit tenant allowlist and AWS region. It reports only failed check names and never prints secrets, connects to AWS or deploys resources.
