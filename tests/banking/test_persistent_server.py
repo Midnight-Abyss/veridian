@@ -51,6 +51,21 @@ def test_persistent_server_builds_only_persistent_routes() -> None:
 
 
 
+def test_persistent_server_rejects_unsupported_or_non_durable_database_urls() -> None:
+    invalid_urls = (
+        "sqlite:///relative.db",
+        "mysql+pymysql://user:pass@localhost/veridian",
+        "postgresql://",
+        "sqlite:////tmp/veridian.db?mode=memory",
+    )
+    for url in invalid_urls:
+        with pytest.raises(RuntimeError):
+            build_persistent_banking_runtime(
+                _env(VERIDIAN_BANKING_DATABASE_URL=url),
+                unit_of_work_factory=FakeUnitOfWork,
+            )
+
+
 def test_postgres_urls_select_psycopg_v3_driver() -> None:
     _app, uow, config = build_persistent_banking_runtime(
         _env(VERIDIAN_BANKING_DATABASE_URL="postgresql://user:pass@localhost:5432/veridian"),
