@@ -71,3 +71,11 @@ VERIDIAN_JWT_SECRET='(at least 32 random bytes)' \
 VERIDIAN_ALLOWED_TENANTS='tenant-a,tenant-b' \
 veridian-persistent-bank
 ```
+
+
+## Implementation update — 2026-12-13 (persistent database URL allowlist)
+
+- The persistent banking entrypoint now accepts only PostgreSQL URLs with an explicit host and database name, or absolute file-backed SQLite URLs.
+- Relative SQLite paths, in-memory SQLite, unsupported SQLAlchemy dialects, hostless PostgreSQL URLs, and SQLite query/fragment parameters are rejected before engine construction.
+- The selected backend is derived from the validated URL rather than treating every non-PostgreSQL dialect as SQLite.
+- Added deployment-boundary regression tests for unsupported and non-durable URLs.
