@@ -4,7 +4,7 @@ The checker validates configuration shape only; it never prints secret values,
 connects to AWS, runs migrations or deploys infrastructure.
 """
 
-import urllib.parse
+import urllib.parse  # noqa: I001
 
 
 _PLACEHOLDERS = {"changeme", "change-me", "secret", "password", "example", "placeholder"}
