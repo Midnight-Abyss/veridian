@@ -64,6 +64,15 @@ def build_persistent_banking_runtime(
     tenants = _csv_env_from(env, "VERIDIAN_ALLOWED_TENANTS")
     if not tenants or "*" in tenants:
         raise RuntimeError("VERIDIAN_ALLOWED_TENANTS must explicitly enumerate tenant IDs")
+    if len(tenants) > 100 or len(set(tenants)) != len(tenants):
+        raise RuntimeError("VERIDIAN_ALLOWED_TENANTS must contain at most 100 unique tenant IDs")
+    if any(
+        len(tenant) > 128
+        or not tenant[0].isalnum()
+        or any(not (char.isalnum() or char in "._:-") for char in tenant)
+        for tenant in tenants
+    ):
+        raise RuntimeError("VERIDIAN_ALLOWED_TENANTS contains an invalid tenant identifier")
 
     config = ServiceConfig(
         host=env.get("VERIDIAN_BANKING_HOST", "127.0.0.1"),
