@@ -10,7 +10,9 @@ class FakeUnitOfWork:
     def __init__(self, database_url: str) -> None:
         self.database_url = database_url
         self.created = False
-        self._engine = type("Engine", (), {"dispose": lambda self: None})()
+        self.disposed = False
+        owner = self
+        self._engine = type("Engine", (), {"dispose": lambda self: setattr(owner, "disposed", True)})()
 
     def create_tables(self) -> None:
         self.created = True
@@ -86,3 +88,11 @@ def test_postgres_urls_select_psycopg_v3_driver() -> None:
     )
     assert uow.database_url.startswith("postgresql+psycopg://")
     assert config.db_backend == "postgres"
+
+
+def test_persistent_server_disposes_database_pool_on_asgi_shutdown() -> None:
+    app, uow, _config = build_persistent_banking_runtime(_env(), unit_of_work_factory=FakeUnitOfWork)
+    assert uow.disposed is False
+    for handler in app.router.on_shutdown:
+        handler()
+    assert uow.disposed is True
