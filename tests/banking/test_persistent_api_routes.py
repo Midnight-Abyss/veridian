@@ -150,3 +150,35 @@ def test_persistent_transfer_rejects_missing_write_scope(banking_api):
     with pytest.raises(HTTPException) as error:
         endpoint(body, request("POST", "/v1/persistent-banking/transfers", headers(scopes=("banking:read",))))
     assert error.value.status_code == 403
+
+
+def test_persistent_app_factory_mounts_only_durable_authenticated_routes(banking_api):
+    from veridian.banking.api.persistent_app import create_persistent_banking_app
+
+    _, service, _, _ = banking_api
+    config = ServiceConfig(
+        jwt_secret="test-secret-that-is-at-least-thirty-two-bytes",
+        jwt_issuer="veridian-tests",
+        jwt_audience="veridian-banking-tests",
+        allowed_tenants=("tenant-a",),
+        allowed_scopes=("banking:read", "banking:write"),
+    )
+    app = create_persistent_banking_app(config, service)
+    paths = {route.path for route in app.routes}
+    assert "/v1/persistent-banking/accounts/{account_id}" in paths
+    assert "/v1/persistent-banking/transfers" in paths
+    assert "/v1/banking/customers" not in paths
+
+
+def test_persistent_app_factory_rejects_missing_service():
+    from veridian.banking.api.persistent_app import create_persistent_banking_app
+
+    config = ServiceConfig(
+        jwt_secret="test-secret-that-is-at-least-thirty-two-bytes",
+        jwt_issuer="veridian-tests",
+        jwt_audience="veridian-banking-tests",
+        allowed_tenants=("tenant-a",),
+        allowed_scopes=("banking:read", "banking:write"),
+    )
+    with pytest.raises(ValueError, match="persistent banking service"):
+        create_persistent_banking_app(config, None)
