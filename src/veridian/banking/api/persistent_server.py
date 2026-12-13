@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 import uvicorn
 
@@ -36,8 +37,23 @@ def build_persistent_banking_runtime(
     """Build a persistent-only ASGI app from explicit deployment settings."""
     env = os.environ if environ is None else environ
     database_url = _normalize_database_url(env.get("VERIDIAN_BANKING_DATABASE_URL", "").strip())
-    if not database_url or (database_url.startswith("sqlite") and (":memory:" in database_url or database_url == "sqlite://")):
-        raise RuntimeError("VERIDIAN_BANKING_DATABASE_URL must identify durable storage; in-memory SQLite is forbidden")
+    if not database_url:
+        raise RuntimeError("VERIDIAN_BANKING_DATABASE_URL must identify durable storage")
+
+    parsed_database_url = urlsplit(database_url)
+    if database_url.startswith("postgresql+psycopg://"):
+        if not parsed_database_url.hostname or not parsed_database_url.path.strip("/"):
+            raise RuntimeError("PostgreSQL URL must include a host and database name")
+        db_backend = "postgres"
+    elif database_url.startswith("sqlite:////"):
+        sqlite_path = database_url[len("sqlite:///"):]
+        if not sqlite_path.startswith("/") or sqlite_path in {"", "/:memory:"}:
+            raise RuntimeError("SQLite persistent storage requires an absolute filesystem path")
+        if parsed_database_url.query or parsed_database_url.fragment:
+            raise RuntimeError("SQLite URL query parameters and fragments are not supported")
+        db_backend = "sqlite"
+    else:
+        raise RuntimeError("VERIDIAN_BANKING_DATABASE_URL must use PostgreSQL or an absolute file-backed SQLite URL")
 
     jwt_secret = env.get("VERIDIAN_JWT_SECRET", "")
     if len(jwt_secret.encode("utf-8")) < 32:
@@ -50,7 +66,7 @@ def build_persistent_banking_runtime(
     config = ServiceConfig(
         host=env.get("VERIDIAN_BANKING_HOST", "127.0.0.1"),
         port=int(env.get("VERIDIAN_BANKING_PORT", "8090")),
-        db_backend="postgres" if database_url.startswith(("postgresql:", "postgres:")) else "sqlite",
+        db_backend=db_backend,
         db_url=database_url,
         jwt_secret=jwt_secret,
         jwt_issuer=env.get("VERIDIAN_JWT_ISSUER", "veridian"),
