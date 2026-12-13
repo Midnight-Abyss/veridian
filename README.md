@@ -151,3 +151,8 @@ The in-process rate limiter is a per-instance safeguard, not a replacement for a
 ## Engineering roadmap
 
 See [UPGRADE_ROADMAP.md](UPGRADE_ROADMAP.md) for prioritized gaps, implementation order and release gates.
+
+
+## Persistent banking deployment lifecycle
+
+The opt-in persistent-only ASGI server disposes its database engine on application shutdown. It remains a separate entrypoint from the default in-memory/demo service. Database migration, secret provisioning, TLS/reverse-proxy policy, tenant onboarding, and end-to-end operational validation remain deployment responsibilities; this prototype is not approved for production financial processing.
