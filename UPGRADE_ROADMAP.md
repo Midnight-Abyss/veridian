@@ -94,3 +94,9 @@ veridian-persistent-bank
 - The persistent banking entrypoint now rejects duplicate tenant IDs, malformed identifiers, path-like values and allowlists larger than 100 entries.
 - This prevents ambiguous deployment configuration and keeps tenant identity values within a bounded, explicit syntax.
 - Existing explicit tenant allowlisting and JWT tenant-claim enforcement remain unchanged.
+
+
+## Implementation update — 2026-12-14 (persistent ASGI lifecycle)
+
+- The opt-in persistent banking ASGI app now disposes its SQLAlchemy engine on application shutdown, including deployments that import the ASGI app rather than using the module's CLI entrypoint.
+- Added a deployment-boundary regression test for shutdown cleanup. This does not mount the persistent app into the default decisioning service or authorize production financial processing.
