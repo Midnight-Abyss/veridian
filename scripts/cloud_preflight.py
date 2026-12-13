@@ -3,6 +3,7 @@
 The checker validates configuration shape only; it never prints secret values,
 connects to AWS, runs migrations or deploys infrastructure.
 """
+
 import urllib.parse
 
 
