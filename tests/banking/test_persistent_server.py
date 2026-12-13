@@ -38,6 +38,19 @@ def test_persistent_server_requires_strong_secret_and_explicit_tenants() -> None
     with pytest.raises(RuntimeError, match="explicitly enumerate"):
         build_persistent_banking_runtime(_env(VERIDIAN_ALLOWED_TENANTS="*"), unit_of_work_factory=FakeUnitOfWork)
 
+    invalid_values = (
+        "tenant-a,tenant-a",
+        "tenant-a,bad tenant",
+        "tenant-a,../escape",
+        ",".join(f"tenant-{index}" for index in range(101)),
+    )
+    for invalid in invalid_values:
+        with pytest.raises(RuntimeError, match="tenant"):
+            build_persistent_banking_runtime(
+                _env(VERIDIAN_ALLOWED_TENANTS=invalid),
+                unit_of_work_factory=FakeUnitOfWork,
+            )
+
 
 def test_persistent_server_builds_only_persistent_routes() -> None:
     app, uow, config = build_persistent_banking_runtime(_env(), unit_of_work_factory=FakeUnitOfWork)
