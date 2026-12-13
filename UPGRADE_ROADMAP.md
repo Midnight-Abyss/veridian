@@ -79,3 +79,11 @@ veridian-persistent-bank
 - Relative SQLite paths, in-memory SQLite, unsupported SQLAlchemy dialects, hostless PostgreSQL URLs, and SQLite query/fragment parameters are rejected before engine construction.
 - The selected backend is derived from the validated URL rather than treating every non-PostgreSQL dialect as SQLite.
 - Added deployment-boundary regression tests for unsupported and non-durable URLs.
+
+
+## Implementation update — 2026-12-13 (persistent server typing and CI repair)
+
+- The persistent banking runtime now accepts the general read-only `Mapping[str, str]` environment contract and exposes its concrete FastAPI application type, resolving the mypy errors in the deployment entrypoint.
+- Import placement follows the repository's Ruff type-checking import policy.
+- Unsupported and non-durable database URLs now return a consistent durable-storage rejection message, preserving the existing deployment-boundary test contract.
+- Validation: CI run 344 passed Ruff, Bandit, mypy, repository checks, golden vectors, auditability, chaos, red-team guardrail, unit/coverage tests, PostgreSQL migrations/integration, and Go banking checks.
