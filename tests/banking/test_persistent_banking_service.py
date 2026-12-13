@@ -172,3 +172,15 @@ def test_transfer_rejects_non_finite_amounts_before_any_mutation(service, amount
     assert service.get_account('tenant-a', destination_id).balance == Decimal('0.00')
     with service._uow.begin() as uow:
         assert uow.transactions.get_by_idempotency_key_for_tenant('tenant-a', 'non-finite') is None
+
+
+@pytest.mark.parametrize("amount", [1.0, 1, "1.00", None])
+def test_transfer_rejects_non_decimal_amounts_before_any_mutation(service, amount):
+    source_id, destination_id = seed_pair(service, "tenant-a", "ad")
+    with pytest.raises(InvalidTransactionError, match="must be a Decimal"):
+        service.transfer("tenant-a", "non-decimal", source_id, destination_id, amount)
+    assert service.get_account("tenant-a", source_id).balance == Decimal("100.00")
+    assert service.get_account("tenant-a", destination_id).balance == Decimal("0.00")
+    with service._uow.begin() as uow:
+        assert uow.transactions.get_by_idempotency_key_for_tenant("tenant-a", "non-decimal") is None
+
