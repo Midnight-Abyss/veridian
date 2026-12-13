@@ -94,7 +94,7 @@ def build_persistent_banking_runtime(
     app.state.unit_of_work = uow
     # Dispose the connection pool when the ASGI server shuts down, including
     # deployments that import the app instead of invoking this module's main().
-    app.add_event_handler("shutdown", uow._engine.dispose)
+    app.router.on_shutdown.append(uow._engine.dispose)
     return app, uow, config
 
 
