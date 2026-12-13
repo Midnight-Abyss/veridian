@@ -142,6 +142,8 @@ func (s *Server) Run() error {
 	handler := s.authMiddleware(mux)
 	handler = s.corsMiddleware(handler)
 	handler = s.rateLimitMiddleware(handler)
+	// Bound JSON and other request bodies before they reach route handlers.
+	handler = http.MaxBytesHandler(handler, 1<<20)
 
 	httpServer := &http.Server{
 		Addr:              s.cfg.Addr(),
