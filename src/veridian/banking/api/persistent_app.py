@@ -5,11 +5,15 @@ supply a configured PersistentBankingService; no in-memory fallback is allowed.
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from fastapi import FastAPI
 
-from ...config import ServiceConfig
-from ..services.persistent_banking_service import PersistentBankingService
 from .persistent_routes import create_persistent_banking_router
+
+if TYPE_CHECKING:
+    from ...config import ServiceConfig
+    from ..services.persistent_banking_service import PersistentBankingService
 
 
 def create_persistent_banking_app(
