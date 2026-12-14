@@ -57,6 +57,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("BANK_TLS_CERT_FILE and BANK_TLS_KEY_FILE must be configured together")
 	}
 	if environment == "production" {
+		return nil, fmt.Errorf("production startup is disabled: the legacy Go banking server uses in-memory account and ledger state; use the separately validated persistent banking entrypoint")
+	}
+	if environment == "production" {
 		if len(jwtSecret) < 32 || jwtSecret == "dev-jwt-secret" {
 			return nil, fmt.Errorf("BANK_JWT_SECRET must be a unique secret of at least 32 bytes in production")
 		}
