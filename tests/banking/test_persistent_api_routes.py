@@ -219,8 +219,8 @@ def test_persistent_transfer_rejects_same_tenant_non_owner(banking_api):
         currency="USD",
         idempotency_key="cross-customer-transfer",
     )
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         endpoint(body, request("POST", "/v1/persistent-banking/transfers", headers(subject="customer-b")))
-    assert getattr(error.value, "status_code", None) == 404
+    assert error.value.status_code == 404
     assert service.get_account("tenant-a", "account-source").balance == Decimal("100.00")
     assert service.get_account("tenant-a", "account-other").balance == Decimal("50.00")
