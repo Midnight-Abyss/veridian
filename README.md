@@ -67,14 +67,18 @@ The standalone FastAPI banking router in `src/veridian/banking/api/routes.py` is
 # Build both binaries
 make build
 
-# Run banking server
-make run-bank
-
-# Run CLI
+# Run the fraud-decisioning API (not the banking demo)
 make run-cli
 
-# Run with Docker
-docker compose up --build
+# Run the explicitly isolated in-memory demo only
+docker compose --profile legacy-demo up --build bank-demo
+
+# Persistent banking is a separate, PostgreSQL-only entrypoint.
+# Configure VERIDIAN_BANKING_DATABASE_URL, VERIDIAN_DB_URL,
+# VERIDIAN_JWT_SECRET and VERIDIAN_ALLOWED_TENANTS before proceeding.
+# Apply reviewed Alembic migrations, then start:
+alembic upgrade head
+veridian-persistent-bank
 ```
 
 ### CLI Usage
@@ -155,4 +159,4 @@ See [UPGRADE_ROADMAP.md](UPGRADE_ROADMAP.md) for prioritized gaps, implementatio
 
 ## Persistent banking deployment lifecycle
 
-The opt-in persistent-only ASGI server disposes its database engine on application shutdown. It remains a separate entrypoint from the default in-memory/demo service. Database migration, secret provisioning, TLS/reverse-proxy policy, tenant onboarding, and end-to-end operational validation remain deployment responsibilities; this prototype is not approved for production financial processing.
+The opt-in persistent-only ASGI server disposes its database engine on application shutdown. It remains a separate entrypoint from the default in-memory/demo service. The persistent banking runtime requires PostgreSQL through the psycopg v3 driver; SQLite is limited to isolated tests and local development, not concurrent financial operations. Configure both VERIDIAN_BANKING_DATABASE_URL (runtime) and VERIDIAN_DB_URL (Alembic), apply reviewed migrations, and verify the exact schema head before startup. Database migration, secret provisioning, TLS/reverse-proxy policy, tenant onboarding, backup/restore, monitoring, and end-to-end operational validation remain deployment responsibilities; this prototype is not approved for production financial processing.
