@@ -144,7 +144,7 @@ The Go banking API now requires a signed HS256 JWT with a valid `exp`, `iss`, `a
 Before production deployment:
 - Set a unique `BANK_JWT_SECRET` of at least 32 bytes (or provide the shared `VERIDIAN_JWT_SECRET`).
 - Set `BANK_ENV=production`.
-- Use a database URL with `sslmode=require`, `verify-ca` or `verify-full`.
+- Use a database URL with `sslmode=verify-full` and a trusted CA bundle; CA-chain and hostname validation are mandatory.
 - Configure TLS certificate/key files, or explicitly use a trusted TLS-terminating proxy.
 - Set exact browser origins in `BANK_ALLOWED_ORIGINS`; wildcard CORS is disabled.
 - Tune `BANK_RATE_LIMIT` for the deployment and place the API behind network-level abuse controls.
