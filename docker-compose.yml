@@ -1,38 +1,14 @@
-version: "3.8"
-
 services:
-  bank:
+  bank-demo:
+    profiles: ["legacy-demo"]
     build: .
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
-      - BANK_HOST=0.0.0.0
-      - BANK_PORT=8080
-      - BANK_DB_URL=postgres://postgres:postgres@db:5432/banking?sslmode=disable
-      - BANK_JWT_SECRET=${BANK_JWT_SECRET:-change-me-in-production}
-      - BANK_FRAUD_BLOCK_THRESHOLD=0.8
-      - BANK_FRAUD_REVIEW_THRESHOLD=0.5
-    depends_on:
-      db:
-        condition: service_healthy
-    restart: unless-stopped
-
-  db:
-    image: postgres:16-alpine
-    environment:
-      - POSTGRES_DB=banking
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
-volumes:
-  pgdata:
+      BANK_ENV: development
+      BANK_HOST: 0.0.0.0
+      BANK_PORT: "8080"
+      BANK_JWT_SECRET: ${BANK_JWT_SECRET:?Set BANK_JWT_SECRET to a unique local development secret}
+      BANK_FRAUD_BLOCK_THRESHOLD: "0.8"
+      BANK_FRAUD_REVIEW_THRESHOLD: "0.5"
+    restart: "no"
