@@ -119,3 +119,11 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Replaced the legacy Docker image with a multi-stage, non-root runtime image.
 - Replaced the default Compose stack (hardcoded PostgreSQL credentials, weak JWT fallback and publicly published database port) with an explicitly profiled local demo bound to loopback and requiring an operator-supplied development JWT secret. The unused PostgreSQL container was removed to avoid implying persistence.
 - This is a safety block and deployment hygiene improvement, not production enablement. The legacy Go API remains an in-memory demo.
+
+
+## Implementation update — 2026-12-14 (migration-gated persistent banking startup)
+
+- Reconnaissance found that the persistent-only ASGI entrypoint called SQLAlchemy `create_all()` at startup. That can create missing tables but does not apply Alembic data migrations, RLS/policy changes or ordered schema transformations.
+- Removed automatic table creation from the persistent banking startup path. Startup now requires the database's `alembic_version` to match the current revision `005_tenant_scoped_customer_email`; missing or stale migration state fails closed.
+- Added regression coverage for absent, stale and current migration revisions. Operators must run and verify Alembic migrations before starting the service; application startup no longer mutates the schema.
+- This does not prove production PostgreSQL RLS behavior, backups or restore. Those remain release gates.
