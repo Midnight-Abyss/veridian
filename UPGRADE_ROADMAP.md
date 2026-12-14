@@ -149,3 +149,11 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 ### Current persistent runtime contract clarification — 2026-12-14
 
 The persistent-only banking runtime now rejects all SQLite URLs, including file-backed SQLite, and requires PostgreSQL with `sslmode=verify-full`. The earlier URL-allowlist note describing absolute file-backed SQLite applies only to an intermediate development checkpoint and is superseded by the current persistent-server boundary. Provision the CA trust bundle through libpq configuration before attempting a real connection.
+
+
+## Implementation update — 2026-12-14 (consistent database TLS preflight)
+
+- Aligned the persistent Python runtime, optional cloud preflight and Go configuration validator on `sslmode=verify-full`.
+- The cloud preflight rejects `require`, `verify-ca`, missing values and duplicate `sslmode` parameters; the Go validator now parses the query parameter rather than relying on substring matching.
+- Updated the deployment example and README to require CA-chain and hostname validation.
+- The legacy Go banking server remains explicitly blocked from production because its account and ledger state is in-memory. This TLS policy does not change that release gate.
