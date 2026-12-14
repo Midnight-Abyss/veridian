@@ -50,3 +50,22 @@ func TestProductionConfigRejectsLegacyInMemoryBankingServer(t *testing.T) {
 		t.Fatalf("expected production startup to be blocked for in-memory banking state, got %v", err)
 	}
 }
+
+
+func TestPostgresTLSRequiresFullCertificateAndHostnameValidation(t *testing.T) {
+	cases := []struct {
+		url string
+		valid bool
+	}{
+		{"postgres://db.example/banking?sslmode=verify-full", true},
+		{"postgres://db.example/banking?sslmode=require", false},
+		{"postgres://db.example/banking?sslmode=verify-ca", false},
+		{"postgres://db.example/banking?sslmode=verify-full&sslmode=disable", false},
+		{"postgres://db.example/banking", false},
+	}
+	for _, tc := range cases {
+		if got := hasVerifiedPostgresTLS(tc.url); got != tc.valid {
+			t.Errorf("hasVerifiedPostgresTLS(%q) = %v, want %v", tc.url, got, tc.valid)
+		}
+	}
+}
