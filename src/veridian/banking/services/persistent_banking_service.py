@@ -128,10 +128,8 @@ class PersistentBankingService:
             # returns the committed winner only when its request matches.
             with self._uow.begin() as uow:
                 existing = uow.transactions.get_by_idempotency_key_for_tenant(tenant_id, idempotency_key)
-                resolved_currency = currency
-                if resolved_currency is None:
-                    account = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
-                    resolved_currency = account.currency if account else ""
+                account = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
+                resolved_currency = currency if currency is not None else (account.currency if account else "")
                 if source_customer_id is not None and (account is None or account.customer_id != source_customer_id):
                     raise AccountNotFoundError("Source account not found")
                 if existing and self._matches_request(
