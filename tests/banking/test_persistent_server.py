@@ -89,7 +89,11 @@ def test_persistent_server_rejects_unsupported_or_non_durable_database_urls() ->
 
 
 def test_persistent_server_requires_encrypted_postgres_transport() -> None:
-    for sslmode in ("", "?sslmode=disable", "?sslmode=prefer", "?sslmode=allow", "?sslmode=require", "?sslmode=verify-ca"):
+    for sslmode in (
+        "", "?sslmode=disable", "?sslmode=prefer", "?sslmode=allow",
+        "?sslmode=require", "?sslmode=verify-ca",
+        "?sslmode=verify-full&sslmode=",
+    ):
         url = "postgresql://user:pass@localhost:5432/veridian" + sslmode
         with pytest.raises(RuntimeError, match="sslmode"):
             build_persistent_banking_runtime(
