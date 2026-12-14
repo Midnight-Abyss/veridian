@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import create_engine, text
+from veridian.banking.repositories.unit_of_work import UnitOfWork
 
 from veridian.banking.api.persistent_server import build_persistent_banking_runtime
 
@@ -10,12 +12,16 @@ class FakeUnitOfWork:
     def __init__(self, database_url: str) -> None:
         self.database_url = database_url
         self.created = False
+        self.verified_revision = None
         self.disposed = False
         owner = self
         self._engine = type("Engine", (), {"dispose": lambda self: setattr(owner, "disposed", True)})()
 
     def create_tables(self) -> None:
         self.created = True
+
+    def verify_schema_revision(self, revision: str) -> None:
+        self.verified_revision = revision
 
 
 def _env(**overrides: str) -> dict[str, str]:
@@ -56,7 +62,8 @@ def test_persistent_server_requires_strong_secret_and_explicit_tenants() -> None
 
 def test_persistent_server_builds_only_persistent_routes() -> None:
     app, uow, config = build_persistent_banking_runtime(_env(), unit_of_work_factory=FakeUnitOfWork)
-    assert uow.created is True
+    assert uow.created is False
+    assert uow.verified_revision == "005_tenant_scoped_customer_email"
     assert config.allowed_tenants == ("tenant-a", "tenant-b")
     assert app.docs_url is None
     assert set(app.openapi()["paths"]) == {
@@ -96,3 +103,22 @@ def test_persistent_server_disposes_database_pool_on_asgi_shutdown() -> None:
     for handler in app.router.on_shutdown:
         handler()
     assert uow.disposed is True
+
+
+
+def test_persistent_server_refuses_missing_or_outdated_alembic_schema(tmp_path) -> None:
+    database = tmp_path / "schema.db"
+    uow = UnitOfWork(f"sqlite:///{database}")
+    try:
+        with pytest.raises(RuntimeError, match="migrations are missing"):
+            uow.verify_schema_revision("005_tenant_scoped_customer_email")
+        with uow._engine.begin() as connection:
+            connection.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
+            connection.execute(text("INSERT INTO alembic_version (version_num) VALUES ('004_audit_actor_subject')"))
+        with pytest.raises(RuntimeError, match="not current"):
+            uow.verify_schema_revision("005_tenant_scoped_customer_email")
+        with uow._engine.begin() as connection:
+            connection.execute(text("UPDATE alembic_version SET version_num = '005_tenant_scoped_customer_email'"))
+        uow.verify_schema_revision("005_tenant_scoped_customer_email")
+    finally:
+        uow._engine.dispose()
