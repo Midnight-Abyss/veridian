@@ -17,9 +17,9 @@ def validate_cloud_preflight(env: dict[str, str]) -> list[str]:
     if parsed.scheme not in {"postgres", "postgresql"} or not parsed.hostname:
         errors.append("DATABASE_URL must be a PostgreSQL connection URL")
     else:
-        sslmode = urllib.parse.parse_qs(parsed.query).get("sslmode", [""])[0].lower()
-        if sslmode not in {"require", "verify-ca", "verify-full"}:
-            errors.append("DATABASE_URL must require TLS with sslmode=require or stronger")
+        ssl_modes = urllib.parse.parse_qs(parsed.query, keep_blank_values=True).get("sslmode", [])
+        if len(ssl_modes) != 1 or ssl_modes[0].lower() != "verify-full":
+            errors.append("DATABASE_URL must use sslmode=verify-full for CA and hostname validation")
 
     jwt_secret = env.get("JWT_SECRET", "")
     if len(jwt_secret) < 32 or jwt_secret.strip().lower() in _PLACEHOLDERS:
