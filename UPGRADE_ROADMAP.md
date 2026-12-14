@@ -127,3 +127,13 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Removed automatic table creation from the persistent banking startup path. Startup now requires the database's `alembic_version` to match the current revision `005_tenant_scoped_customer_email`; missing or stale migration state fails closed.
 - Added regression coverage for absent, stale and current migration revisions. Operators must run and verify Alembic migrations before starting the service; application startup no longer mutates the schema.
 - This does not prove production PostgreSQL RLS behavior, backups or restore. Those remain release gates.
+
+
+## Implementation update — 2026-12-14 (persistent banking production boundary)
+
+- Persistent banking startup now accepts PostgreSQL via psycopg v3 only; SQLite remains limited to isolated tests and local development.
+- Startup requires an explicit encrypted PostgreSQL `sslmode` (`require`, `verify-ca`, or `verify-full`) and the exact Alembic head revision. The runtime does not create tables or seed demo data.
+- Persistent account reads now require the JWT subject to match the account's customer ID within the authorized tenant. Transfers enforce the same source-customer ownership check inside the database Unit of Work, including idempotent replay and concurrent-conflict resolution.
+- Added regression coverage for same-tenant cross-customer reads/transfers, SQLite rejection, TLS mode requirements and migration gates. README now documents the subject-to-customer contract and separate demo/persistent startup paths.
+- Validation: all three Veridian CI jobs passed on code commit `105c9ac8d376ba6d60137d7099929f5c28c42e37` (run 49346358407), including Go banking checks and PostgreSQL migration/integration tests. The later README-only commit is separately queued for CI.
+- Still blocked: live deployment secrets, certificate/CA validation in the target environment, actual tenant onboarding, backup/restore drills, distributed rate limiting, monitoring, and operational failover. The prototype remains unapproved for real funds.
