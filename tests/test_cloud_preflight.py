@@ -30,3 +30,15 @@ def test_preflight_never_echoes_secret_values():
     env = valid_environment()
     env["JWT_SECRET"] = "distinct-secret-value-which-must-not-leak"
     assert all("distinct-secret-value" not in error for error in validate_cloud_preflight(env))
+
+
+def test_preflight_requires_full_certificate_and_hostname_validation():
+    for query in (
+        "?sslmode=require",
+        "?sslmode=verify-ca",
+        "?sslmode=disable",
+        "?sslmode=verify-full&sslmode=disable",
+    ):
+        env = valid_environment()
+        env["DATABASE_URL"] = "postgresql://app:secret@db.example:5432/app" + query
+        assert any("verify-full" in error for error in validate_cloud_preflight(env))
