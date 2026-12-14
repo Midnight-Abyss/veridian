@@ -110,3 +110,12 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 ## Cloud experiment implementation — 2026-12-14
 
 - Added a non-deploying cloud preflight checker for PostgreSQL TLS, JWT secret shape, explicit tenant allowlist and AWS region. It reports only failed check names and never prints secrets, connects to AWS or deploys resources.
+
+
+## Implementation update — 2026-12-14 (legacy Go banking production block)
+
+- Reconnaissance confirmed `cmd/bank/server.New` constructs in-memory account and ledger services; the Go server does not use the PostgreSQL URL for durable banking state.
+- Production startup is now explicitly rejected by the legacy Go configuration loader. The existing separately validated `veridian-persistent-bank` ASGI entrypoint remains the only candidate for durable banking deployment, subject to its own deployment gates.
+- Replaced the legacy Docker image with a multi-stage, non-root runtime image.
+- Replaced the default Compose stack (hardcoded PostgreSQL credentials, weak JWT fallback and publicly published database port) with an explicitly profiled local demo bound to loopback and requiring an operator-supplied development JWT secret. The unused PostgreSQL container was removed to avoid implying persistence.
+- This is a safety block and deployment hygiene improvement, not production enablement. The legacy Go API remains an in-memory demo.
