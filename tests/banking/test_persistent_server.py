@@ -26,7 +26,7 @@ class FakeUnitOfWork:
 
 def _env(**overrides: str) -> dict[str, str]:
     values = {
-        "VERIDIAN_BANKING_DATABASE_URL": "postgresql://user:pass@localhost:5432/veridian",
+        "VERIDIAN_BANKING_DATABASE_URL": "postgresql://user:pass@localhost:5432/veridian?sslmode=verify-full",
         "VERIDIAN_JWT_SECRET": "test-secret-that-is-at-least-thirty-two-bytes",
         "VERIDIAN_ALLOWED_TENANTS": "tenant-a,tenant-b",
     }
@@ -88,9 +88,19 @@ def test_persistent_server_rejects_unsupported_or_non_durable_database_urls() ->
             )
 
 
+def test_persistent_server_requires_encrypted_postgres_transport() -> None:
+    for sslmode in ("", "?sslmode=disable", "?sslmode=prefer", "?sslmode=allow"):
+        url = "postgresql://user:pass@localhost:5432/veridian" + sslmode
+        with pytest.raises(RuntimeError, match="sslmode"):
+            build_persistent_banking_runtime(
+                _env(VERIDIAN_BANKING_DATABASE_URL=url),
+                unit_of_work_factory=FakeUnitOfWork,
+            )
+
+
 def test_postgres_urls_select_psycopg_v3_driver() -> None:
     _app, uow, config = build_persistent_banking_runtime(
-        _env(VERIDIAN_BANKING_DATABASE_URL="postgresql://user:pass@localhost:5432/veridian"),
+        _env(VERIDIAN_BANKING_DATABASE_URL="postgresql://user:pass@localhost:5432/veridian?sslmode=verify-full"),
         unit_of_work_factory=FakeUnitOfWork,
     )
     assert uow.database_url.startswith("postgresql+psycopg://")
