@@ -44,19 +44,14 @@ def build_persistent_banking_runtime(
         raise RuntimeError("VERIDIAN_BANKING_DATABASE_URL must identify durable storage")
 
     parsed_database_url = urlsplit(database_url)
-    if database_url.startswith("postgresql+psycopg://"):
-        if not parsed_database_url.hostname or not parsed_database_url.path.strip("/"):
-            raise RuntimeError("PostgreSQL URL must include a host and database name")
-        db_backend = "postgres"
-    elif database_url.startswith("sqlite:////"):
-        sqlite_path = database_url[len("sqlite:///"):]
-        if not sqlite_path.startswith("/") or sqlite_path in {"", "/:memory:"}:
-            raise RuntimeError("SQLite persistent storage requires an absolute filesystem path")
-        if parsed_database_url.query or parsed_database_url.fragment:
-            raise RuntimeError("SQLite URL query parameters and fragments are not supported")
-        db_backend = "sqlite"
-    else:
-        raise RuntimeError("VERIDIAN_BANKING_DATABASE_URL must identify durable storage using PostgreSQL or an absolute file-backed SQLite URL")
+    if not database_url.startswith("postgresql+psycopg://"):
+        raise RuntimeError(
+            "Persistent banking production runtime requires PostgreSQL via the psycopg v3 driver; "
+            "SQLite is limited to isolated tests and local development"
+        )
+    if not parsed_database_url.hostname or not parsed_database_url.path.strip("/"):
+        raise RuntimeError("PostgreSQL URL must include a host and database name")
+    db_backend = "postgres"
 
     jwt_secret = env.get("VERIDIAN_JWT_SECRET", "")
     if len(jwt_secret.encode("utf-8")) < 32:
