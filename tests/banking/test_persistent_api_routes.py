@@ -50,6 +50,25 @@ def banking_api():
         available_balance=Decimal("100.00"),
         currency="USD",
     ))
+    customer_b = Customer(
+        id="customer-b",
+        tenant_id="tenant-a",
+        first_name="Other",
+        last_name="Customer",
+        email="customer-b@example.test",
+    )
+    service.save_customer(customer_b)
+    service.save_account(Account(
+        id="account-other",
+        tenant_id="tenant-a",
+        customer_id=customer_b.id,
+        account_number="0000000003",
+        type=AccountType.CHECKING,
+        status=AccountStatus.ACTIVE,
+        balance=Decimal("50.00"),
+        available_balance=Decimal("50.00"),
+        currency="USD",
+    ))
     service.save_account(Account(
         id="account-destination",
         tenant_id="tenant-a",
@@ -63,10 +82,10 @@ def banking_api():
     router = create_persistent_banking_router(config, service)
     endpoints = {(route.path, method): route.endpoint for route in router.routes for method in route.methods}
 
-    def headers(tenant="tenant-a", scopes=("banking:read", "banking:write")):
+    def headers(tenant="tenant-a", scopes=("banking:read", "banking:write"), subject="customer-a"):
         token = jwt.encode(
             {
-                "sub": "test-user",
+                "sub": subject,
                 "scope": " ".join(scopes),
                 "tenant": tenant,
                 "iss": config.jwt_issuer,
@@ -115,6 +134,11 @@ def test_persistent_account_read_enforces_scope_and_tenant(banking_api):
     response = endpoint("account-source", request("GET", path, headers()))
     assert response.id == "account-source"
     assert response.balance == "100.00"
+
+    # Tenant membership alone must not expose another customer's account.
+    with pytest.raises(HTTPException) as owner_error:
+        endpoint("account-source", request("GET", path, headers(subject="customer-b")))
+    assert owner_error.value.status_code == 404
 
 
 def test_persistent_transfer_commits_and_replays_idempotently(banking_api):
@@ -182,3 +206,21 @@ def test_persistent_app_factory_rejects_missing_service():
     )
     with pytest.raises(ValueError, match="persistent banking service"):
         create_persistent_banking_app(config, None)
+
+
+
+def test_persistent_transfer_rejects_same_tenant_non_owner(banking_api):
+    endpoints, service, headers, request = banking_api
+    endpoint = endpoints[("/v1/persistent-banking/transfers", "POST")]
+    body = TransferRequest(
+        source_account_id="account-source",
+        dest_account_id="account-other",
+        amount="10.00",
+        currency="USD",
+        idempotency_key="cross-customer-transfer",
+    )
+    with pytest.raises(Exception) as error:
+        endpoint(body, request("POST", "/v1/persistent-banking/transfers", headers(subject="customer-b")))
+    assert getattr(error.value, "status_code", None) == 404
+    assert service.get_account("tenant-a", "account-source").balance == Decimal("100.00")
+    assert service.get_account("tenant-a", "account-other").balance == Decimal("50.00")
