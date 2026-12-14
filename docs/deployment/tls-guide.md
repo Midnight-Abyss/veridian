@@ -147,3 +147,17 @@ curl -sI https://api.your-domain.com/health | grep -i strict
 # Check certificate expiry
 echo | openssl s_client -servername api.your-domain.com -connect api.your-domain.com:443 2>/dev/null | openssl x509 -noout -dates
 ```
+
+
+## Persistent banking PostgreSQL TLS preflight
+
+The persistent banking runtime requires exactly one `sslmode=verify-full` value. Before enabling the service, provision the database CA trust material through the deployment's certificate-management process and run the repository preflight from the same host/container and service identity that will run the API:
+
+```bash
+export VERIDIAN_BANKING_DATABASE_URL='postgresql://USER:PASSWORD@DB_HOST:5432/DB_NAME?sslmode=verify-full&sslrootcert=/etc/veridian/postgres-ca.pem'
+python scripts/verify_banking_postgres_tls.py
+```
+
+The preflight refuses weak or duplicate `sslmode` values, validates an explicitly configured CA file as a readable regular non-symlink file, connects with psycopg's hostname-verifying `verify-full` mode, and confirms that the active PostgreSQL session negotiated TLS 1.2 or TLS 1.3. It emits only the negotiated protocol and cipher, never the DSN. Keep credentials out of shell history in real deployments; inject them through a secret manager or a protected service environment.
+
+A successful preflight proves only that this host can establish a hostname- and CA-verified TLS session at that moment. It does not qualify backups, restore, failover, monitoring, schema migration, or production operations.
