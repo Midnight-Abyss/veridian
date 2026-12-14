@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -63,8 +64,8 @@ func Load() (*Config, error) {
 		if len(jwtSecret) < 32 || jwtSecret == "dev-jwt-secret" {
 			return nil, fmt.Errorf("BANK_JWT_SECRET must be a unique secret of at least 32 bytes in production")
 		}
-		if !strings.Contains(dbURL, "sslmode=require") && !strings.Contains(dbURL, "sslmode=verify-ca") && !strings.Contains(dbURL, "sslmode=verify-full") {
-			return nil, fmt.Errorf("BANK_DB_URL must require TLS in production")
+		if !hasVerifiedPostgresTLS(dbURL) {
+			return nil, fmt.Errorf("BANK_DB_URL must use sslmode=verify-full for CA and hostname validation")
 		}
 		if tlsCert == "" && !trustProxyTLS {
 			return nil, fmt.Errorf("configure BANK_TLS_CERT_FILE/BANK_TLS_KEY_FILE or explicitly trust a TLS-terminating proxy")
@@ -119,4 +120,14 @@ func (c *Config) IdleTimeout() time.Duration {
 
 func (c *Config) MaxConcurrentSessions() int {
 	return 3
+}
+
+
+func hasVerifiedPostgresTLS(databaseURL string) bool {
+	parsed, err := url.Parse(databaseURL)
+	if err != nil {
+		return false
+	}
+	modes := parsed.Query()["sslmode"]
+	return len(modes) == 1 && strings.EqualFold(strings.TrimSpace(modes[0]), "verify-full")
 }
