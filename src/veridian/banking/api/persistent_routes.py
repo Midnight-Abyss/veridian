@@ -64,6 +64,8 @@ def create_persistent_banking_router(
         principal = _principal(request, config, "banking:read")
         try:
             account = service.get_account(principal.tenant_id, account_id)
+            if account.customer_id != principal.subject:
+                raise AccountNotFoundError("Account not found")
         except AccountNotFoundError:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found") from None
         return AccountResponse(
@@ -95,6 +97,7 @@ def create_persistent_banking_router(
                 amount=amount,
                 currency=body.currency,
                 description=body.description,
+                source_customer_id=principal.subject,
             )
         except (InvalidOperation, ValueError) as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Invalid transfer amount or request") from exc
