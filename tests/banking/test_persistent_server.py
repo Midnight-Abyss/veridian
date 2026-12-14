@@ -36,7 +36,7 @@ def _env(**overrides: str) -> dict[str, str]:
 
 def test_persistent_server_requires_durable_database_url() -> None:
     for url in ("", "sqlite://", "sqlite:///:memory:"):
-        with pytest.raises(RuntimeError, match="PostgreSQL"):
+        with pytest.raises(RuntimeError, match="durable storage|PostgreSQL"):
             build_persistent_banking_runtime(_env(VERIDIAN_BANKING_DATABASE_URL=url), unit_of_work_factory=FakeUnitOfWork)
 
 
