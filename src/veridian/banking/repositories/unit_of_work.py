@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from .account_repository import AccountRepository
@@ -90,3 +90,21 @@ class UnitOfWork:
 
     def flush(self) -> None:
         self.session.flush()
+
+
+    def verify_schema_revision(self, expected_revision: str) -> None:
+        """Require an Alembic-managed schema at the exact expected head.
+
+        Production startup must not call create_all(): that bypasses migration
+        logic, RLS/policy setup and carefully ordered data transformations.
+        """
+        if not isinstance(expected_revision, str) or not expected_revision.strip():
+            raise ValueError("An expected Alembic revision is required")
+        if not inspect(self._engine).has_table("alembic_version"):
+            raise RuntimeError("Database migrations are missing; apply Alembic migrations before startup")
+        with self._engine.connect() as connection:
+            revisions = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+        if revisions != [expected_revision]:
+            raise RuntimeError(
+                "Database schema revision is not current; apply Alembic migrations before startup"
+            )
