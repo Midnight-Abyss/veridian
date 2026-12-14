@@ -144,3 +144,8 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Tightened the persistent banking database boundary from encrypted transport alone to `sslmode=verify-full`.
 - `require` encrypts traffic but does not authenticate the database server certificate; `verify-ca` validates the CA chain but does not validate the hostname. Both are now rejected.
 - Operators must provision a trusted CA bundle through the libpq certificate configuration and use a hostname matching the database certificate. No database connection or production deployment was performed by this change.
+
+
+### Current persistent runtime contract clarification — 2026-12-14
+
+The persistent-only banking runtime now rejects all SQLite URLs, including file-backed SQLite, and requires PostgreSQL with `sslmode=verify-full`. The earlier URL-allowlist note describing absolute file-backed SQLite applies only to an intermediate development checkpoint and is superseded by the current persistent-server boundary. Provision the CA trust bundle through libpq configuration before attempting a real connection.
