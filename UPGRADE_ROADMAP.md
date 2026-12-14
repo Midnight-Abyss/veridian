@@ -157,3 +157,11 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - The cloud preflight rejects `require`, `verify-ca`, missing values and duplicate `sslmode` parameters; the Go validator now parses the query parameter rather than relying on substring matching.
 - Updated the deployment example and README to require CA-chain and hostname validation.
 - The legacy Go banking server remains explicitly blocked from production because its account and ledger state is in-memory. This TLS policy does not change that release gate.
+
+
+## Implementation update — 2026-12-14 (PostgreSQL TLS deployment preflight)
+
+- Added an operator-run preflight that validates a PostgreSQL DSN, requires one exact `sslmode=verify-full`, rejects duplicate/blank SSL mode parameters, and validates an explicitly configured CA file.
+- The connection check uses psycopg, confirms the active backend session is encrypted, and accepts TLS 1.2/1.3 only. Output is limited to protocol and cipher; the DSN and credentials are not logged.
+- Unit tests cover DSN normalization, weak/duplicate SSL modes, and symlink CA rejection.
+- This is a host-side preflight, not evidence of a live database connection in this environment. Backup/restore, failover, monitoring and actual deployment qualification remain open.
