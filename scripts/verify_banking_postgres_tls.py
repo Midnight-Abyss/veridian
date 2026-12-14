@@ -32,7 +32,7 @@ def validate_database_dsn(value: str) -> str:
         cert_path = Path(root_certs[0]).expanduser()
         try:
             metadata = cert_path.lstat()
-        except OSError as exc:
+        except OSError:
             raise ValueError("Configured PostgreSQL CA certificate file is unavailable") from None
         if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
             raise ValueError("Configured PostgreSQL CA certificate must be a regular non-symlink file")
