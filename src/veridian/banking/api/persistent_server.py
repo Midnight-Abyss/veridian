@@ -52,9 +52,9 @@ def build_persistent_banking_runtime(
     if not parsed_database_url.hostname or not parsed_database_url.path.strip("/"):
         raise RuntimeError("PostgreSQL URL must include a host and database name")
     ssl_modes = parse_qs(parsed_database_url.query).get("sslmode", [])
-    if len(ssl_modes) != 1 or ssl_modes[0] not in {"require", "verify-ca", "verify-full"}:
+    if len(ssl_modes) != 1 or ssl_modes[0] != "verify-full":
         raise RuntimeError(
-            "PostgreSQL persistent banking requires sslmode=require, verify-ca, or verify-full"
+            "PostgreSQL persistent banking requires sslmode=verify-full for CA and hostname validation"
         )
     db_backend = "postgres"
 
