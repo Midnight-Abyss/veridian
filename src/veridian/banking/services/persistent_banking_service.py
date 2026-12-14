@@ -89,8 +89,13 @@ class PersistentBankingService:
         amount: Decimal,
         currency: str | None = None,
         description: str = "",
+        source_customer_id: str | None = None,
     ) -> Transaction:
-        """Atomically debit, credit, persist transaction and append both ledger legs."""
+        """Atomically debit, credit, persist transaction and append both ledger legs.
+
+        When source_customer_id is supplied by an authenticated API boundary,
+        the source account must belong to that customer within the tenant.
+        """
         tenant_id = tenant_id.strip()
         idempotency_key = idempotency_key.strip()
         if not tenant_id or len(tenant_id) > 128:
@@ -115,6 +120,7 @@ class PersistentBankingService:
                 amount,
                 currency,
                 description,
+                source_customer_id,
             )
         except IntegrityError:
             # Concurrent requests can race past the initial read. The unique
@@ -126,6 +132,8 @@ class PersistentBankingService:
                 if resolved_currency is None:
                     account = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
                     resolved_currency = account.currency if account else ""
+                if source_customer_id is not None and (account is None or account.customer_id != source_customer_id):
+                    raise AccountNotFoundError("Source account not found")
                 if existing and self._matches_request(
                     existing, source_account_id, dest_account_id, amount, resolved_currency, description
                 ):
@@ -141,11 +149,14 @@ class PersistentBankingService:
         amount: Decimal,
         currency: str | None,
         description: str,
+        source_customer_id: str | None,
     ) -> Transaction:
         with self._uow.begin() as uow:
             existing = uow.transactions.get_by_idempotency_key_for_tenant(tenant_id, idempotency_key)
             if existing:
                 source = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
+                if source_customer_id is not None and (source is None or source.customer_id != source_customer_id):
+                    raise AccountNotFoundError("Source account not found")
                 expected_currency = currency or (source.currency if source else "")
                 if self._matches_request(existing, source_account_id, dest_account_id, amount, expected_currency, description):
                     return existing
@@ -162,6 +173,8 @@ class PersistentBankingService:
 
             source = locked[source_account_id]
             destination = locked[dest_account_id]
+            if source_customer_id is not None and source.customer_id != source_customer_id:
+                raise AccountNotFoundError("Source account not found")
             transfer_currency = currency or source.currency
             if source.currency != destination.currency or transfer_currency != source.currency:
                 raise InvalidTransactionError("Transfer currency must match both account currencies")
