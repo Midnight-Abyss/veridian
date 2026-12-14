@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import create_engine, text
-from veridian.banking.repositories.unit_of_work import UnitOfWork
+from sqlalchemy import text
 
 from veridian.banking.api.persistent_server import build_persistent_banking_runtime
+from veridian.banking.repositories.unit_of_work import UnitOfWork
 
 
 class FakeUnitOfWork:
