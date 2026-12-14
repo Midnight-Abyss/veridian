@@ -1,6 +1,6 @@
 package config
 
-import "testing"
+import ("testing"; "strings")
 
 func setProductionEnv(t *testing.T) {
 	t.Helper()
@@ -42,14 +42,11 @@ func TestProductionConfigRequiresTLSOrTrustedProxy(t *testing.T) {
 	}
 }
 
-func TestProductionConfigAcceptsExplicitTrustedProxy(t *testing.T) {
+func TestProductionConfigRejectsLegacyInMemoryBankingServer(t *testing.T) {
 	setProductionEnv(t)
 	t.Setenv("BANK_JWT_SECRET", "a-unique-production-secret-with-more-than-32-bytes")
-	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("expected valid production configuration, got %v", err)
-	}
-	if !cfg.TrustProxyTLS {
-		t.Fatal("expected trusted proxy TLS setting")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "uses in-memory account and ledger state") {
+		t.Fatalf("expected production startup to be blocked for in-memory banking state, got %v", err)
 	}
 }
