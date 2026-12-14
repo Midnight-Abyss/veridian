@@ -137,3 +137,10 @@ A project-specific alternatives matrix and prioritized, non-linear implementatio
 - Added regression coverage for same-tenant cross-customer reads/transfers, SQLite rejection, TLS mode requirements and migration gates. README now documents the subject-to-customer contract and separate demo/persistent startup paths.
 - Validation: all three Veridian CI jobs passed on code commit `105c9ac8d376ba6d60137d7099929f5c28c42e37` (run 49346358407), including Go banking checks and PostgreSQL migration/integration tests. The later README-only commit is separately queued for CI.
 - Still blocked: live deployment secrets, certificate/CA validation in the target environment, actual tenant onboarding, backup/restore drills, distributed rate limiting, monitoring, and operational failover. The prototype remains unapproved for real funds.
+
+
+## Implementation update — 2026-12-14 (PostgreSQL server identity validation)
+
+- Tightened the persistent banking database boundary from encrypted transport alone to `sslmode=verify-full`.
+- `require` encrypts traffic but does not authenticate the database server certificate; `verify-ca` validates the CA chain but does not validate the hostname. Both are now rejected.
+- Operators must provision a trusted CA bundle through the libpq certificate configuration and use a hostname matching the database certificate. No database connection or production deployment was performed by this change.
