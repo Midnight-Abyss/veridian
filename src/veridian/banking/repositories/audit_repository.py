@@ -35,6 +35,7 @@ class AuditRepository:
             "version": cls.HASH_VERSION,
             "id": values["id"],
             "previous_hash": values["previous_hash"],
+            "tenant_id": values["tenant_id"],
             "entity_type": values["entity_type"],
             "entity_id": values["entity_id"],
             "action": values["action"],
@@ -73,7 +74,15 @@ class AuditRepository:
         new_state: dict | None = None,
         ip_address: str | None = None,
         user_agent: str | None = None,
+        tenant_id: str | None = None,
     ) -> AuditLogModel:
+        dialect = self._session.get_bind().dialect.name
+        if tenant_id is None:
+            if dialect == "postgresql":
+                raise ValueError("tenant_id is required for PostgreSQL audit entries")
+            tenant_id = "legacy"
+        if not isinstance(tenant_id, str) or not tenant_id or len(tenant_id) > 128:
+            raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
         self._lock_chain()
         latest = (
             self._session.query(AuditLogModel)
@@ -88,6 +97,7 @@ class AuditRepository:
         values = {
             "id": str(uuid.uuid4()),
             "previous_hash": previous_hash,
+            "tenant_id": tenant_id,
             "entity_type": entity_type,
             "entity_id": entity_id,
             "action": action,
