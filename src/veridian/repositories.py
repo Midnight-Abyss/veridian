@@ -326,10 +326,10 @@ class PostgresDecisionRepository:
         with self._connect() as conn, conn.cursor() as cur:
             cur.execute("SELECT version_num FROM alembic_version")
             revisions = cur.fetchall()
-        if revisions != [("011_ledger_hash_v2",)]:
+        if revisions != [("012_tenant_bound_foreign_keys",)]:
             raise RuntimeError(
                 "PostgreSQL decision repository requires Alembic head "
-                "011_ledger_hash_v2; apply migrations before startup"
+                "012_tenant_bound_foreign_keys; apply migrations before startup"
             )
 
     def _classify_postgres_error(self, exc: Exception, *, operation: str) -> RepositoryError:
