@@ -87,3 +87,38 @@ def test_concurrent_entries_preserve_global_and_account_chain_integrity():
     assert ledger.global_chain.verify_integrity()
     assert all(chain.verify_integrity() for chain in ledger._chains.values())
     assert sum(len(chain.entries) for chain in ledger._chains.values()) == 256
+
+
+def test_consistent_snapshot_is_detached_and_contains_matching_chain_views():
+    ledger = LedgerService()
+    ledger.create_double_entry(
+        transaction_id="tx-snapshot",
+        debit_account_id="account-a",
+        credit_account_id="account-b",
+        amount=Decimal("7.00"),
+        currency="USD",
+        debit_balance_before=Decimal("7.00"),
+        debit_balance_after=Decimal("0.00"),
+        credit_balance_before=Decimal("0.00"),
+        credit_balance_after=Decimal("7.00"),
+    )
+
+    snapshot = ledger.get_consistent_snapshot()
+    assert len(snapshot["global_entries"]) == 2
+    assert len(snapshot["account_entries"]["account-a"]) == 1
+    assert len(snapshot["account_entries"]["account-b"]) == 1
+    assert snapshot["global_integrity"] is True
+    assert snapshot["account_integrity"] == {"account-a": True, "account-b": True}
+
+    ledger.create_entry(
+        transaction_id="tx-after-snapshot",
+        account_id="account-a",
+        entry_type=EntryType.CREDIT,
+        amount=Decimal("1.00"),
+        currency="USD",
+        balance_before=Decimal("0.00"),
+        balance_after=Decimal("1.00"),
+    )
+    assert len(snapshot["global_entries"]) == 2
+    assert len(snapshot["account_entries"]["account-a"]) == 1
+    assert len(ledger.get_consistent_snapshot()["global_entries"]) == 3
