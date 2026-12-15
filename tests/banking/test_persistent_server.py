@@ -63,7 +63,7 @@ def test_persistent_server_requires_strong_secret_and_explicit_tenants() -> None
 def test_persistent_server_builds_only_persistent_routes() -> None:
     app, uow, config = build_persistent_banking_runtime(_env(), unit_of_work_factory=FakeUnitOfWork)
     assert uow.created is False
-    assert uow.verified_revision == "011_ledger_hash_v2"
+    assert uow.verified_revision == "012_tenant_bound_foreign_keys"
     assert config.allowed_tenants == ("tenant-a", "tenant-b")
     assert app.docs_url is None
     assert set(app.openapi()["paths"]) == {
@@ -125,14 +125,14 @@ def test_persistent_server_refuses_missing_or_outdated_alembic_schema(tmp_path) 
     uow = UnitOfWork(f"sqlite:///{database}")
     try:
         with pytest.raises(RuntimeError, match="migrations are missing"):
-            uow.verify_schema_revision("011_ledger_hash_v2")
+            uow.verify_schema_revision("012_tenant_bound_foreign_keys")
         with uow._engine.begin() as connection:
             connection.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
             connection.execute(text("INSERT INTO alembic_version (version_num) VALUES ('004_audit_actor_subject')"))
         with pytest.raises(RuntimeError, match="not current"):
-            uow.verify_schema_revision("011_ledger_hash_v2")
+            uow.verify_schema_revision("012_tenant_bound_foreign_keys")
         with uow._engine.begin() as connection:
-            connection.execute(text("UPDATE alembic_version SET version_num = '011_ledger_hash_v2'"))
-        uow.verify_schema_revision("011_ledger_hash_v2")
+            connection.execute(text("UPDATE alembic_version SET version_num = '012_tenant_bound_foreign_keys'"))
+        uow.verify_schema_revision("012_tenant_bound_foreign_keys")
     finally:
         uow._engine.dispose()
