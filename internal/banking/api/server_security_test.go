@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"strconv"
 	"testing"
 	"time"
 
@@ -243,5 +244,49 @@ func TestCreateAccountIgnoresClientSuppliedOwner(t *testing.T) {
 	}
 	if len(accounts.ListAccounts("attacker-controlled")) != 0 {
 		t.Fatal("client-supplied customer_id must be ignored")
+	}
+}
+
+func TestRateLimitMiddlewareBoundsActiveIPState(t *testing.T) {
+	server := New(&config.Config{RateLimitPerMin: 10}, nil, nil)
+	now := time.Now()
+	for i := 0; i < maxRateWindowEntries; i++ {
+		server.rateWindows[strconv.Itoa(i)] = rateWindow{started: now, count: 1}
+	}
+	handler := server.rateLimitMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/private", nil)
+	request.RemoteAddr = "198.51.100.200:12345"
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("new IP should be rejected when active limiter state is full, got %d", response.Code)
+	}
+	if len(server.rateWindows) != maxRateWindowEntries {
+		t.Fatalf("rate limiter state should remain capped at %d entries, got %d", maxRateWindowEntries, len(server.rateWindows))
+	}
+}
+
+func TestRateLimitMiddlewareReclaimsExpiredIPStateAtCapacity(t *testing.T) {
+	server := New(&config.Config{RateLimitPerMin: 10}, nil, nil)
+	expired := time.Now().Add(-2 * time.Minute)
+	for i := 0; i < maxRateWindowEntries; i++ {
+		server.rateWindows[strconv.Itoa(i)] = rateWindow{started: expired, count: 1}
+	}
+	handler := server.rateLimitMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/private", nil)
+	request.RemoteAddr = "198.51.100.201:12345"
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("expired state should be reclaimed for a new IP, got %d", response.Code)
+	}
+	if len(server.rateWindows) != 1 {
+		t.Fatalf("expired entries should be reclaimed, leaving one active entry, got %d", len(server.rateWindows))
 	}
 }
