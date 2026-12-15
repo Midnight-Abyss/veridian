@@ -358,3 +358,16 @@ func TestDecodeSingleJSONBoundsNestingTokensAndBodyBytes(t *testing.T) {
 		})
 	}
 }
+
+
+func TestDecodeSingleJSONRequiresAnObjectRoot(t *testing.T) {
+	for _, body := range []string{"null", "[]", "true", "42", `"text"`} {
+		t.Run(body, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			var decoded map[string]interface{}
+			if err := decodeSingleJSON(request, &decoded); err == nil {
+				t.Fatal("non-object JSON root must be rejected")
+			}
+		})
+	}
+}
