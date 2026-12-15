@@ -7,7 +7,7 @@
 - Python and Go banking paths have debit-limit and numeric-boundary checks, tenant-bound foreign keys, double-entry balance checks, ledger-chain integrity checks and regression coverage for rollback/concurrency.
 - PostgreSQL integration tests exercise tenant isolation and the restricted runtime role.
 - In-memory event delivery now rejects queue saturation explicitly, drains accepted events on close, and returns defensive history copies.
-- Current branch head: `3b6012468b898e4f9e23ea0fb38725748e11bf4f`.
+- Current branch head: `a2760c7e19138e589c9afff7ffc0f7127a92f7e1`.
 
 ## Remaining Tier 4 gates
 1. Make the persistent transactional service the authoritative application path; the default service still uses in-memory state.
