@@ -277,3 +277,11 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - Expired entries are reclaimed before admitting a new IP when the table is full; if all entries remain active, new IPs receive HTTP 503 rather than causing unbounded in-memory state growth.
 - Added tests for both capacity rejection and expired-entry reclamation.
 - This is an in-process per-instance limiter; it is not a distributed rate limiter and does not replace edge-level connection controls.
+
+
+## Implementation update — 2026-12-15 (single-document JSON request framing)
+
+- The legacy Go banking handlers now decode exactly one JSON document per request. A second JSON value, trailing scalar, malformed trailing bytes, or truncated trailing value is rejected instead of silently ignored after the first decoded object.
+- Applied consistently to account creation, transfers, deposits and withdrawals.
+- Added table-driven regression coverage for valid JSON, trailing whitespace, concatenated objects, scalar suffixes, garbage, empty bodies and truncated trailing JSON.
+- The existing 1 MiB request-body cap remains in force. This change tightens message framing; it does not make the legacy in-memory banking server suitable for production financial processing.
