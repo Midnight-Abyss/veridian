@@ -9,6 +9,7 @@ from veridian.banking.account import (
     Account,
     AccountClosedError,
     AccountFrozenError,
+    DailyWithdrawalLimitError,
     InsufficientFundsError,
     InvalidAccountOperationError,
 )
@@ -60,6 +61,40 @@ class TestAccount:
         account.debit(Decimal("50.00"))
         assert account.balance == Decimal("50.00")
         assert account.available_balance == Decimal("50.00")
+
+    def test_debit_enforces_remaining_daily_withdrawal_limit(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+            balance=Decimal("100.00"),
+            available_balance=Decimal("100.00"),
+            daily_withdrawal_limit=Decimal("75.00"),
+            daily_withdrawn=Decimal("20.00"),
+        )
+        with pytest.raises(DailyWithdrawalLimitError, match="Daily withdrawal limit exceeded"):
+            account.debit(Decimal("56.00"))
+        assert account.balance == Decimal("100.00")
+        assert account.available_balance == Decimal("100.00")
+        assert account.daily_withdrawn == Decimal("20.00")
+
+    def test_debit_allows_exact_remaining_daily_limit(self):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+            balance=Decimal("100.00"),
+            available_balance=Decimal("100.00"),
+            daily_withdrawal_limit=Decimal("75.00"),
+            daily_withdrawn=Decimal("20.00"),
+        )
+        account.debit(Decimal("55.00"))
+        assert account.balance == Decimal("45.00")
+        assert account.daily_withdrawn == Decimal("75.00")
 
     def test_debit_insufficient_funds(self):
         account = Account(
