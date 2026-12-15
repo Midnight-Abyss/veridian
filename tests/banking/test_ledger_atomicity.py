@@ -109,6 +109,8 @@ def test_consistent_snapshot_is_detached_and_contains_matching_chain_views():
     assert len(snapshot["account_entries"]["account-b"]) == 1
     assert snapshot["global_integrity"] is True
     assert snapshot["account_integrity"] == {"account-a": True, "account-b": True}
+    snapshot["global_entries"][0].metadata["snapshot_only"] = True
+    assert "snapshot_only" not in ledger.global_chain.entries[0].metadata
 
     ledger.create_entry(
         transaction_id="tx-after-snapshot",
