@@ -4,13 +4,13 @@ from decimal import Decimal
 
 import pytest
 
+from veridian.banking.account import InsufficientFundsError
 from veridian.banking.enums import AccountType, TransactionStatus, TransactionType
 from veridian.banking.services.account_service import AccountService
 from veridian.banking.services.customer_service import CustomerService
 from veridian.banking.services.ledger_service import LedgerService
 from veridian.banking.services.transaction_service import TransactionService
 from veridian.banking.transaction import InvalidTransactionError
-from veridian.banking.account import InsufficientFundsError
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ def _deposit(transactions, account, key, amount):
 
 
 def test_transfer_reversal_completes_and_marks_original_with_reversal_id(banking):
-    accounts, ledger, transactions, source, destination = banking
+    _accounts, ledger, transactions, source, destination = banking
     _deposit(transactions, source, "fund-source", "100.00")
     transfer = transactions.create_transaction(
         tx_type=TransactionType.INTERNAL_TRANSFER,
