@@ -7,7 +7,7 @@ from threading import Barrier
 import pytest
 
 from veridian.banking.account import InsufficientFundsError, InvalidAccountOperationError
-from veridian.banking.enums import AccountStatus, AccountType, TransactionStatus, TransactionType
+from veridian.banking.enums import AccountStatus, AccountType, EntryType, TransactionStatus, TransactionType
 from veridian.banking.services.account_service import AccountNotFoundError, AccountService
 from veridian.banking.services.compliance_service import ComplianceService
 from veridian.banking.services.customer_service import CustomerNotFoundError, CustomerService, DuplicateCustomerError
@@ -53,6 +53,47 @@ def payment_service(account_service, transaction_service, ledger_service):
 @pytest.fixture
 def compliance_service():
     return ComplianceService()
+
+
+def test_ledger_service_keeps_account_and_global_hash_chains_independent(ledger_service):
+    ledger_service.create_entry(
+        transaction_id="tx-a1",
+        account_id="account-a",
+        entry_type=EntryType.CREDIT,
+        amount=Decimal("100.00"),
+        currency="USD",
+        balance_before=Decimal("0.00"),
+        balance_after=Decimal("100.00"),
+    )
+    ledger_service.create_entry(
+        transaction_id="tx-b1",
+        account_id="account-b",
+        entry_type=EntryType.CREDIT,
+        amount=Decimal("200.00"),
+        currency="USD",
+        balance_before=Decimal("0.00"),
+        balance_after=Decimal("200.00"),
+    )
+    ledger_service.create_entry(
+        transaction_id="tx-a2",
+        account_id="account-a",
+        entry_type=EntryType.DEBIT,
+        amount=Decimal("25.00"),
+        currency="USD",
+        balance_before=Decimal("100.00"),
+        balance_after=Decimal("75.00"),
+    )
+
+    assert ledger_service.verify_integrity()
+    assert ledger_service.verify_integrity("account-a")
+    assert ledger_service.verify_integrity("account-b")
+    assert ledger_service.get_balance("account-a") == Decimal("75.00")
+    assert ledger_service.get_balance("account-b") == Decimal("200.00")
+
+    account_entry = ledger_service.get_entries("account-a")[0]
+    global_entry = ledger_service.get_transaction_entries("tx-a1")[0]
+    assert account_entry is not global_entry
+    assert account_entry.hash != global_entry.hash or account_entry.previous_hash == global_entry.previous_hash
 
 
 class TestCustomerService:
