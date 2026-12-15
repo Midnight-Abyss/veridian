@@ -646,6 +646,31 @@ class TestAuditRepository:
 
         assert repo.verify_integrity() is True
 
+    def test_verify_integrity_detects_v2_payload_tampering(self, session):
+        repo = AuditRepository(session)
+        entry = repo.add(
+            entity_type="customer",
+            entity_id="cust-1",
+            action="create",
+            user_id="user-1",
+            previous_state={"status": "pending"},
+            new_state={"status": "active"},
+        )
+        session.commit()
+        assert repo.verify_integrity() is True
+
+        entry.new_state = {"status": "admin"}
+        session.commit()
+        assert repo.verify_integrity() is False
+
+    def test_verify_integrity_detects_hash_tampering(self, session):
+        repo = AuditRepository(session)
+        entry = repo.add(entity_type="account", entity_id="acc-1", action="freeze")
+        session.commit()
+        entry.hash = "0" * 64
+        session.commit()
+        assert repo.verify_integrity() is False
+
     def test_count(self, session):
         repo = AuditRepository(session)
         assert repo.count() == 0
