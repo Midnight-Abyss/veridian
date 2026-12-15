@@ -290,3 +290,35 @@ func TestRateLimitMiddlewareReclaimsExpiredIPStateAtCapacity(t *testing.T) {
 		t.Fatalf("expired entries should be reclaimed, leaving one active entry, got %d", len(server.rateWindows))
 	}
 }
+
+
+func TestDecodeSingleJSONRejectsTrailingValuesAndGarbage(t *testing.T) {
+	tests := []struct {
+		name    string
+		body    string
+		wantErr bool
+	}{
+		{name: "single object", body: `{"amount":10}`},
+		{name: "trailing whitespace", body: "{\"amount\":10} \n\t"},
+		{name: "second JSON object", body: `{"amount":10}{"amount":20}`, wantErr: true},
+		{name: "trailing scalar", body: `{"amount":10} true`, wantErr: true},
+		{name: "trailing garbage", body: `{"amount":10} trailing`, wantErr: true},
+		{name: "empty body", body: "", wantErr: true},
+		{name: "truncated trailing value", body: `{"amount":10} {"x":`, wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/v1/banking/transfers", strings.NewReader(test.body))
+			var decoded struct {
+				Amount int64 `json:"amount"`
+			}
+			err := decodeSingleJSON(request, &decoded)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("decodeSingleJSON() error = %v, wantErr %v", err, test.wantErr)
+			}
+			if !test.wantErr && decoded.Amount != 10 {
+				t.Fatalf("decoded amount = %d, want 10", decoded.Amount)
+			}
+		})
+	}
+}
