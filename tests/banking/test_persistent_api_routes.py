@@ -224,3 +224,21 @@ def test_persistent_transfer_rejects_same_tenant_non_owner(banking_api):
     assert error.value.status_code == 404
     assert service.get_account("tenant-a", "account-source").balance == Decimal("100.00")
     assert service.get_account("tenant-a", "account-other").balance == Decimal("50.00")
+
+
+def test_persistent_account_read_rejects_tenant_header_substitution(banking_api):
+    endpoints, _, headers, request = banking_api
+    endpoint = endpoints[("/v1/persistent-banking/accounts/{account_id}", "GET")]
+    path = "/v1/persistent-banking/accounts/account-source"
+    token_headers = headers(tenant="tenant-a")
+    token_headers["X-Tenant-Id"] = "tenant-b"
+
+    with pytest.raises(HTTPException) as error:
+        endpoint("account-source", request("GET", path, token_headers))
+    assert error.value.status_code == 403
+
+    token_headers = headers(tenant="tenant-a")
+    token_headers.pop("X-Tenant-Id")
+    with pytest.raises(HTTPException) as missing:
+        endpoint("account-source", request("GET", path, token_headers))
+    assert missing.value.status_code == 400
