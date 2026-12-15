@@ -394,13 +394,13 @@ class PostgresDecisionRepository:
                 self._set_audit_tenant_context(conn, tenant_id)
                 with conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
                     cur.execute(
-                    """
+                        """
                         SELECT transaction_id, event_type, details_json, created_at
                         FROM audit_events WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
                         """,
-                    (tenant_id, limit),
-                )
-                rows = cur.fetchall()
+                        (tenant_id, limit),
+                    )
+                    rows = cur.fetchall()
         except Exception as exc:
             raise self._classify_postgres_error(exc, operation="audit list") from exc
         out: list[dict[str, Any]] = []
