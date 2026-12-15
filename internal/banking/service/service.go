@@ -62,8 +62,9 @@ func (s *AccountService) CreateAccount(customerID string, accType domain.Account
 		AccountNumber:  accountNumber,
 		Type:           accType,
 		Status:         domain.AccountStatusActive,
-		Currency:       currency,
-		OverdraftLimit: overdraftLimit,
+		Currency:             currency,
+		OverdraftLimit:       overdraftLimit,
+		DailyWithdrawalLimit: 1_000_000, // $10,000.00 in minor currency units.
 	}
 
 	s.accounts[id] = acc
