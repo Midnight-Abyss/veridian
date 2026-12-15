@@ -1,0 +1,63 @@
+"""Atomicity tests for the in-memory ledger service."""
+
+from decimal import Decimal
+
+import pytest
+
+from veridian.banking.enums import EntryType
+from veridian.banking.services.ledger_service import LedgerService
+
+
+def test_create_entry_rolls_back_account_chain_if_global_append_fails(monkeypatch):
+    ledger = LedgerService()
+
+    def fail_append(_entry):
+        raise RuntimeError("injected global append failure")
+
+    monkeypatch.setattr(ledger.global_chain, "append", fail_append)
+
+    with pytest.raises(RuntimeError, match="global append failure"):
+        ledger.create_entry(
+            transaction_id="tx-atomic-single",
+            account_id="account-a",
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("10.00"),
+            currency="USD",
+            balance_before=Decimal("0.00"),
+            balance_after=Decimal("10.00"),
+        )
+
+    assert ledger.get_chain("account-a").entries == []
+    assert ledger.global_chain.entries == []
+
+
+def test_create_double_entry_rolls_back_first_leg_if_second_leg_fails(monkeypatch):
+    ledger = LedgerService()
+    original_create_entry = ledger.create_entry
+    calls = 0
+
+    def fail_second_leg(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("injected second-leg failure")
+        return original_create_entry(*args, **kwargs)
+
+    monkeypatch.setattr(ledger, "create_entry", fail_second_leg)
+
+    with pytest.raises(RuntimeError, match="second-leg failure"):
+        ledger.create_double_entry(
+            transaction_id="tx-atomic-double",
+            debit_account_id="account-a",
+            credit_account_id="account-b",
+            amount=Decimal("10.00"),
+            currency="USD",
+            debit_balance_before=Decimal("20.00"),
+            debit_balance_after=Decimal("10.00"),
+            credit_balance_before=Decimal("0.00"),
+            credit_balance_after=Decimal("10.00"),
+        )
+
+    assert ledger.get_chain("account-a").entries == []
+    assert ledger.get_chain("account-b").entries == []
+    assert ledger.global_chain.entries == []
