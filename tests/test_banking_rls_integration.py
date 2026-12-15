@@ -294,7 +294,7 @@ def _insert_audit_event(uow: UnitOfWork, tenant_id: str, event_id: str) -> None:
         active.session.execute(
             text(
                 "INSERT INTO audit_events (tenant_id, transaction_id, actor_sub, event_type, details_json) "
-                "VALUES (:tenant_id, :transaction_id, :actor_sub, 'rls.test', '{}'::jsonb)"
+                "VALUES (:tenant_id, :transaction_id, :actor_sub, 'rls.test', '{}'::json)"
             ),
             {
                 "tenant_id": tenant_id,
