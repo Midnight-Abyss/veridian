@@ -182,7 +182,10 @@ class AuditRepository:
                 return False
             if len(entry_hash) != 64 or any(character not in "0123456789abcdef" for character in entry_hash):
                 return False
-            if int(getattr(entry, "hash_version", 1)) >= self.HASH_VERSION:
+            hash_version = int(getattr(entry, "hash_version", 1))
+            if hash_version not in (1, self.HASH_VERSION):
+                return False
+            if hash_version == self.HASH_VERSION:
                 values = {
                     "id": entry.id,
                     "previous_hash": entry.previous_hash,
