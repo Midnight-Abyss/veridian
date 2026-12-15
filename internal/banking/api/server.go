@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -103,7 +104,7 @@ func decodeSingleJSON(r *http.Request, destination interface{}) error {
 	if int64(len(body)) > maxRequestBodyBytes {
 		return errors.New("request body exceeds the size limit")
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(body)))
+	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	tokenCount := 0
 	if err := scanJSONValue(decoder, 0, &tokenCount); err != nil {
