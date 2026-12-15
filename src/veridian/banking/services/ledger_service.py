@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING
@@ -54,10 +55,16 @@ class LedgerService:
             tenant_id=tenant_id,
         )
 
-        account_chain = self.get_chain(account_id)
-        account_chain.append(entry)
-        self._global_chain.append(entry)
-        return entry
+        # Account chains and the global chain have different predecessor hashes.
+        # Never append the same mutable object to both: each append seals the entry
+        # in place, so sharing it would rewrite the hash already stored in the
+        # first chain and silently invalidate that chain.
+        account_entry = copy.copy(entry)
+        self.get_chain(account_id).append(account_entry)
+
+        global_entry = copy.copy(entry)
+        self._global_chain.append(global_entry)
+        return global_entry
 
     def create_double_entry(
         self,
