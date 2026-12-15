@@ -81,6 +81,7 @@ jobs:
                   cursor.execute("GRANT CONNECT ON DATABASE veridian_test TO veridian_app")
                   cursor.execute("GRANT USAGE ON SCHEMA public TO veridian_app")
                   cursor.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO veridian_app")
+                  cursor.execute("GRANT USAGE, SELECT ON SEQUENCE audit_events_id_seq TO veridian_app")
           PY
       - name: Run banking RLS integration tests as restricted role
         env:
