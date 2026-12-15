@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from threading import Event
 
 from sqlalchemy import select
 
 from veridian.banking.repositories.outbox_repository import OutboxEventModel
 from veridian.banking.repositories.unit_of_work import UnitOfWork
-from veridian.banking.services.outbox_dispatcher import OutboxDispatcher
+from veridian.banking.services.outbox_dispatcher import OutboxDispatcher, OutboxWorker
 
 
 def _uow_with_event():
@@ -154,3 +155,69 @@ def test_dispatcher_bounds_and_sanitizes_persisted_handler_error():
     assert "\n" not in error
     assert error.startswith("RuntimeError: downstream ")
     uow._engine.dispose()
+
+
+def test_managed_worker_start_stop_is_cooperative_and_idempotent():
+    uow = _uow_with_event()
+    polled = Event()
+
+    def tenants():
+        polled.set()
+        return []
+
+    worker = OutboxWorker(
+        OutboxDispatcher(uow, {"lab.event": lambda _event: None}, worker_id="managed-lab"),
+        tenants,
+        poll_interval_seconds=0.05,
+    )
+    try:
+        assert worker.is_running is False
+        worker.start()
+        assert polled.wait(2)
+        assert worker.is_running is True
+        try:
+            worker.start()
+            raise AssertionError("duplicate worker start should be rejected")
+        except RuntimeError as exc:
+            assert "already running" in str(exc)
+        assert worker.stop(timeout=2) is True
+        assert worker.is_running is False
+        assert worker.stop(timeout=0) is True
+    finally:
+        worker.stop(timeout=2)
+        uow._engine.dispose()
+
+
+def test_managed_worker_dispatches_only_explicit_deduplicated_tenants():
+    uow = _uow_with_event()
+    received = []
+    dispatcher = OutboxDispatcher(
+        uow, {"lab.event": received.append}, worker_id="managed-once"
+    )
+    worker = OutboxWorker(
+        dispatcher, lambda: ["tenant-lab", "tenant-lab"],
+        poll_interval_seconds=0.05,
+    )
+    try:
+        result = worker.run_once()
+        assert list(result) == ["tenant-lab"]
+        assert result["tenant-lab"]["delivered"] == 1
+        assert len(received) == 1
+    finally:
+        uow._engine.dispose()
+
+
+def test_managed_worker_rejects_invalid_tenant_provider_output():
+    uow = _uow_with_event()
+    worker = OutboxWorker(
+        OutboxDispatcher(uow, {"lab.event": lambda _event: None}),
+        lambda: ["tenant-lab", ""],
+    )
+    try:
+        try:
+            worker.run_once()
+            raise AssertionError("invalid tenant must be rejected")
+        except ValueError as exc:
+            assert "invalid tenant" in str(exc)
+    finally:
+        uow._engine.dispose()
