@@ -230,3 +230,13 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - Added PostgreSQL integration coverage for cross-tenant dispute visibility and cross-tenant customer-reference rejection, and extended the forced-RLS table assertion.
 - Audit logs remain outside the RLS boundary: their entity references are polymorphic and cannot safely derive tenant ownership without a deliberate schema/data migration. Do not expose audit-log capabilities without that authorization review.
 - This migration has not been applied to a production database. Runtime roles must retain the non-superuser, non-BYPASSRLS contract.
+
+
+## Implementation update — 2026-12-15 (versioned audit-entry integrity)
+
+- Added migration `008_audit_hash_v2`; existing rows retain version 1 and new rows are written with version 2.
+- Version-2 hashes now cover the persisted timestamp, actor, entity, action, previous/new state, client metadata, record ID and previous hash using deterministic canonical JSON.
+- Integrity verification now recomputes version-2 hashes and validates the complete previous-hash chain. Legacy version-1 rows retain chain-link and hash-format checks only because their original hash input did not include all persisted fields and used a separately sampled timestamp; they cannot be retroactively upgraded without an external trusted source.
+- PostgreSQL appenders acquire a transaction-scoped advisory lock before reading the chain head, preventing concurrent writers from extending the same head in separate transactions.
+- Added regressions for payload and hash tampering. Persistent startup now requires schema revision `008_audit_hash_v2`.
+- Audit-log tenant authorization remains a separate release gate; this change improves tamper detection but does not make audit-log queries tenant-scoped.
