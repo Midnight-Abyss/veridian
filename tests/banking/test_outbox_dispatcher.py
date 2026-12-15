@@ -89,3 +89,49 @@ def test_dispatcher_unhandled_event_fails_closed_into_retry_state():
     assert result["retried"] == 1
     assert _event(uow).status == "pending"
     uow._engine.dispose()
+
+
+def test_dispatcher_crash_after_handler_is_at_least_once_and_reuses_event_id():
+    inner = _uow_with_event()
+    delivered_ids = []
+
+    class CrashBeforeAck:
+        def __init__(self, delegate):
+            self.delegate = delegate
+            self.calls = 0
+
+        def begin(self, **kwargs):
+            self.calls += 1
+            if self.calls == 2:
+                raise RuntimeError("simulated process crash before acknowledgement")
+            return self.delegate.begin(**kwargs)
+
+    crashing = OutboxDispatcher(
+        CrashBeforeAck(inner), {"lab.event": lambda event: delivered_ids.append(event["id"])},
+        worker_id="worker-before-crash", lease_seconds=5,
+    )
+    try:
+        crashing.dispatch_batch("tenant-lab")
+        raise AssertionError("simulated crash should interrupt acknowledgement")
+    except RuntimeError as exc:
+        assert "before acknowledgement" in str(exc)
+
+    stranded = _event(inner)
+    assert stranded.status == "processing"
+    assert len(delivered_ids) == 1
+
+    with inner.begin(tenant_id="tenant-lab") as active:
+        stranded = active.session.scalar(select(OutboxEventModel))
+        stranded.locked_at = datetime.now(timezone.utc) - timedelta(seconds=10)
+
+    recovered = OutboxDispatcher(
+        inner, {"lab.event": lambda event: delivered_ids.append(event["id"])},
+        worker_id="worker-after-restart", lease_seconds=5,
+    )
+    result = recovered.dispatch_batch("tenant-lab")
+
+    assert result["delivered"] == 1
+    assert len(delivered_ids) == 2
+    assert delivered_ids[0] == delivered_ids[1]
+    assert _event(inner).status == "delivered"
+    inner._engine.dispose()
