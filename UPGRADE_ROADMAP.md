@@ -293,3 +293,9 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - Added independent 1 MiB body, 64-level nesting and 100,000-token limits inside the decoder, in addition to the HTTP middleware's body ceiling.
 - Added regressions for duplicate root/nested keys, excessive nesting, token counts and oversized direct-handler bodies.
 - These checks harden the Go in-memory demo API request boundary; they do not change the production maturity boundary or make its in-memory ledger durable.
+
+
+## Implementation update — 2026-12-15 (JSON object root enforcement)
+
+- The banking command decoder now requires a JSON object at the document root; JSON null, arrays, scalars and empty bodies are rejected before typed decoding.
+- Added regression coverage for each non-object root shape. Existing single-object, duplicate-key, nesting, token and byte limits remain in force.
