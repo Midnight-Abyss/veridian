@@ -68,6 +68,24 @@ jobs:
         env:
           VERIDIAN_DB_URL: postgresql://veridian:testpass@localhost:5432/veridian_test
         run: alembic upgrade head
+      - name: Create restricted banking runtime role
+        env:
+          VERIDIAN_DB_URL: postgresql://veridian:testpass@localhost:5432/veridian_test
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          with psycopg.connect(os.environ["VERIDIAN_DB_URL"]) as connection:
+              with connection.cursor() as cursor:
+                  cursor.execute("CREATE ROLE veridian_app LOGIN PASSWORD 'apppass' NOSUPERUSER NOBYPASSRLS")
+                  cursor.execute("GRANT CONNECT ON DATABASE veridian_test TO veridian_app")
+                  cursor.execute("GRANT USAGE ON SCHEMA public TO veridian_app")
+                  cursor.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO veridian_app")
+          PY
+      - name: Run banking RLS integration tests as restricted role
+        env:
+          VERIDIAN_RLS_TEST_DATABASE_URL: postgresql+psycopg://veridian_app:apppass@localhost:5432/veridian_test
+        run: pytest tests/test_banking_rls_integration.py -v --tb=short
       - name: Run integration tests against PostgreSQL
         env:
           VERIDIAN_DB_URL: postgresql://veridian:testpass@localhost:5432/veridian_test
