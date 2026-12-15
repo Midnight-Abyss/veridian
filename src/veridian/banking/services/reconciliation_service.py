@@ -110,6 +110,12 @@ class ReconciliationEngine:
                     }
                 )
 
+            if not self._ledger_service.verify_integrity(account_id):
+                result.is_balanced = False
+                result.discrepancies.append(
+                    {"type": "account_chain_integrity_failure", "account_id": account_id}
+                )
+
             ledger_balance = self._ledger_service.get_balance(account_id)
             difference = ledger_balance - account.balance
             result.account_balances[account_id] = {
