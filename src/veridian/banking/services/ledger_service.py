@@ -111,7 +111,7 @@ class LedgerService:
                 metadata=metadata,
                 tenant_id=tenant_id,
             )
-    
+
             credit_entry = self.create_entry(
                 transaction_id=transaction_id,
                 account_id=credit_account_id,
@@ -124,7 +124,7 @@ class LedgerService:
                 metadata=metadata,
                 tenant_id=tenant_id,
             )
-    
+
         except BaseException:
             del debit_chain.entries[debit_length:]
             del credit_chain.entries[credit_length:]
