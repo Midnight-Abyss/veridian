@@ -124,3 +124,51 @@ def test_consistent_snapshot_is_detached_and_contains_matching_chain_views():
     assert len(snapshot["global_entries"]) == 2
     assert len(snapshot["account_entries"]["account-a"]) == 1
     assert len(ledger.get_consistent_snapshot()["global_entries"]) == 3
+
+
+def test_concurrent_snapshots_never_observe_half_a_double_entry():
+    ledger = LedgerService()
+
+    def write_batch(worker):
+        for index in range(32):
+            transaction_id = f"tx-snapshot-{worker}-{index}"
+            ledger.create_double_entry(
+                transaction_id=transaction_id,
+                debit_account_id=f"debit-{worker}",
+                credit_account_id=f"credit-{worker}",
+                amount=Decimal("1.00"),
+                currency="USD",
+                debit_balance_before=Decimal("100.00"),
+                debit_balance_after=Decimal("99.00"),
+                credit_balance_before=Decimal("0.00"),
+                credit_balance_after=Decimal("1.00"),
+            )
+
+    def inspect_snapshots():
+        for _ in range(100):
+            snapshot = ledger.get_consistent_snapshot()
+            entries = snapshot["global_entries"]
+            account_entry_count = sum(
+                len(account_entries)
+                for account_entries in snapshot["account_entries"].values()
+            )
+            assert account_entry_count == len(entries)
+            transaction_counts = {}
+            for entry in entries:
+                transaction_counts[entry.transaction_id] = (
+                    transaction_counts.get(entry.transaction_id, 0) + 1
+                )
+            assert all(count == 2 for count in transaction_counts.values())
+            assert snapshot["global_integrity"] is True
+            assert all(snapshot["account_integrity"].values())
+
+    with ThreadPoolExecutor(max_workers=9) as executor:
+        writers = [executor.submit(write_batch, worker) for worker in range(8)]
+        reader = executor.submit(inspect_snapshots)
+        for future in writers:
+            future.result()
+        reader.result()
+
+    final_snapshot = ledger.get_consistent_snapshot()
+    assert len(final_snapshot["global_entries"]) == 512
+    assert final_snapshot["global_integrity"] is True
