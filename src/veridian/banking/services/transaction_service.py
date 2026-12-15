@@ -269,6 +269,14 @@ class TransactionService:
                 return self.process_deposit(transaction)
             elif transaction.type in (TransactionType.WITHDRAWAL, TransactionType.WIRE_OUT, TransactionType.ACH_DEBIT):
                 return self.process_withdrawal(transaction)
+            elif transaction.type == TransactionType.REVERSAL:
+                if transaction.source_account_id and transaction.dest_account_id:
+                    return self.process_internal_transfer(transaction)
+                if transaction.source_account_id:
+                    return self.process_withdrawal(transaction)
+                if transaction.dest_account_id:
+                    return self.process_deposit(transaction)
+                raise InvalidTransactionError("Reversal requires at least one account")
             elif transaction.type == TransactionType.FEE:
                 return self._process_fee(transaction)
             elif transaction.type == TransactionType.INTEREST:
@@ -343,21 +351,34 @@ class TransactionService:
         idempotency_key: str,
         reason: str = "",
     ) -> Transaction:
-        original = self.get_transaction(transaction_id)
-        original.reverse(transaction_id)
+        # Serialize reversals of the same original transaction. Account-level
+        # locks still serialize the balance mutations performed by processing.
+        with self._get_lock(f"transaction:{transaction_id}"):
+            original = self.get_transaction(transaction_id)
+            original._assert_reversible()
 
-        reversal = self.create_transaction(
-            tx_type=TransactionType.REVERSAL,
-            amount=original.amount,
-            idempotency_key=idempotency_key,
-            source_account_id=original.dest_account_id,
-            dest_account_id=original.source_account_id,
-            currency=original.currency,
-            description=f"Reversal of {transaction_id}: {reason}",
-            metadata={"original_transaction_id": transaction_id, "reason": reason},
-        )
+            reversal = self.create_transaction(
+                tx_type=TransactionType.REVERSAL,
+                amount=original.amount,
+                idempotency_key=idempotency_key,
+                source_account_id=original.dest_account_id,
+                dest_account_id=original.source_account_id,
+                currency=original.currency,
+                description=f"Reversal of {transaction_id}: {reason}",
+                metadata={"original_transaction_id": transaction_id, "reason": reason},
+            )
 
-        return self.process_transaction(reversal)
+            # A previously completed idempotent reversal may be retried after
+            # the process completed but before the original status was updated.
+            if reversal.status == TransactionStatus.COMPLETED:
+                original.reverse(reversal.id)
+                return reversal
+
+            # Do not mark the original reversed until the compensating ledger
+            # operation has completed. A failed reversal must leave it reversible.
+            result = self.process_transaction(reversal)
+            original.reverse(reversal.id)
+            return result
 
     @property
     def total_transactions(self) -> int:
