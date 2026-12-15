@@ -57,10 +57,7 @@ class TransactionService:
             raise TransactionError("A valid tenant_id is required")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
             raise ValueError("limit must be an integer between 1 and 500")
-        try:
-            account = self._account_service.get_account(account_id)
-        except Exception:
-            return []
+        account = self._account_service.get_account(account_id)
         if account.tenant_id != tenant_id:
             return []
         with self._global_lock:
