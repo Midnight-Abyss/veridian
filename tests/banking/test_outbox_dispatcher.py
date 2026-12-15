@@ -135,3 +135,22 @@ def test_dispatcher_crash_after_handler_is_at_least_once_and_reuses_event_id():
     assert delivered_ids[0] == delivered_ids[1]
     assert _event(inner).status == "delivered"
     inner._engine.dispose()
+
+
+def test_dispatcher_bounds_and_sanitizes_persisted_handler_error():
+    uow = _uow_with_event()
+
+    def fail(_event):
+        raise RuntimeError("downstream\n" + "x" * 5000)
+
+    dispatcher = OutboxDispatcher(
+        uow, {"lab.event": fail}, worker_id="lab-worker",
+    )
+    result = dispatcher.dispatch_batch("tenant-lab")
+
+    assert result["retried"] == 1
+    error = _event(uow).last_error
+    assert len(error) <= 1024
+    assert "\n" not in error
+    assert error.startswith("RuntimeError: downstream ")
+    uow._engine.dispose()
