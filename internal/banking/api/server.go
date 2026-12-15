@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"encoding/json"
 	"io"
 	"net"
@@ -38,7 +39,7 @@ func decodeSingleJSON(r *http.Request, destination interface{}) error {
 	var trailing interface{}
 	if err := decoder.Decode(&trailing); err != io.EOF {
 		if err == nil {
-			return io.ErrUnexpectedEOF
+			return errors.New("request body must contain exactly one JSON value")
 		}
 		return err
 	}
