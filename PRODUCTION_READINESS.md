@@ -8,13 +8,14 @@
 - PostgreSQL integration tests exercise tenant isolation and the restricted runtime role.
 - The persistent transfer path writes account balances, transaction state, both ledger legs and a tenant-scoped `transfer.completed` outbox event in one database transaction.
 - The outbox has tenant-scoped deduplication, forced PostgreSQL RLS, bounded `SKIP LOCKED` lease claims, ownership-checked acknowledgements, retry scheduling and dead-letter state.
+- A synchronous dispatcher has been added: it commits claims before invoking handlers, calls handlers outside database transactions, then records delivery or retry/dead-letter state in a separate transaction. The delivery contract is at-least-once; handlers must deduplicate using the stable event ID. New lifecycle tests cover success, handler failure, bounded dead-lettering and unhandled event types; exact-head CI is still being corrected/verified.
 - Webhook configuration requires HTTPS, rejects URL credentials/fragments and malformed ports, bounds timeout/retry/backoff/concurrency, restricts event filters, rejects reserved or CRLF-injected headers, and disables redirects. Logs omit full endpoint URLs and raw exception messages.
 - Exact-head CI run `49647658329` passed: Python `699 passed, 30 skipped`, coverage `81.79%`; Go banking and PostgreSQL integration jobs also passed. Ruff, Bandit, mypy, repository checks, deterministic vectors, auditability, chaos smoke and red-team guardrail checks passed.
 - Assessed source revision: `46a07f8ef46d68bf7dddcbb4490568a6b63f0341`.
 
 ## Remaining Tier 4 gates
 1. Make the persistent transactional service the authoritative application path; the default service still uses in-memory state.
-2. Add a managed outbox worker lifecycle and real delivery adapter, including graceful drain, crash/restart validation, receiver idempotency, delivery observability and operational dead-letter replay. The current implementation is durable event storage and lease primitives, not an end-to-end delivery service.
+2. Integrate the dispatcher into a managed worker lifecycle and real delivery adapter, including graceful drain, process crash/restart, receiver-side idempotency, delivery observability and operational dead-letter replay. The new dispatcher is a synchronous component, not yet a managed or production delivery service.
 3. Add DNS/IP-aware egress policy for webhook destinations and prevent DNS rebinding/redirect-based access to internal networks.
 4. Complete persistent reversal support, scheduled withdrawal-limit resets and operational recovery semantics.
 5. Complete the general-ledger model, including external clearing, fee revenue, interest expense and trial-balance reconciliation.
