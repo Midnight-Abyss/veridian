@@ -303,6 +303,12 @@ class TransactionService:
         self,
         transaction: Transaction,
     ) -> Transaction:
+        # Serialize lifecycle transitions for a transaction independently of
+        # the account locks that protect balance mutations.
+        with self._get_lock(f"transaction:{transaction.id}"):
+            return self._process_transaction_locked(transaction)
+
+    def _process_transaction_locked(self, transaction: Transaction) -> Transaction:
         transaction.start_processing()
 
         try:
