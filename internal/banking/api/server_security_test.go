@@ -342,7 +342,7 @@ func TestDecodeSingleJSONRejectsDuplicateKeysAtEveryObjectDepth(t *testing.T) {
 
 func TestDecodeSingleJSONBoundsNestingTokensAndBodyBytes(t *testing.T) {
 	deep := strings.Repeat("[", maxJSONNestingDepth+1) + "0" + strings.Repeat("]", maxJSONNestingDepth+1)
-	manyTokens := "[" + strings.Repeat("0,", maxJSONTokens/2) + "0]"
+	manyTokens := "[" + strings.Repeat("0,", maxJSONTokens+1) + "0]"
 	oversized := strings.Repeat(" ", int(maxRequestBodyBytes)+1)
 	for name, body := range map[string]string{
 		"deep nesting": deep,
