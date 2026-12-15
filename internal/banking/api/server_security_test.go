@@ -371,3 +371,14 @@ func TestDecodeSingleJSONRequiresAnObjectRoot(t *testing.T) {
 		})
 	}
 }
+
+
+func TestDecodeSingleJSONRejectsInvalidUTF8(t *testing.T) {
+	body := append([]byte(`{"name":"`), 0xff)
+	body = append(body, []byte(`"}`)...)
+	request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(string(body)))
+	var decoded map[string]interface{}
+	if err := decodeSingleJSON(request, &decoded); err == nil {
+		t.Fatal("invalid UTF-8 must be rejected instead of normalized by encoding/json")
+	}
+}
