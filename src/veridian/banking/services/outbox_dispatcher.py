@@ -6,10 +6,11 @@ side effect succeeds but before the delivery acknowledgement commits.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-from veridian.banking.repositories.unit_of_work import UnitOfWork
+if TYPE_CHECKING:
+    from veridian.banking.repositories.unit_of_work import UnitOfWork
 
 
 EventHandler = Callable[[dict[str, Any]], None]
