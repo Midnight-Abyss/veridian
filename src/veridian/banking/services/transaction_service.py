@@ -125,6 +125,17 @@ class TransactionService:
         transaction.validate()
 
         with self._global_lock:
+            # The first lookup above avoids unnecessary construction in the
+            # common case, but another thread may reserve this key while this
+            # transaction is being validated. Recheck atomically with insert.
+            existing_id = self._idempotency_keys.get(scoped_key)
+            if existing_id is not None:
+                existing = self._transactions[existing_id]
+                if existing.status == TransactionStatus.PENDING:
+                    raise IdempotencyConflictError(
+                        f"Idempotency key {idempotency_key} already in use by pending transaction"
+                    )
+                return existing
             self._transactions[transaction.id] = transaction
             self._idempotency_keys[scoped_key] = transaction.id
 
