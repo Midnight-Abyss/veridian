@@ -1,5 +1,6 @@
 """Apply tenant RLS to disputes through their customer and transaction owners."""
-import sqlalchemy as sa\nfrom alembic import op
+import sqlalchemy as sa
+from alembic import op
 
 revision = "007_dispute_tenant_rls"
 down_revision = "006_banking_tenant_rls"
