@@ -104,6 +104,10 @@ func decodeSingleJSON(r *http.Request, destination interface{}) error {
 	if int64(len(body)) > maxRequestBodyBytes {
 		return errors.New("request body exceeds the size limit")
 	}
+	trimmedBody := bytes.TrimSpace(body)
+	if len(trimmedBody) == 0 || trimmedBody[0] != '{' {
+		return errors.New("request body must be a JSON object")
+	}
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.UseNumber()
 	tokenCount := 0
