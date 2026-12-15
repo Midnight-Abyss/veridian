@@ -221,3 +221,31 @@ def test_managed_worker_rejects_invalid_tenant_provider_output():
             assert "invalid tenant" in str(exc)
     finally:
         uow._engine.dispose()
+
+
+def test_managed_worker_stop_reports_timeout_then_joins_after_handler_finishes():
+    uow = _uow_with_event()
+    handler_started = Event()
+    release_handler = Event()
+
+    def blocked_handler(_event):
+        handler_started.set()
+        assert release_handler.wait(2)
+
+    worker = OutboxWorker(
+        OutboxDispatcher(uow, {"lab.event": blocked_handler}, worker_id="managed-blocked"),
+        lambda: ["tenant-lab"],
+        poll_interval_seconds=0.05,
+    )
+    try:
+        worker.start()
+        assert handler_started.wait(2)
+        assert worker.stop(timeout=0.01) is False
+        assert worker.is_running is True
+        release_handler.set()
+        assert worker.stop(timeout=2) is True
+        assert worker.is_running is False
+    finally:
+        release_handler.set()
+        worker.stop(timeout=2)
+        uow._engine.dispose()
