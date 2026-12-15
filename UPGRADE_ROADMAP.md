@@ -211,3 +211,11 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 
 - The first validation pass identified a Ruff TC004 issue: Decimal was imported only under TYPE_CHECKING but the new tenant-scoped balance calculation instantiates it at runtime.
 - Moved Decimal to the runtime import section. No tenant filtering semantics changed; CI rerun is required.
+
+## Implementation update — 2026-12-15 (PostgreSQL tenant row-level security)
+
+- Added Alembic migration `006_banking_tenant_rls` enabling and forcing PostgreSQL RLS on `customers`, `accounts`, `transactions` and `ledger_entries`. Policies use transaction-local `veridian.tenant_id` for both row visibility and write checks; absent context matches no rows and rejects writes.
+- `UnitOfWork.begin(tenant_id=...)` now sets the tenant GUC with `set_config(..., true)` inside the transaction. The persistent banking service propagates the authenticated tenant into every Unit of Work boundary. PostgreSQL Unit of Work calls without a valid tenant now fail closed.
+- Persistent startup requires schema revision `006_banking_tenant_rls`. CI provisions a distinct `NOSUPERUSER NOBYPASSRLS` runtime role and adds real PostgreSQL tests for cross-tenant read filtering, write rejection, missing context and tenant-context requirements.
+- **Operational requirement:** do not run the application with a superuser or `BYPASSRLS` role. The migration role and runtime role must be distinct. The audit-log and dispute tables are not included in this RLS migration because they lack tenant ownership columns and are not exposed by the persistent API; they remain separate release gates before those capabilities are exposed.
+- No production database was migrated and no real financial service was deployed by this change.
