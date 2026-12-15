@@ -125,14 +125,14 @@ def test_persistent_server_refuses_missing_or_outdated_alembic_schema(tmp_path) 
     uow = UnitOfWork(f"sqlite:///{database}")
     try:
         with pytest.raises(RuntimeError, match="migrations are missing"):
-            uow.verify_schema_revision("012_tenant_bound_foreign_keys")
+            uow.verify_schema_revision("013_banking_transactional_outbox")
         with uow._engine.begin() as connection:
             connection.execute(text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
             connection.execute(text("INSERT INTO alembic_version (version_num) VALUES ('004_audit_actor_subject')"))
         with pytest.raises(RuntimeError, match="not current"):
-            uow.verify_schema_revision("012_tenant_bound_foreign_keys")
+            uow.verify_schema_revision("013_banking_transactional_outbox")
         with uow._engine.begin() as connection:
-            connection.execute(text("UPDATE alembic_version SET version_num = '012_tenant_bound_foreign_keys'"))
-        uow.verify_schema_revision("012_tenant_bound_foreign_keys")
+            connection.execute(text("UPDATE alembic_version SET version_num = '013_banking_transactional_outbox'"))
+        uow.verify_schema_revision("013_banking_transactional_outbox")
     finally:
         uow._engine.dispose()
