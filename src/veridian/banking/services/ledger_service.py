@@ -60,12 +60,20 @@ class LedgerService:
         # Never append the same mutable object to both: each append seals the entry
         # in place, so sharing it would rewrite the hash already stored in the
         # first chain and silently invalidate that chain.
-        account_entry = copy.copy(entry)
-        self.get_chain(account_id).append(account_entry)
+        account_chain = self.get_chain(account_id)
+        account_length = len(account_chain.entries)
+        global_length = len(self._global_chain.entries)
+        try:
+            account_entry = copy.copy(entry)
+            account_chain.append(account_entry)
 
-        global_entry = copy.copy(entry)
-        self._global_chain.append(global_entry)
-        return global_entry
+            global_entry = copy.copy(entry)
+            self._global_chain.append(global_entry)
+            return global_entry
+        except BaseException:
+            del account_chain.entries[account_length:]
+            del self._global_chain.entries[global_length:]
+            raise
 
     def create_double_entry(
         self,
@@ -85,31 +93,43 @@ class LedgerService:
         if debit_account_id == credit_account_id:
             raise DoubleEntryViolationError("Debit and credit accounts must be different")
 
-        debit_entry = self.create_entry(
-            transaction_id=transaction_id,
-            account_id=debit_account_id,
-            entry_type=EntryType.DEBIT,
-            amount=amount,
-            currency=currency,
-            balance_before=debit_balance_before,
-            balance_after=debit_balance_after,
-            description=description,
-            metadata=metadata,
-            tenant_id=tenant_id,
-        )
-
-        credit_entry = self.create_entry(
-            transaction_id=transaction_id,
-            account_id=credit_account_id,
-            entry_type=EntryType.CREDIT,
-            amount=amount,
-            currency=currency,
-            balance_before=credit_balance_before,
-            balance_after=credit_balance_after,
-            description=description,
-            metadata=metadata,
-            tenant_id=tenant_id,
-        )
+        debit_chain = self.get_chain(debit_account_id)
+        credit_chain = self.get_chain(credit_account_id)
+        debit_length = len(debit_chain.entries)
+        credit_length = len(credit_chain.entries)
+        global_length = len(self._global_chain.entries)
+        try:
+            debit_entry = self.create_entry(
+                transaction_id=transaction_id,
+                account_id=debit_account_id,
+                entry_type=EntryType.DEBIT,
+                amount=amount,
+                currency=currency,
+                balance_before=debit_balance_before,
+                balance_after=debit_balance_after,
+                description=description,
+                metadata=metadata,
+                tenant_id=tenant_id,
+            )
+    
+            credit_entry = self.create_entry(
+                transaction_id=transaction_id,
+                account_id=credit_account_id,
+                entry_type=EntryType.CREDIT,
+                amount=amount,
+                currency=currency,
+                balance_before=credit_balance_before,
+                balance_after=credit_balance_after,
+                description=description,
+                metadata=metadata,
+                tenant_id=tenant_id,
+            )
+    
+        except BaseException:
+            del debit_chain.entries[debit_length:]
+            del credit_chain.entries[credit_length:]
+            del self._global_chain.entries[global_length:]
+            raise
 
         return debit_entry, credit_entry
 
