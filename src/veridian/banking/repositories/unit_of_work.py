@@ -36,12 +36,20 @@ class UnitOfWork:
         Base.metadata.drop_all(self._engine)
 
     @contextmanager
-    def begin(self) -> Generator[UnitOfWork, None, None]:
+    def begin(self, tenant_id: str | None = None) -> Generator[UnitOfWork, None, None]:
         if self._session_context.get() is not None:
             raise RuntimeError("Nested Unit of Work contexts are not supported")
+        if self._engine.dialect.name == "postgresql":
+            if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+                raise ValueError("A valid tenant_id is required for PostgreSQL banking transactions")
         session = self._session_factory()
         token = self._session_context.set(session)
         try:
+            if self._engine.dialect.name == "postgresql":
+                session.execute(
+                    text("SELECT set_config('veridian.tenant_id', :tenant_id, true)"),
+                    {"tenant_id": tenant_id.strip()},
+                )
             yield self
             session.commit()
         except Exception:
