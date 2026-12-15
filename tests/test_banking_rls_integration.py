@@ -60,7 +60,7 @@ def test_postgres_rls_filters_rows_even_without_repository_tenant_predicates(uow
 
 
 def test_rls_is_enabled_and_forced_on_every_tenant_owned_banking_table(uow: UnitOfWork) -> None:
-    expected = {"customers", "accounts", "transactions", "ledger_entries"}
+    expected = {"customers", "accounts", "transactions", "ledger_entries", "disputes"}
     with uow._engine.connect() as connection:
         rows = connection.execute(
             text(
@@ -102,7 +102,7 @@ def test_postgres_rls_denies_reads_without_transaction_local_tenant(uow: UnitOfW
 
 def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> None:
     # The dedicated application role must be accepted at the exact schema head.
-    uow.verify_schema_revision("006_banking_tenant_rls")
+    uow.verify_schema_revision("007_dispute_tenant_rls")
 
     admin_url = os.getenv("VERIDIAN_RLS_ADMIN_DATABASE_URL", "")
     if not admin_url:
@@ -110,7 +110,7 @@ def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> 
     admin_uow = UnitOfWork(admin_url)
     try:
         with pytest.raises(RuntimeError, match="SUPERUSER or BYPASSRLS"):
-            admin_uow.verify_schema_revision("006_banking_tenant_rls")
+            admin_uow.verify_schema_revision("007_dispute_tenant_rls")
     finally:
         admin_uow._engine.dispose()
 
@@ -119,3 +119,51 @@ def test_postgres_uow_requires_tenant_context(uow: UnitOfWork) -> None:
     with pytest.raises(ValueError, match="tenant_id"):
         with uow.begin():
             pass
+
+
+def _insert_dispute(uow: UnitOfWork, tenant_id: str, customer_id: str, dispute_id: str) -> None:
+    transaction_id = str(uuid.uuid4())
+    with uow.begin(tenant_id=tenant_id) as active:
+        active.session.execute(
+            text(
+                "INSERT INTO transactions (id, tenant_id, idempotency_key, type, status, amount, currency) "
+                "VALUES (:id, :tenant_id, :key, 'deposit', 'completed', 10.00, 'USD')"
+            ),
+            {"id": transaction_id, "tenant_id": tenant_id, "key": f"rls-{transaction_id}"},
+        )
+        active.session.execute(
+            text(
+                "INSERT INTO disputes (id, transaction_id, customer_id, type, status, amount, currency, reason) "
+                "VALUES (:id, :transaction_id, :customer_id, 'unauthorized', 'submitted', 10.00, 'USD', 'RLS test')"
+            ),
+            {"id": dispute_id, "transaction_id": transaction_id, "customer_id": customer_id},
+        )
+
+
+def test_dispute_rls_derives_tenant_from_both_owner_records(uow: UnitOfWork) -> None:
+    suffix = uuid.uuid4().hex
+    tenant_a, tenant_b = f"dispute-a-{suffix}", f"dispute-b-{suffix}"
+    customer_a, customer_b = str(uuid.uuid4()), str(uuid.uuid4())
+    dispute_a, dispute_b = str(uuid.uuid4()), str(uuid.uuid4())
+    _insert_customer(uow, tenant_a, customer_a)
+    _insert_customer(uow, tenant_b, customer_b)
+    _insert_dispute(uow, tenant_a, customer_a, dispute_a)
+    _insert_dispute(uow, tenant_b, customer_b, dispute_b)
+
+    with uow.begin(tenant_id=tenant_a) as active:
+        visible = active.session.execute(
+            text("SELECT id FROM disputes WHERE id IN (:a, :b) ORDER BY id"),
+            {"a": dispute_a, "b": dispute_b},
+        ).scalars().all()
+    assert visible == [dispute_a]
+
+    with uow.begin(tenant_id=tenant_a) as active:
+        with pytest.raises(DBAPIError):
+            active.session.execute(
+                text(
+                    "INSERT INTO disputes (id, transaction_id, customer_id, type, status, amount, currency, reason) "
+                    "VALUES (:id, (SELECT id FROM transactions WHERE tenant_id = :tenant_a LIMIT 1), "
+                    ":customer_b, 'unauthorized', 'submitted', 10.00, 'USD', 'cross tenant')"
+                ),
+                {"id": str(uuid.uuid4()), "tenant_a": tenant_a, "customer_b": customer_b},
+            )
