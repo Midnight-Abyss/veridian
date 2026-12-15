@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"deus-oculus-bank/internal/banking/domain"
 	"deus-oculus-bank/internal/banking/service"
@@ -103,6 +104,9 @@ func decodeSingleJSON(r *http.Request, destination interface{}) error {
 	}
 	if int64(len(body)) > maxRequestBodyBytes {
 		return errors.New("request body exceeds the size limit")
+	}
+	if !utf8.Valid(body) {
+		return errors.New("request body must be valid UTF-8")
 	}
 	trimmedBody := bytes.TrimSpace(body)
 	if len(trimmedBody) == 0 || trimmedBody[0] != '{' {
