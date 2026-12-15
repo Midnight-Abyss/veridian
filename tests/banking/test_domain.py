@@ -489,6 +489,76 @@ class TestLedger:
         ))
         assert chain.verify_double_entry("balanced") is True
 
+    def test_v2_hash_binds_all_material_ledger_fields(self):
+        entry = LedgerEntry(
+            id="entry-v2",
+            tenant_id="tenant-a",
+            transaction_id="tx-v2",
+            account_id="account-v2",
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("12.50"),
+            currency="USD",
+            balance_before=Decimal("2.50"),
+            balance_after=Decimal("15.00"),
+            description="deposit",
+            metadata={"source": "api", "details": {"trace": "abc"}},
+            hash_version=2,
+        )
+        entry.seal("0" * 64)
+        assert entry.verify()
+
+        mutations = {
+            "id": "tampered-id",
+            "tenant_id": "tenant-b",
+            "transaction_id": "tampered-tx",
+            "account_id": "tampered-account",
+            "entry_type": EntryType.DEBIT,
+            "amount": Decimal("12.51"),
+            "currency": "EUR",
+            "balance_before": Decimal("2.49"),
+            "balance_after": Decimal("15.01"),
+            "description": "changed description",
+            "metadata": {"source": "api", "details": {"trace": "changed"}},
+            "previous_hash": "f" * 64,
+            "hash_version": 1,
+        }
+        for field, value in mutations.items():
+            tampered = LedgerEntry(
+                id=entry.id,
+                tenant_id=entry.tenant_id,
+                transaction_id=entry.transaction_id,
+                account_id=entry.account_id,
+                entry_type=entry.entry_type,
+                amount=entry.amount,
+                currency=entry.currency,
+                balance_before=entry.balance_before,
+                balance_after=entry.balance_after,
+                timestamp=entry.timestamp,
+                hash=entry.hash,
+                previous_hash=entry.previous_hash,
+                description=entry.description,
+                metadata=entry.metadata.copy(),
+                hash_version=entry.hash_version,
+            )
+            setattr(tampered, field, value)
+            assert not tampered.verify(), f"tampering with {field} must invalidate the hash"
+
+    def test_v1_hash_contract_remains_verifiable(self):
+        entry = LedgerEntry(
+            id="legacy-entry",
+            transaction_id="legacy-tx",
+            account_id="legacy-account",
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("3.00"),
+            currency="USD",
+            balance_before=Decimal("0.00"),
+            balance_after=Decimal("3.00"),
+            hash_version=1,
+        )
+        entry.seal("0" * 64)
+        assert entry.verify()
+        assert entry.hash_version == 1
+
     def test_get_balance(self):
         chain = LedgerChain()
 
