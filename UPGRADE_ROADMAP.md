@@ -240,3 +240,13 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - PostgreSQL appenders acquire a transaction-scoped advisory lock before reading the chain head, preventing concurrent writers from extending the same head in separate transactions.
 - Added regressions for payload and hash tampering. Persistent startup now requires schema revision `008_audit_hash_v2`.
 - Audit-log tenant authorization remains a separate release gate; this change improves tamper detection but does not make audit-log queries tenant-scoped.
+
+
+## Implementation update — 2026-12-15 (audit-log tenant ownership and RLS)
+
+- Added explicit `tenant_id` ownership to persisted audit-log records and included it in the canonical version-2 hash payload.
+- Added Alembic migration `009_audit_log_tenant_rls`, which backfills pre-existing rows to the isolated `legacy` tenant, enables and forces RLS, and uses the transaction-local tenant GUC for read and write enforcement.
+- PostgreSQL audit repository writes now require an explicit tenant ID; SQLite-only repository tests retain the isolated legacy default.
+- Persistent startup now requires migration revision `009_audit_log_tenant_rls`.
+- Added PostgreSQL integration coverage for cross-tenant audit visibility and write rejection, and included `audit_logs` in the forced-RLS table assertion.
+- Audit records are not exposed by the persistent HTTP API. This migration establishes database isolation for repository use; route-level authorization and audit actor attribution remain separate requirements.
