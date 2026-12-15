@@ -387,7 +387,7 @@ class PostgresDecisionRepository:
                         """,
                         (tenant_id, limit),
                     )
-                    rows = cur.fetchall()
+                rows = cur.fetchall()
             return [dict(row) for row in rows]
         except Exception as exc:
             raise self._classify_postgres_error(exc, operation="decision list") from exc
