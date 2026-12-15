@@ -90,10 +90,11 @@ def test_ledger_service_keeps_account_and_global_hash_chains_independent(ledger_
     assert ledger_service.get_balance("account-a") == Decimal("75.00")
     assert ledger_service.get_balance("account-b") == Decimal("200.00")
 
-    account_entry = ledger_service.get_entries("account-a")[0]
-    global_entry = ledger_service.get_transaction_entries("tx-a1")[0]
+    account_entry = ledger_service.get_entries("account-a")[1]
+    global_entry = ledger_service.get_transaction_entries("tx-a2")[0]
     assert account_entry is not global_entry
-    assert account_entry.hash != global_entry.hash or account_entry.previous_hash == global_entry.previous_hash
+    assert account_entry.previous_hash != global_entry.previous_hash
+    assert account_entry.hash != global_entry.hash
 
 
 class TestCustomerService:
