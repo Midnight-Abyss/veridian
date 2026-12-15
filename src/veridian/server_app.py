@@ -272,17 +272,28 @@ def _json_response(handler: BaseHTTPRequestHandler, status: int, payload: dict) 
     handler.wfile.write(body)
 
 
+MAX_REQUEST_BODY_BYTES = 64 * 1024
+
+
 def _read_json_body(handler: BaseHTTPRequestHandler) -> dict | None:
-    try:
-        length = int(handler.headers.get("Content-Length", 0))
-    except (ValueError, TypeError):
+    raw_length = handler.headers.get("Content-Length", "0")
+    if not isinstance(raw_length, str) or re.fullmatch(r"(?:0|[1-9][0-9]{0,5})", raw_length) is None:
+        handler.close_connection = True
         return None
+    length = int(raw_length)
     if length <= 0:
         return None
+    if length > MAX_REQUEST_BODY_BYTES:
+        handler.close_connection = True
+        return None
     try:
-        data = json.loads(handler.rfile.read(length).decode())
+        raw_body = handler.rfile.read(length)
+        if len(raw_body) != length:
+            handler.close_connection = True
+            return None
+        data = json.loads(raw_body.decode("utf-8"))
         return data if isinstance(data, dict) else None
-    except Exception:
+    except (UnicodeDecodeError, json.JSONDecodeError, OSError):
         return None
 
 
