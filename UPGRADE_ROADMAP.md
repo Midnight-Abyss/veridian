@@ -234,7 +234,7 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 
 ## Implementation update — 2026-12-15 (versioned audit-entry integrity)
 
-- Added migration `008_audit_hash_v2`; existing rows retain version 1 and new rows are written with version 2.
+- Added the previously missing durable `audit_logs` table and migration `008_audit_hash_v2`; existing rows retain version 1 and new rows are written with version 2.
 - Version-2 hashes now cover the persisted timestamp, actor, entity, action, previous/new state, client metadata, record ID and previous hash using deterministic canonical JSON.
 - Integrity verification now recomputes version-2 hashes and validates the complete previous-hash chain. Legacy version-1 rows retain chain-link and hash-format checks only because their original hash input did not include all persisted fields and used a separately sampled timestamp; they cannot be retroactively upgraded without an external trusted source.
 - PostgreSQL appenders acquire a transaction-scoped advisory lock before reading the chain head, preventing concurrent writers from extending the same head in separate transactions.
