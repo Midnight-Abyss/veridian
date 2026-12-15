@@ -100,9 +100,79 @@ def test_postgres_rls_denies_reads_without_transaction_local_tenant(uow: UnitOfW
     assert rows == []
 
 
+def test_composite_foreign_keys_reject_cross_tenant_banking_relationships(uow: UnitOfWork) -> None:
+    suffix = uuid.uuid4().hex
+    tenant_a, tenant_b = f"fk-a-{suffix}", f"fk-b-{suffix}"
+    customer_a, customer_b = str(uuid.uuid4()), str(uuid.uuid4())
+    account_a, account_b = str(uuid.uuid4()), str(uuid.uuid4())
+    transaction_a = str(uuid.uuid4())
+
+    _insert_customer(uow, tenant_a, customer_a)
+    _insert_customer(uow, tenant_b, customer_b)
+
+    for tenant_id, customer_id, account_id, number in (
+        (tenant_a, customer_a, account_a, f"A{suffix[:9]}"),
+        (tenant_b, customer_b, account_b, f"B{suffix[:9]}"),
+    ):
+        with uow.begin(tenant_id=tenant_id) as active:
+            active.session.execute(
+                text(
+                    "INSERT INTO accounts "
+                    "(id, tenant_id, customer_id, account_number, type, status, balance, available_balance, currency) "
+                    "VALUES (:id, :tenant_id, :customer_id, :number, 'checking', 'active', 0, 0, 'USD')"
+                ),
+                {"id": account_id, "tenant_id": tenant_id, "customer_id": customer_id, "number": number},
+            )
+
+    with uow.begin(tenant_id=tenant_a) as active:
+        active.session.execute(
+            text(
+                "INSERT INTO transactions "
+                "(id, tenant_id, idempotency_key, type, status, source_account_id, amount, currency) "
+                "VALUES (:id, :tenant_id, :key, 'withdrawal', 'completed', :account_id, 1, 'USD')"
+            ),
+            {"id": transaction_a, "tenant_id": tenant_a, "key": f"fk-{transaction_a}", "account_id": account_a},
+        )
+
+    # A transaction in tenant A must not reference an account in tenant B,
+    # even when the caller writes SQL directly rather than using repositories.
+    with uow.begin(tenant_id=tenant_a) as active:
+        with pytest.raises(DBAPIError):
+            active.session.execute(
+                text(
+                    "INSERT INTO transactions "
+                    "(id, tenant_id, idempotency_key, type, status, source_account_id, amount, currency) "
+                    "VALUES (:id, :tenant_id, :key, 'withdrawal', 'completed', :account_id, 1, 'USD')"
+                ),
+                {"id": str(uuid.uuid4()), "tenant_id": tenant_a, "key": f"fk-{uuid.uuid4()}", "account_id": account_b},
+            )
+
+    # The ledger's account and transaction references must independently
+    # resolve inside the ledger row's tenant.
+    with uow.begin(tenant_id=tenant_a) as active:
+        with pytest.raises(DBAPIError):
+            active.session.execute(
+                text(
+                    "INSERT INTO ledger_entries "
+                    "(id, tenant_id, transaction_id, account_id, entry_type, amount, currency, "
+                    "balance_before, balance_after, hash, previous_hash) "
+                    "VALUES (:id, :tenant_id, :transaction_id, :account_id, 'debit', 1, 'USD', "
+                    "1, 0, :hash, :previous_hash)"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "tenant_id": tenant_a,
+                    "transaction_id": transaction_a,
+                    "account_id": account_b,
+                    "hash": "a" * 64,
+                    "previous_hash": "0" * 64,
+                },
+            )
+
+
 def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> None:
     # The dedicated application role must be accepted at the exact schema head.
-    uow.verify_schema_revision("011_ledger_hash_v2")
+    uow.verify_schema_revision("012_tenant_bound_foreign_keys")
 
     admin_url = os.getenv("VERIDIAN_RLS_ADMIN_DATABASE_URL", "")
     if not admin_url:
@@ -110,7 +180,7 @@ def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> 
     admin_uow = UnitOfWork(admin_url)
     try:
         with pytest.raises(RuntimeError, match="SUPERUSER or BYPASSRLS"):
-            admin_uow.verify_schema_revision("011_ledger_hash_v2")
+            admin_uow.verify_schema_revision("012_tenant_bound_foreign_keys")
     finally:
         admin_uow._engine.dispose()
 
