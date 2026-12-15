@@ -19,7 +19,7 @@ import math
 import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from types import MappingProxyType
 from typing import Any
@@ -51,6 +51,7 @@ class WebhookConfig:
     timeout_seconds: float = 10.0
     max_retries: int = 3
     retry_backoff_seconds: float = 1.0
+    max_concurrency: int = 4
     headers: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -76,6 +77,10 @@ class WebhookConfig:
             raise ValueError("webhook max_retries must be an integer")
         if not 1 <= self.max_retries <= 10:
             raise ValueError("webhook max_retries must be between 1 and 10")
+        if isinstance(self.max_concurrency, bool) or not isinstance(self.max_concurrency, int):
+            raise ValueError("webhook max_concurrency must be an integer")
+        if not 1 <= self.max_concurrency <= 32:
+            raise ValueError("webhook max_concurrency must be between 1 and 32")
         if (
             not isinstance(self.retry_backoff_seconds, (int, float))
             or isinstance(self.retry_backoff_seconds, bool)
@@ -251,8 +256,7 @@ class WebhookDispatcher:
 
     def __init__(self, config: WebhookConfig) -> None:
         self.config = config
-        self._queue: list[DecisionEvent] = []
-        self._lock = threading.Lock()
+        self._slots = threading.BoundedSemaphore(config.max_concurrency)
 
     def should_dispatch(self, event: DecisionEvent) -> bool:
         """Check if this event matches the configured trigger conditions."""
@@ -262,12 +266,29 @@ class WebhookDispatcher:
         """Queue and send the event asynchronously."""
         if not self.should_dispatch(event):
             return
+        if not self._slots.acquire(blocking=False):
+            raise RuntimeError("webhook delivery capacity exhausted")
+        snapshot = replace(
+            event,
+            triggered_rules=list(event.triggered_rules),
+            reasons=list(event.reasons),
+        )
         thread = threading.Thread(
-            target=self._send_with_retry,
-            args=(event,),
+            target=self._send_with_slot,
+            args=(snapshot,),
             daemon=True,
         )
-        thread.start()
+        try:
+            thread.start()
+        except Exception:
+            self._slots.release()
+            raise
+
+    def _send_with_slot(self, event: DecisionEvent) -> None:
+        try:
+            self._send_with_retry(event)
+        finally:
+            self._slots.release()
 
     def _send_with_retry(self, event: DecisionEvent) -> None:
         payload = PayloadFormatter.format(event, self.config.format)
@@ -334,11 +355,16 @@ class WebhookRegistry:
 
     def __init__(self) -> None:
         self._dispatchers: list[WebhookDispatcher] = []
+        self._lock = threading.Lock()
 
     def register(self, config: WebhookConfig) -> None:
-        self._dispatchers.append(WebhookDispatcher(config))
+        dispatcher = WebhookDispatcher(config)
+        with self._lock:
+            self._dispatchers.append(dispatcher)
 
     def notify(self, event: DecisionEvent) -> None:
-        """Send the event to all registered webhooks."""
-        for dispatcher in self._dispatchers:
+        """Send the event to a stable snapshot of registered webhooks."""
+        with self._lock:
+            dispatchers = tuple(self._dispatchers)
+        for dispatcher in dispatchers:
             dispatcher.dispatch(event)
