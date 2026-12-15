@@ -306,3 +306,11 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - The banking JSON request boundary now rejects invalid UTF-8 before token scanning and typed decoding. Go's standard JSON decoder otherwise replaces malformed UTF-8 sequences with the Unicode replacement character, which can make the accepted representation differ from the submitted bytes.
 - Added a regression with an invalid byte inside a JSON string.
 - This supplements duplicate-key, depth, token-count, and body-size validation; it does not change the API's JSON schema or provide durable banking storage.
+
+
+### Ledger hash contract v2
+
+- Added migration `011_ledger_hash_v2`; existing ledger rows retain hash version 1 and are not rewritten.
+- New in-memory and persistent ledger entries use deterministic version-2 hashes binding entry ID, tenant, transaction, account, entry type, amount, currency, before/after balances, UTC timestamp, description, metadata, and predecessor hash.
+- Ledger repositories round-trip the hash version so historical rows continue to verify under their original contract.
+- Added tamper-detection coverage for material fields and compatibility coverage for version-1 entries. The new migration is now the required persistent startup head.
