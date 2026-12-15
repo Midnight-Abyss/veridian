@@ -4,14 +4,16 @@ Provides a pluggable event bus for broadcasting decision events,
 audit events, and system state changes to external consumers.
 
 Backends:
-- InMemoryEventBus: for testing and single-process dev
-- (Future) KafkaEventBus, NATSEventBus: for production streaming
+- InMemoryEventBus: for testing and single-process development
+- (Future) durable Kafka/NATS adapters for production streaming
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
+import queue
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -40,7 +42,7 @@ class StreamEvent:
     """An event published to the event bus."""
 
     topic: str
-    key: str  # partition key (tenant_id or transaction_id)
+    key: str
     payload: dict[str, Any]
     timestamp: float = field(default_factory=time.time)
     source: str = "veridian"
@@ -80,105 +82,121 @@ class EventBus(ABC):
 class InMemoryEventBus(EventBus):
     """In-process event bus for testing and development.
 
-    Handles are called synchronously on the publishing thread.
-    Stores recent events for inspection.
+    Handlers are called synchronously on the publishing thread.
+    Recent history is retained as defensive copies.
     """
 
     def __init__(self, max_history: int = 1000) -> None:
+        if max_history < 0:
+            raise ValueError("max_history must be non-negative")
         self._handlers: dict[str, list[EventHandler]] = defaultdict(list)
         self._history: deque[StreamEvent] = deque(maxlen=max_history)
         self._lock = threading.Lock()
         self._closed = False
 
     def publish(self, event: StreamEvent) -> None:
-        if self._closed:
-            raise RuntimeError("event bus is closed")
         with self._lock:
-            self._history.append(event)
+            if self._closed:
+                raise RuntimeError("event bus is closed")
+            self._history.append(copy.deepcopy(event))
             handlers = list(self._handlers.get(event.topic, []))
         for handler in handlers:
             try:
-                handler(event)
+                handler(copy.deepcopy(event))
             except Exception:
                 logger.exception(
                     "event_handler_error",
-                    extra={
-                        "topic": event.topic,
-                        "key": event.key,
-                    },
+                    extra={"topic": event.topic, "key": event.key},
                 )
 
     def subscribe(self, topic: str, handler: EventHandler) -> None:
         with self._lock:
+            if self._closed:
+                raise RuntimeError("event bus is closed")
             self._handlers[topic].append(handler)
 
     def close(self) -> None:
-        self._closed = True
+        with self._lock:
+            self._closed = True
 
     def get_history(self, topic: str | None = None, limit: int = 50) -> list[StreamEvent]:
-        """Return recent events, optionally filtered by topic."""
+        """Return defensive copies of recent events, optionally filtered by topic."""
+        if limit < 0:
+            raise ValueError("limit must be non-negative")
         with self._lock:
             events = list(self._history)
         if topic:
-            events = [e for e in events if e.topic == topic]
-        return events[-limit:]
+            events = [event for event in events if event.topic == topic]
+        return copy.deepcopy(events[-limit:] if limit else [])
 
 
 class AsyncEventBus(EventBus):
-    """Wraps any EventBus to make publish calls non-blocking.
+    """Wraps an EventBus with a bounded, non-blocking publish queue.
 
-    Uses a background thread with a bounded queue for backpressure.
+    Queue saturation is explicit: publish raises BufferError rather than
+    silently evicting an older event. close() stops new publications and
+    drains already accepted events before closing the inner bus.
     """
 
     def __init__(self, inner: EventBus, queue_size: int = 10_000) -> None:
+        if queue_size < 1:
+            raise ValueError("queue_size must be at least 1")
         self._inner = inner
-        self._queue: deque[StreamEvent] = deque(maxlen=queue_size)
+        self._queue: queue.Queue[StreamEvent | object] = queue.Queue(
+            maxsize=queue_size + 1
+        )
+        self._queue_size = queue_size
+        self._sentinel = object()
         self._lock = threading.Lock()
-        self._event = threading.Event()
         self._closed = False
+        self._inner_closed = False
         self._worker = threading.Thread(target=self._drain, daemon=True)
         self._worker.start()
 
     def publish(self, event: StreamEvent) -> None:
-        if self._closed:
-            raise RuntimeError("async event bus is closed")
         with self._lock:
-            self._queue.append(event)
-        self._event.set()
+            if self._closed:
+                raise RuntimeError("async event bus is closed")
+            if self._queue.qsize() >= self._queue_size:
+                raise BufferError("async event queue is full")
+            self._queue.put_nowait(copy.deepcopy(event))
 
     def subscribe(self, topic: str, handler: EventHandler) -> None:
-        self._inner.subscribe(topic, handler)
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("async event bus is closed")
+            self._inner.subscribe(topic, handler)
 
     def close(self) -> None:
-        self._closed = True
-        self._event.set()
+        with self._lock:
+            if not self._closed:
+                self._closed = True
+                # One queue slot is reserved for the shutdown sentinel.
+                self._queue.put_nowait(self._sentinel)
         self._worker.join(timeout=5.0)
-        self._inner.close()
+        if self._worker.is_alive():
+            raise TimeoutError("async event bus worker did not stop within 5 seconds")
+        with self._lock:
+            if not self._inner_closed:
+                self._inner.close()
+                self._inner_closed = True
 
     def _drain(self) -> None:
-        while not self._closed:
-            self._event.wait(timeout=1.0)
-            self._event.clear()
-            while True:
-                with self._lock:
-                    if not self._queue:
-                        break
-                    event = self._queue.popleft()
+        while True:
+            item = self._queue.get()
+            try:
+                if item is self._sentinel:
+                    return
+                assert isinstance(item, StreamEvent)
                 try:
-                    self._inner.publish(event)
+                    self._inner.publish(item)
                 except Exception:
                     logger.exception(
                         "async_publish_error",
-                        extra={
-                            "topic": event.topic,
-                            "key": event.key,
-                        },
+                        extra={"topic": item.topic, "key": item.key},
                     )
-
-
-# -------------------------------------------------------------------
-# Decision event helpers
-# -------------------------------------------------------------------
+            finally:
+                self._queue.task_done()
 
 
 def decision_event(
