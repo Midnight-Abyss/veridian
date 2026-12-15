@@ -268,3 +268,5 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - This hardens database tenant isolation. It does not make the hash-chained `audit_logs` and decision `audit_events` a single unified audit ledger, nor does it provide external tamper anchoring. Legacy/superuser database roles must not be used by the runtime.
 
 - The restricted-runtime integration run also exposed the separate PostgreSQL sequence privilege needed by the serial `audit_events.id`; the CI role now receives `USAGE, SELECT` on that sequence. A repository-level integration test verifies that the decision repository sets tenant context for both audit-event writes and reads, rather than relying only on a SQLAlchemy-level RLS test.
+
+- Final repository-boundary correction: `PostgresDecisionRepository` no longer attempts `CREATE TABLE IF NOT EXISTS` at runtime. It now requires the exact Alembic head `010_audit_events_tenant_rls` at initialization, preventing the application identity from needing schema-creation privileges or bypassing migration-controlled RLS setup. PostgreSQL test doubles now model the migration-head check and transaction-local tenant setting.
