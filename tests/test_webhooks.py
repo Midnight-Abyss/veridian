@@ -138,22 +138,22 @@ class TestWebhookConfiguration:
         ) is None
 
 
-def test_dispatch_bounds_concurrency_and_snapshots_mutable_event_fields():
+def test_dispatch_bounds_concurrency_and_snapshots_mutable_event_fields(monkeypatch):
     dispatcher = WebhookDispatcher(
         WebhookConfig(url="https://hooks.example.com/alerts", max_concurrency=1)
     )
     started = threading.Event()
     release = threading.Event()
     finished = threading.Event()
-    received = []
+    received: list[DecisionEvent] = []
 
-    def blocked_delivery(event):
+    def blocked_delivery(event: DecisionEvent) -> None:
         received.append(event)
         started.set()
         release.wait(timeout=2)
         finished.set()
 
-    dispatcher._send_with_retry = blocked_delivery
+    monkeypatch.setattr(dispatcher, "_send_with_retry", blocked_delivery)
     event = _event()
     dispatcher.dispatch(event)
     assert started.wait(timeout=1)
