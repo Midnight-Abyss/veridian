@@ -257,3 +257,28 @@ def test_decision_audit_events_rls_scopes_reads_and_rejects_cross_tenant_writes(
                 ),
                 {"tenant_b": tenant_b, "transaction_id": str(uuid.uuid4())},
             )
+
+
+def test_postgres_decision_repository_sets_audit_rls_context() -> None:
+    from veridian.repositories import PostgresDecisionRepository
+
+    tenant_a, tenant_b = f"decision-a-{uuid.uuid4().hex}", f"decision-b-{uuid.uuid4().hex}"
+    event_type = f"decision.rls.{uuid.uuid4().hex}"
+    repository = PostgresDecisionRepository(DB_URL)
+    try:
+        repository.add_audit_event(
+            tenant_a,
+            event_type,
+            {"scope": "tenant-a"},
+            actor_sub="rls-authenticated-subject",
+        )
+        assert any(
+            event["event_type"] == event_type
+            for event in repository.list_recent_audit(tenant_a, limit=100)
+        )
+        assert not any(
+            event["event_type"] == event_type
+            for event in repository.list_recent_audit(tenant_b, limit=100)
+        )
+    finally:
+        repository.close()
