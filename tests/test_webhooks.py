@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from veridian.webhooks import (
     DecisionEvent,
     PayloadFormatter,
@@ -74,3 +76,59 @@ class TestWebhookRegistry:
         config = WebhookConfig(url="https://example.com/hook")
         registry.register(config)
         assert len(registry._dispatchers) == 1
+
+
+class TestWebhookConfiguration:
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://hooks.example.com/alerts",
+            "https://user:password@hooks.example.com/alerts",
+            "https://hooks.example.com/alerts#fragment",
+            "https://hooks.example.com:99999/alerts",
+        ],
+    )
+    def test_rejects_unsafe_or_malformed_urls(self, url):
+        with pytest.raises(ValueError):
+            WebhookConfig(url=url)
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"timeout_seconds": 0},
+            {"timeout_seconds": float("inf")},
+            {"max_retries": 0},
+            {"max_retries": 11},
+            {"retry_backoff_seconds": -1},
+            {"retry_backoff_seconds": float("nan")},
+            {"events": set()},
+            {"events": {"block", "delete"}},
+            {"headers": {"Content-Length": "0"}},
+            {"headers": {"X-Test": "ok\\r\\nInjected: yes"}},
+        ],
+    )
+    def test_rejects_invalid_delivery_policy(self, kwargs):
+        with pytest.raises(ValueError):
+            WebhookConfig(url="https://hooks.example.com/alerts", **kwargs)
+
+    def test_configuration_collections_are_immutable_copies(self):
+        events = {"block"}
+        headers = {"Authorization": "Bearer test"}
+        config = WebhookConfig(
+            url="https://hooks.example.com/alerts",
+            events=events,
+            headers=headers,
+        )
+        events.add("review")
+        headers["Authorization"] = "Bearer changed"
+        assert config.events == frozenset({"block"})
+        assert config.headers["Authorization"] == "Bearer test"
+        with pytest.raises(TypeError):
+            config.headers["X-New"] = "value"
+
+    def test_redirect_handler_refuses_redirects(self):
+        from veridian.webhooks import _NoRedirectHandler
+
+        assert _NoRedirectHandler().redirect_request(
+            None, None, 302, "Found", {}, "https://other.example/"
+        ) is None
