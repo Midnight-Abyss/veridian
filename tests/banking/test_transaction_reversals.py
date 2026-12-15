@@ -106,3 +106,22 @@ def test_reversal_cannot_be_applied_twice(banking):
 
     with pytest.raises(InvalidTransactionError, match="cannot be reversed"):
         transactions.reverse_transaction(deposit.id, "reverse-twice")
+
+
+def test_fraud_flagged_unposted_transaction_cannot_be_reversed(banking):
+    _, _, transactions, source, destination = banking
+    flagged = transactions.create_transaction(
+        tx_type=TransactionType.INTERNAL_TRANSFER,
+        amount=Decimal("25.00"),
+        idempotency_key="flagged-transfer",
+        source_account_id=source.id,
+        dest_account_id=destination.id,
+    )
+    flagged.flag_fraud(0.95, "block", "High-risk transfer")
+
+    with pytest.raises(InvalidTransactionError, match="cannot be reversed"):
+        transactions.reverse_transaction(flagged.id, "reverse-flagged-transfer")
+
+    assert flagged.status == TransactionStatus.FLAGGED_FRAUD
+    assert source.balance == Decimal("0.00")
+    assert destination.balance == Decimal("0.00")
