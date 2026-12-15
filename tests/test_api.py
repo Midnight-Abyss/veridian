@@ -1105,7 +1105,10 @@ class RepositoryBehaviorTests(unittest.TestCase):
                 state = self.conn.state
                 self._rows = []
 
-                if normalized.startswith("CREATE TABLE"):
+                if normalized.startswith("SELECT version_num FROM alembic_version"):
+                    self._rows = [("010_audit_events_tenant_rls",)]
+                    return
+                if normalized.startswith("SELECT set_config('veridian.tenant_id'"):
                     return
                 if (
                     normalized.startswith("INSERT INTO decisions")
@@ -1150,6 +1153,10 @@ class RepositoryBehaviorTests(unittest.TestCase):
 
             def fetchone(self):
                 return None if not self._rows else self._rows.pop(0)
+
+            def fetchall(self):
+                rows, self._rows = self._rows, []
+                return rows
 
             def fetchall(self):
                 rows, self._rows = self._rows, []
@@ -1238,7 +1245,10 @@ class RepositoryBehaviorTests(unittest.TestCase):
                 state = self.conn.state
                 self._rows = []
 
-                if normalized.startswith("CREATE TABLE"):
+                if normalized.startswith("SELECT version_num FROM alembic_version"):
+                    self._rows = [("010_audit_events_tenant_rls",)]
+                    return
+                if normalized.startswith("SELECT set_config('veridian.tenant_id'"):
                     return
                 if (
                     normalized.startswith("INSERT INTO decisions")
