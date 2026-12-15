@@ -323,10 +323,9 @@ class PostgresDecisionRepository:
         Runtime identities must not create or alter application schema. Migrations
         own table lifecycle, RLS policies, grants and data transformations.
         """
-        with self._connect() as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT version_num FROM alembic_version")
-                revisions = cur.fetchall()
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT version_num FROM alembic_version")
+            revisions = cur.fetchall()
         if revisions != [("010_audit_events_tenant_rls",)]:
             raise RuntimeError(
                 "PostgreSQL decision repository requires Alembic head "
