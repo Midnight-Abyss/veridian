@@ -35,6 +35,43 @@ class TransactionService:
             raise TransactionError(f"Transaction {transaction_id} not found")
         return self._transactions[transaction_id]
 
+    def get_transaction_for_tenant(self, transaction_id: str, tenant_id: str) -> Transaction:
+        """Return a transaction only when it belongs to the caller's tenant.
+
+        Missing and cross-tenant identifiers deliberately share one error so
+        callers cannot use this method as a transaction-existence oracle.
+        """
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise TransactionError("A valid tenant_id is required")
+        with self._global_lock:
+            transaction = self._transactions.get(transaction_id)
+            if transaction is None or transaction.tenant_id != tenant_id:
+                raise TransactionError("Transaction not found")
+            return transaction
+
+    def list_transactions_for_tenant(
+        self, account_id: str, tenant_id: str, limit: int = 50
+    ) -> list[Transaction]:
+        """List transactions only when the account itself belongs to tenant_id."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise TransactionError("A valid tenant_id is required")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer between 1 and 500")
+        try:
+            account = self._account_service.get_account(account_id)
+        except Exception:
+            return []
+        if account.tenant_id != tenant_id:
+            return []
+        with self._global_lock:
+            txs = [
+                transaction for transaction in self._transactions.values()
+                if transaction.tenant_id == tenant_id
+                and (transaction.source_account_id == account_id or transaction.dest_account_id == account_id)
+            ]
+        txs.sort(key=lambda transaction: transaction.created_at, reverse=True)
+        return txs[:limit]
+
     def get_transaction_by_idempotency_key(self, idempotency_key: str, tenant_id: str = "legacy") -> Transaction | None:
         scoped_key = (tenant_id, idempotency_key)
         if scoped_key in self._idempotency_keys:
