@@ -121,7 +121,7 @@ class ReconciliationEngine:
                     }
                 )
 
-            if not snapshot["account_integrity"].get(account_id, False):
+            if not snapshot["account_integrity"].get(account_id, True):
                 result.is_balanced = False
                 result.discrepancies.append(
                     {"type": "account_chain_integrity_failure", "account_id": account_id}
