@@ -6,7 +6,7 @@ side effect succeeds but before the delivery acknowledgement commits.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from threading import Event, Lock, Thread
+from threading import Event, Lock, Thread, current_thread
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -219,6 +219,8 @@ class OutboxWorker:
             thread = self._thread
         if thread is None:
             return True
+        if thread is current_thread():
+            raise RuntimeError("Outbox worker cannot join itself; request stop from an external owner")
         thread.join(timeout)
         stopped = not thread.is_alive()
         if stopped:
