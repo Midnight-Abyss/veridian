@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    and_,
     Boolean,
     DateTime,
     Float,
@@ -20,7 +21,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, foreign, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -115,7 +116,14 @@ class AccountModel(Base):
     dest_transactions: Mapped[list[TransactionModel]] = relationship(
         "TransactionModel", foreign_keys="TransactionModel.dest_account_id", back_populates="dest_account"
     )
-    ledger_entries: Mapped[list[LedgerEntryModel]] = relationship("LedgerEntryModel", back_populates="account")
+    ledger_entries: Mapped[list[LedgerEntryModel]] = relationship(
+        "LedgerEntryModel",
+        primaryjoin=lambda: and_(
+            AccountModel.tenant_id == LedgerEntryModel.tenant_id,
+            AccountModel.id == foreign(LedgerEntryModel.account_id),
+        ),
+        back_populates="account",
+    )
 
 
 class TransactionModel(Base):
@@ -176,7 +184,14 @@ class TransactionModel(Base):
     dest_account: Mapped[AccountModel | None] = relationship(
         "AccountModel", foreign_keys=[dest_account_id], back_populates="dest_transactions"
     )
-    ledger_entries: Mapped[list[LedgerEntryModel]] = relationship("LedgerEntryModel", back_populates="transaction")
+    ledger_entries: Mapped[list[LedgerEntryModel]] = relationship(
+        "LedgerEntryModel",
+        primaryjoin=lambda: and_(
+            TransactionModel.tenant_id == LedgerEntryModel.tenant_id,
+            TransactionModel.id == foreign(LedgerEntryModel.transaction_id),
+        ),
+        back_populates="transaction",
+    )
     reversal_transaction: Mapped[TransactionModel | None] = relationship(
         "TransactionModel",
         remote_side="[TransactionModel.tenant_id, TransactionModel.id]",
@@ -219,8 +234,22 @@ class LedgerEntryModel(Base):
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     extra_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON, nullable=True)
 
-    transaction: Mapped[TransactionModel] = relationship("TransactionModel", back_populates="ledger_entries")
-    account: Mapped[AccountModel] = relationship("AccountModel", back_populates="ledger_entries")
+    transaction: Mapped[TransactionModel] = relationship(
+        "TransactionModel",
+        primaryjoin=lambda: and_(
+            LedgerEntryModel.tenant_id == TransactionModel.tenant_id,
+            foreign(LedgerEntryModel.transaction_id) == TransactionModel.id,
+        ),
+        back_populates="ledger_entries",
+    )
+    account: Mapped[AccountModel] = relationship(
+        "AccountModel",
+        primaryjoin=lambda: and_(
+            LedgerEntryModel.tenant_id == AccountModel.tenant_id,
+            foreign(LedgerEntryModel.account_id) == AccountModel.id,
+        ),
+        back_populates="ledger_entries",
+    )
 
 
 class ComplianceAlertModel(Base):
