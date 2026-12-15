@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
@@ -81,8 +82,11 @@ class AuditRepository:
             if dialect == "postgresql":
                 raise ValueError("tenant_id is required for PostgreSQL audit entries")
             tenant_id = "legacy"
-        if not isinstance(tenant_id, str) or not tenant_id or len(tenant_id) > 128:
-            raise ValueError("tenant_id must be a non-empty string of at most 128 characters")
+        if (
+            not isinstance(tenant_id, str)
+            or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", tenant_id) is None
+        ):
+            raise ValueError("tenant_id must use the configured 1-128 character identifier syntax")
         self._lock_chain()
         latest = (
             self._session.query(AuditLogModel)
