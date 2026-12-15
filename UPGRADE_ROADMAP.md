@@ -250,3 +250,9 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - Persistent startup now requires migration revision `009_audit_log_tenant_rls`.
 - Added PostgreSQL integration coverage for cross-tenant audit visibility and write rejection, and included `audit_logs` in the forced-RLS table assertion.
 - Audit records are not exposed by the persistent HTTP API. This migration establishes database isolation for repository use; route-level authorization and audit actor attribution remain separate requirements.
+
+
+### Audit tenant identifier validation
+
+- The audit repository now enforces the same bounded tenant identifier syntax as the persistent server configuration before writing records.
+- Added regression coverage for blank, path-like, slash-containing and overlength tenant identifiers, plus tampering of the persisted tenant identity after hash creation.
