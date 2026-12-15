@@ -88,7 +88,7 @@ def build_persistent_banking_runtime(
     validate_service_config(config)
 
     uow = unit_of_work_factory(database_url)
-    uow.verify_schema_revision("007_dispute_tenant_rls")
+    uow.verify_schema_revision("008_audit_hash_v2")
     service = PersistentBankingService(uow)
     app = create_persistent_banking_app(config, service)
     app.state.unit_of_work = uow
