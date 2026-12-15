@@ -195,6 +195,7 @@ class SQLiteDecisionRepository:
     ) -> None:
         try:
             with self._connect() as conn:
+                self._set_audit_tenant_context(conn, tenant_id)
                 self._insert_audit_event(conn, tenant_id, event_type, details, transaction_id, actor_sub)
                 conn.commit()
         except sqlite3.Error as exc:
@@ -291,6 +292,14 @@ class PostgresDecisionRepository:
             return self._pool.connection()
         return self._psycopg.connect(self.db_url)
 
+    @staticmethod
+    def _set_audit_tenant_context(conn: Any, tenant_id: str) -> None:
+        """Set transaction-local tenant context before touching RLS-protected audit rows."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+            raise ValueError("A valid tenant_id is required for audit access")
+        with conn.cursor() as cur:
+            cur.execute("SELECT set_config('veridian.tenant_id', %s, true)", (tenant_id.strip(),))
+
     def close(self) -> None:
         """Shutdown the connection pool if active."""
         if self._pool is not None:
@@ -372,17 +381,19 @@ class PostgresDecisionRepository:
                         SELECT transaction_id, deterministic_decision, final_decision, artifact_hash, created_at
                         FROM decisions WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
                         """,
-                    (tenant_id, limit),
-                )
-                rows = cur.fetchall()
+                        (tenant_id, limit),
+                    )
+                    rows = cur.fetchall()
             return [dict(row) for row in rows]
         except Exception as exc:
             raise self._classify_postgres_error(exc, operation="decision list") from exc
 
     def list_recent_audit(self, tenant_id: str, limit: int = 50) -> list[dict[str, Any]]:
         try:
-            with self._connect() as conn, conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
-                cur.execute(
+            with self._connect() as conn:
+                self._set_audit_tenant_context(conn, tenant_id)
+                with conn.cursor(row_factory=self._psycopg.rows.dict_row) as cur:
+                    cur.execute(
                     """
                         SELECT transaction_id, event_type, details_json, created_at
                         FROM audit_events WHERE tenant_id = %s ORDER BY id DESC LIMIT %s
@@ -435,6 +446,7 @@ class PostgresDecisionRepository:
         audit_details = _decision_saved_audit_details(response_payload)
         try:
             with self._connect() as conn:
+                self._set_audit_tenant_context(conn, tenant_id)
                 try:
                     with conn.cursor() as cur:
                         cur.execute(
