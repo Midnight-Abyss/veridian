@@ -2,7 +2,42 @@
 
 from decimal import Decimal
 
+import pytest
+
 from veridian.banking.enums import AccountType, TransactionType
+from veridian.banking.services.account_service import AccountService
+from veridian.banking.services.customer_service import CustomerService
+from veridian.banking.services.ledger_service import LedgerService
+from veridian.banking.services.reconciliation_service import ReconciliationEngine
+from veridian.banking.services.transaction_service import TransactionService
+
+
+@pytest.fixture
+def services():
+    customer_svc = CustomerService()
+    account_svc = AccountService()
+    ledger_svc = LedgerService()
+    tx_svc = TransactionService(account_svc, ledger_svc)
+    engine = ReconciliationEngine(ledger_svc, account_svc, tx_svc)
+    return customer_svc, account_svc, ledger_svc, tx_svc, engine
+
+
+@pytest.fixture
+def funded_account(services):
+    customer_svc, account_svc, _ledger_svc, tx_svc, _engine = services
+    customer = customer_svc.create_customer(
+        first_name="Bob", last_name="Builder", email="bob-reconcile@example.test"
+    )
+    customer.complete_kyc(verified=True)
+    account = account_svc.create_account(customer, AccountType.CHECKING)
+    transaction = tx_svc.create_transaction(
+        tx_type=TransactionType.DEPOSIT,
+        amount=Decimal("1000.00"),
+        idempotency_key="reconcile-currency-fixture",
+        dest_account_id=account.id,
+    )
+    tx_svc.process_transaction(transaction)
+    return account, transaction
 
 
 def test_global_reconciliation_keeps_currency_totals_separate(services):
@@ -70,7 +105,6 @@ def test_global_reconciliation_detects_account_currency_tampering(services, fund
         and discrepancy["account_id"] == account.id
         for discrepancy in result.discrepancies
     )
-
 
 
 def test_global_reconciliation_detects_account_chain_tampering(services, funded_account):
