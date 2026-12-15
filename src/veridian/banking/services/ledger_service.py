@@ -170,18 +170,15 @@ class LedgerService:
         """Calculate a balance from entries belonging only to tenant_id."""
         tenant_id = self._require_tenant_id(tenant_id)
         with self._lock:
-            entries = (
-                entry for entry in self.get_chain(account_id).get_account_entries(account_id)
-                if entry.tenant_id == tenant_id
-            )
-            entries = copy.deepcopy(list(entries))
-        balance = Decimal("0.00")
-        for entry in entries:
-            if entry.entry_type == EntryType.CREDIT:
-                balance += entry.amount
-            else:
-                balance -= entry.amount
-        return balance
+            balance = Decimal("0.00")
+            for entry in self.get_chain(account_id).get_account_entries(account_id):
+                if entry.tenant_id != tenant_id:
+                    continue
+                if entry.entry_type == EntryType.CREDIT:
+                    balance += entry.amount
+                else:
+                    balance -= entry.amount
+            return balance
 
     def get_entries_for_tenant(self, account_id: str, tenant_id: str) -> list[LedgerEntry]:
         """List account ledger entries without crossing tenant boundaries."""
