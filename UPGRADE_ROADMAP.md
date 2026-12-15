@@ -299,3 +299,10 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 
 - The banking command decoder now requires a JSON object at the document root; JSON null, arrays, scalars and empty bodies are rejected before typed decoding.
 - Added regression coverage for each non-object root shape. Existing single-object, duplicate-key, nesting, token and byte limits remain in force.
+
+
+## Implementation update — 2026-12-15 (strict UTF-8 request decoding)
+
+- The banking JSON request boundary now rejects invalid UTF-8 before token scanning and typed decoding. Go's standard JSON decoder otherwise replaces malformed UTF-8 sequences with the Unicode replacement character, which can make the accepted representation differ from the submitted bytes.
+- Added a regression with an invalid byte inside a JSON string.
+- This supplements duplicate-key, depth, token-count, and body-size validation; it does not change the API's JSON schema or provide durable banking storage.
