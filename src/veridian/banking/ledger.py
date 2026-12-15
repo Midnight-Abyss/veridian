@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -38,6 +39,7 @@ class LedgerEntry:
     description: str = ""
     metadata: dict = field(default_factory=dict)
     tenant_id: str = "legacy"
+    hash_version: int = 1
 
     def compute_hash(self) -> str:
         # SQLite may return timezone-naive datetimes even when the original
@@ -49,10 +51,36 @@ class LedgerEntry:
             timestamp = timestamp.replace(tzinfo=timezone.utc)
         else:
             timestamp = timestamp.astimezone(timezone.utc)
-        payload = (
-            f"{self.previous_hash}{self.transaction_id}{self.account_id}{self.amount}{timestamp.isoformat()}{self.entry_type.value}"
-        )
-        return hashlib.sha256(payload.encode()).hexdigest()
+        if self.hash_version == 1:
+            # Preserve the original digest contract for historical ledger rows.
+            payload = (
+                f"{self.previous_hash}{self.transaction_id}{self.account_id}{self.amount}{timestamp.isoformat()}{self.entry_type.value}"
+            )
+            encoded = payload.encode()
+        elif self.hash_version == 2:
+            # Bind every material ledger attribute using deterministic JSON.
+            payload = {
+                "version": 2,
+                "previous_hash": self.previous_hash,
+                "id": self.id,
+                "tenant_id": self.tenant_id,
+                "transaction_id": self.transaction_id,
+                "account_id": self.account_id,
+                "entry_type": self.entry_type.value,
+                "amount": str(self.amount),
+                "currency": self.currency,
+                "balance_before": str(self.balance_before),
+                "balance_after": str(self.balance_after),
+                "timestamp": timestamp.isoformat(),
+                "description": self.description,
+                "metadata": self.metadata,
+            }
+            encoded = json.dumps(
+                payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+            ).encode("utf-8")
+        else:
+            raise ValueError(f"Unsupported ledger hash version: {self.hash_version}")
+        return hashlib.sha256(encoded).hexdigest()
 
     def seal(self, previous_hash: str) -> None:
         self.previous_hash = previous_hash
@@ -75,6 +103,7 @@ class LedgerEntry:
             "timestamp": self.timestamp.isoformat(),
             "hash": self.hash,
             "previous_hash": self.previous_hash,
+            "hash_version": self.hash_version,
             "description": self.description,
         }
 
