@@ -113,6 +113,62 @@ class LedgerService:
         chain = self.get_chain(account_id)
         return chain.get_account_entries(account_id)
 
+    def _require_tenant_id(self, tenant_id: str) -> str:
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("A valid tenant_id is required")
+        return tenant_id.strip()
+
+    def get_balance_for_tenant(self, account_id: str, tenant_id: str) -> Decimal:
+        """Calculate a balance from entries belonging only to tenant_id."""
+        tenant_id = self._require_tenant_id(tenant_id)
+        entries = (
+            entry for entry in self.get_chain(account_id).get_account_entries(account_id)
+            if entry.tenant_id == tenant_id
+        )
+        balance = Decimal("0.00")
+        for entry in entries:
+            if entry.entry_type == EntryType.CREDIT:
+                balance += entry.amount
+            else:
+                balance -= entry.amount
+        return balance
+
+    def get_entries_for_tenant(self, account_id: str, tenant_id: str) -> list[LedgerEntry]:
+        """List account ledger entries without crossing tenant boundaries."""
+        tenant_id = self._require_tenant_id(tenant_id)
+        return [
+            entry for entry in self.get_chain(account_id).get_account_entries(account_id)
+            if entry.tenant_id == tenant_id
+        ]
+
+    def get_transaction_entries_for_tenant(
+        self, transaction_id: str, tenant_id: str
+    ) -> list[LedgerEntry]:
+        """Return transaction legs only when they belong to the requested tenant."""
+        tenant_id = self._require_tenant_id(tenant_id)
+        return [
+            entry for entry in self._global_chain.get_entries_for_transaction(transaction_id)
+            if entry.tenant_id == tenant_id
+        ]
+
+    def get_statement_for_tenant(
+        self,
+        account_id: str,
+        tenant_id: str,
+        from_date: datetime | None = None,
+        to_date: datetime | None = None,
+        limit: int = 100,
+    ) -> list[LedgerEntry]:
+        tenant_id = self._require_tenant_id(tenant_id)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be an integer between 1 and 500")
+        entries = self.get_entries_for_tenant(account_id, tenant_id)
+        if from_date:
+            entries = [entry for entry in entries if entry.timestamp >= from_date]
+        if to_date:
+            entries = [entry for entry in entries if entry.timestamp <= to_date]
+        return entries[-limit:]
+
     def get_transaction_entries(self, transaction_id: str) -> list[LedgerEntry]:
         return self._global_chain.get_entries_for_transaction(transaction_id)
 
