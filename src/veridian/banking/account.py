@@ -88,7 +88,10 @@ class Account:
             raise InvalidAccountOperationError("Amount must be a finite decimal value")
         if amount <= Decimal("0.00"):
             raise InvalidAccountOperationError("Amount must be positive")
-        if amount.as_tuple().exponent < -2:
+        exponent = amount.as_tuple().exponent
+        if not isinstance(exponent, int):
+            raise InvalidAccountOperationError("Amount must be a finite decimal value")
+        if exponent < -2:
             raise InvalidAccountOperationError("Amount cannot have more than 2 decimal places")
 
     def debit(self, amount: Decimal) -> None:
