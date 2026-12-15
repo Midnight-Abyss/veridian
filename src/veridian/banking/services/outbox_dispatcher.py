@@ -61,7 +61,7 @@ class OutboxDispatcher:
             claimed = active.outbox.claim_batch(
                 tenant_id, self.worker_id, self.batch_size, self.lease_seconds
             )
-            batch = [
+            batch: list[dict[str, Any]] = [
                 {
                     "id": event.id,
                     "tenant_id": event.tenant_id,
