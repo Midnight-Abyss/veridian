@@ -81,7 +81,7 @@ def test_transfer_commits_balances_transaction_and_both_ledger_legs(service):
 
 def test_transfer_rejects_same_source_and_destination_account(service):
     source_id, _ = seed_pair(service, "tenant-a", "a8")
-    with pytest.raises(InvalidTransactionError, match="must be different"):
+    with pytest.raises(InvalidTransactionError, match="Distinct source and destination accounts are required"):
         service.transfer("tenant-a", "self-transfer", source_id, source_id, Decimal("10.00"))
 
     assert service.get_account("tenant-a", source_id).balance == Decimal("100.00")
