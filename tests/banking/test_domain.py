@@ -423,6 +423,72 @@ class TestLedger:
 
         assert chain.verify_integrity()
 
+    def test_double_entry_rejects_transaction_with_no_ledger_entries(self):
+        chain = LedgerChain()
+        assert chain.verify_double_entry("missing-transaction") is False
+
+    def test_double_entry_rejects_one_sided_transaction(self):
+        chain = LedgerChain()
+        chain.append(LedgerEntry(
+            id="debit-only",
+            transaction_id="one-sided",
+            account_id="account-a",
+            entry_type=EntryType.DEBIT,
+            amount=Decimal("10.00"),
+            currency="USD",
+            balance_before=Decimal("20.00"),
+            balance_after=Decimal("10.00"),
+        ))
+        assert chain.verify_double_entry("one-sided") is False
+
+    def test_double_entry_rejects_cross_currency_numeric_offset(self):
+        chain = LedgerChain()
+        chain.append(LedgerEntry(
+            id="debit-usd",
+            transaction_id="cross-currency",
+            account_id="account-a",
+            entry_type=EntryType.DEBIT,
+            amount=Decimal("10.00"),
+            currency="USD",
+            balance_before=Decimal("20.00"),
+            balance_after=Decimal("10.00"),
+        ))
+        chain.append(LedgerEntry(
+            id="credit-eur",
+            transaction_id="cross-currency",
+            account_id="account-b",
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("10.00"),
+            currency="EUR",
+            balance_before=Decimal("0.00"),
+            balance_after=Decimal("10.00"),
+        ))
+        assert chain.verify_double_entry("cross-currency") is False
+
+    def test_double_entry_accepts_balanced_legs_per_currency(self):
+        chain = LedgerChain()
+        chain.append(LedgerEntry(
+            id="debit-usd",
+            transaction_id="balanced",
+            account_id="account-a",
+            entry_type=EntryType.DEBIT,
+            amount=Decimal("10.00"),
+            currency="USD",
+            balance_before=Decimal("20.00"),
+            balance_after=Decimal("10.00"),
+        ))
+        chain.append(LedgerEntry(
+            id="credit-usd",
+            transaction_id="balanced",
+            account_id="account-b",
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("10.00"),
+            currency="USD",
+            balance_before=Decimal("0.00"),
+            balance_after=Decimal("10.00"),
+        ))
+        assert chain.verify_double_entry("balanced") is True
+
     def test_get_balance(self):
         chain = LedgerChain()
 
