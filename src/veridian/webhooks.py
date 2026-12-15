@@ -294,7 +294,7 @@ class WebhookDispatcher:
                     headers=headers,
                     method="POST",
                 )
-                with urlopen(req, timeout=self.config.timeout_seconds) as resp:  # nosec B310 \u2014 URL is operator-registered WebhookConfig.url, not user input
+                with opener.open(req, timeout=self.config.timeout_seconds) as resp:  # nosec B310 \u2014 URL is operator-registered WebhookConfig.url, not user input
                     status = resp.status
                 if 200 <= status < 300:
                     logger.info(
