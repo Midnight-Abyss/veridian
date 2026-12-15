@@ -140,22 +140,22 @@ class LedgerService:
             return debit_entry, credit_entry
 
     def get_balance(self, account_id: str) -> Decimal:
-        chain = self.get_chain(account_id)
-        return chain.get_account_balance(account_id)
+        with self._lock:
+            return self.get_chain(account_id).get_account_balance(account_id)
 
     def get_entries(self, account_id: str) -> list[LedgerEntry]:
-        chain = self.get_chain(account_id)
-        return chain.get_account_entries(account_id)
+        with self._lock:
+            return copy.deepcopy(self.get_chain(account_id).get_account_entries(account_id))
 
     def get_consistent_snapshot(self) -> dict:
         """Return a detached view of all chains under one service lock."""
         with self._lock:
             account_entries = {
-                account_id: tuple(copy.copy(entry) for entry in chain.entries)
+                account_id: tuple(copy.deepcopy(entry) for entry in chain.entries)
                 for account_id, chain in self._chains.items()
             }
             return {
-                "global_entries": tuple(copy.copy(entry) for entry in self._global_chain.entries),
+                "global_entries": tuple(copy.deepcopy(entry) for entry in self._global_chain.entries),
                 "account_entries": account_entries,
                 "global_integrity": self._global_chain.verify_integrity(),
                 "account_integrity": {key: chain.verify_integrity() for key, chain in self._chains.items()},
@@ -169,10 +169,12 @@ class LedgerService:
     def get_balance_for_tenant(self, account_id: str, tenant_id: str) -> Decimal:
         """Calculate a balance from entries belonging only to tenant_id."""
         tenant_id = self._require_tenant_id(tenant_id)
-        entries = (
-            entry for entry in self.get_chain(account_id).get_account_entries(account_id)
-            if entry.tenant_id == tenant_id
-        )
+        with self._lock:
+            entries = (
+                entry for entry in self.get_chain(account_id).get_account_entries(account_id)
+                if entry.tenant_id == tenant_id
+            )
+            entries = copy.deepcopy(list(entries))
         balance = Decimal("0.00")
         for entry in entries:
             if entry.entry_type == EntryType.CREDIT:
@@ -184,20 +186,22 @@ class LedgerService:
     def get_entries_for_tenant(self, account_id: str, tenant_id: str) -> list[LedgerEntry]:
         """List account ledger entries without crossing tenant boundaries."""
         tenant_id = self._require_tenant_id(tenant_id)
-        return [
-            entry for entry in self.get_chain(account_id).get_account_entries(account_id)
-            if entry.tenant_id == tenant_id
-        ]
+        with self._lock:
+            return copy.deepcopy([
+                entry for entry in self.get_chain(account_id).get_account_entries(account_id)
+                if entry.tenant_id == tenant_id
+            ])
 
     def get_transaction_entries_for_tenant(
         self, transaction_id: str, tenant_id: str
     ) -> list[LedgerEntry]:
         """Return transaction legs only when they belong to the requested tenant."""
         tenant_id = self._require_tenant_id(tenant_id)
-        return [
-            entry for entry in self._global_chain.get_entries_for_transaction(transaction_id)
-            if entry.tenant_id == tenant_id
-        ]
+        with self._lock:
+            return copy.deepcopy([
+                entry for entry in self._global_chain.get_entries_for_transaction(transaction_id)
+                if entry.tenant_id == tenant_id
+            ])
 
     def get_statement_for_tenant(
         self,
@@ -218,15 +222,18 @@ class LedgerService:
         return entries[-limit:]
 
     def get_transaction_entries(self, transaction_id: str) -> list[LedgerEntry]:
-        return self._global_chain.get_entries_for_transaction(transaction_id)
+        with self._lock:
+            return copy.deepcopy(self._global_chain.get_entries_for_transaction(transaction_id))
 
     def verify_integrity(self, account_id: str | None = None) -> bool:
-        if account_id:
-            return self.get_chain(account_id).verify_integrity()
-        return self._global_chain.verify_integrity()
+        with self._lock:
+            if account_id:
+                return self.get_chain(account_id).verify_integrity()
+            return self._global_chain.verify_integrity()
 
     def verify_double_entry(self, transaction_id: str) -> bool:
-        return self._global_chain.verify_double_entry(transaction_id)
+        with self._lock:
+            return self._global_chain.verify_double_entry(transaction_id)
 
     def get_statement(
         self,
