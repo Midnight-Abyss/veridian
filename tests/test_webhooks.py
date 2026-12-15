@@ -108,7 +108,7 @@ class TestWebhookConfiguration:
             {"events": set()},
             {"events": {"block", "delete"}},
             {"headers": {"Content-Length": "0"}},
-            {"headers": {"X-Test": "ok\\r\\nInjected: yes"}},
+            {"headers": {"X-Test": "ok\r\nInjected: yes"}},
         ],
     )
     def test_rejects_invalid_delivery_policy(self, kwargs):
