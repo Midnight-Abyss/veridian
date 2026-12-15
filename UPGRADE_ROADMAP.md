@@ -205,3 +205,9 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - Tenant identifiers are mandatory; statement limits are constrained to 1–500. Legacy unscoped methods remain for compatibility and must not be mounted in authenticated multi-tenant routes.
 - Added regression tests proving same-ID cross-tenant ledger entries and balances are isolated, plus missing-tenant and limit validation.
 - This is additive adapter hardening. It does not make the legacy global ledger APIs safe for external exposure, nor does it replace PostgreSQL repository/RLS enforcement.
+
+
+### CI correction — tenant-scoped ledger reads
+
+- The first validation pass identified a Ruff TC004 issue: Decimal was imported only under TYPE_CHECKING but the new tenant-scoped balance calculation instantiates it at runtime.
+- Moved Decimal to the runtime import section. No tenant filtering semantics changed; CI rerun is required.
