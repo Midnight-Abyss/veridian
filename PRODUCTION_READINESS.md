@@ -15,7 +15,7 @@
 
 ## Remaining Tier 4 gates
 1. Make the persistent transactional service the authoritative application path; the default service still uses in-memory state.
-2. Integrate the dispatcher into a managed worker lifecycle and real delivery adapter, including graceful drain, process crash/restart, receiver-side idempotency, delivery observability and operational dead-letter replay. The new dispatcher is a synchronous component, not yet a managed or production delivery service.
+2. Complete application/deployment wiring for the managed non-daemon polling worker. It now provides explicit start/stop/join lifecycle, bounded polling, explicit tenant provisioning, duplicate-tenant suppression and last-result/error visibility. Lifecycle tests and bounded/sanitized handler-error metadata passed exact-head CI run `49658394288`. Remaining gates include graceful drain under load, process restart orchestration, receiver-side idempotency, real delivery adapters, delivery observability and operational dead-letter replay. The worker is a managed component, not yet a deployed production delivery service.
 3. Add DNS/IP-aware egress policy for webhook destinations and prevent DNS rebinding/redirect-based access to internal networks.
 4. Complete persistent reversal support, scheduled withdrawal-limit resets and operational recovery semantics.
 5. Complete the general-ledger model, including external clearing, fee revenue, interest expense and trial-balance reconciliation.
