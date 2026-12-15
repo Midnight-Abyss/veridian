@@ -9,6 +9,7 @@ from veridian.banking.services.account_service import AccountService
 from veridian.banking.services.customer_service import CustomerService
 from veridian.banking.services.ledger_service import LedgerService
 from veridian.banking.services.transaction_service import TransactionService
+from veridian.banking.transaction import InvalidTransactionError
 from veridian.banking.account import InsufficientFundsError
 
 
@@ -103,5 +104,5 @@ def test_reversal_cannot_be_applied_twice(banking):
     deposit = _deposit(transactions, source, "deposit-once", "10.00")
     transactions.reverse_transaction(deposit.id, "reverse-once")
 
-    with pytest.raises(Exception, match="cannot be reversed"):
+    with pytest.raises(InvalidTransactionError, match="cannot be reversed"):
         transactions.reverse_transaction(deposit.id, "reverse-twice")
