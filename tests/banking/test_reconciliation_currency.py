@@ -70,3 +70,19 @@ def test_global_reconciliation_detects_account_currency_tampering(services, fund
         and discrepancy["account_id"] == account.id
         for discrepancy in result.discrepancies
     )
+
+
+
+def test_global_reconciliation_detects_account_chain_tampering(services, funded_account):
+    _, _, ledger, _, engine = services
+    account, _ = funded_account
+    ledger.get_chain(account.id).entries[0].currency = "EUR"
+
+    result = engine.reconcile_all()
+
+    assert result.is_balanced is False
+    assert any(
+        discrepancy["type"] == "account_chain_integrity_failure"
+        and discrepancy["account_id"] == account.id
+        for discrepancy in result.discrepancies
+    )
