@@ -1106,7 +1106,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
                 self._rows = []
 
                 if normalized.startswith("SELECT version_num FROM alembic_version"):
-                    self._rows = [("012_tenant_bound_foreign_keys",)]
+                    self._rows = [("013_banking_transactional_outbox",)]
                     return
                 if normalized.startswith("SELECT set_config('veridian.tenant_id'"):
                     return
@@ -1242,7 +1242,7 @@ class RepositoryBehaviorTests(unittest.TestCase):
                 self._rows = []
 
                 if normalized.startswith("SELECT version_num FROM alembic_version"):
-                    self._rows = [("012_tenant_bound_foreign_keys",)]
+                    self._rows = [("013_banking_transactional_outbox",)]
                     return
                 if normalized.startswith("SELECT set_config('veridian.tenant_id'"):
                     return
