@@ -63,7 +63,7 @@ def test_persistent_server_requires_strong_secret_and_explicit_tenants() -> None
 def test_persistent_server_builds_only_persistent_routes() -> None:
     app, uow, config = build_persistent_banking_runtime(_env(), unit_of_work_factory=FakeUnitOfWork)
     assert uow.created is False
-    assert uow.verified_revision == "012_tenant_bound_foreign_keys"
+    assert uow.verified_revision == "013_banking_transactional_outbox"
     assert config.allowed_tenants == ("tenant-a", "tenant-b")
     assert app.docs_url is None
     assert set(app.openapi()["paths"]) == {
