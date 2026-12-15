@@ -44,6 +44,18 @@ class ReconciliationEngine:
         self._account_service = account_service
         self._transaction_service = transaction_service
 
+    @staticmethod
+    def _balance_from_entries(entries, account_id: str) -> Decimal:
+        balance = Decimal("0.00")
+        for entry in entries:
+            if entry.account_id != account_id:
+                continue
+            if entry.entry_type == EntryType.CREDIT:
+                balance += entry.amount
+            elif entry.entry_type == EntryType.DEBIT:
+                balance -= entry.amount
+        return balance
+
     def reconcile_all(self) -> ReconciliationResult:
         """Reconcile account balances and chain integrity without netting currencies.
 
@@ -52,7 +64,8 @@ class ReconciliationEngine:
         Therefore aggregate debit/credit equality is not a valid global invariant.
         """
         result = ReconciliationResult()
-        entries = self._ledger_service.global_chain.entries
+        snapshot = self._ledger_service.get_consistent_snapshot()
+        entries = snapshot["global_entries"]
         result.ledger_entries_count = len(entries)
 
         currency_totals: dict[str, dict[str, Decimal]] = {}
@@ -79,7 +92,7 @@ class ReconciliationEngine:
             for currency, totals in sorted(currency_totals.items())
         }
 
-        if not self._ledger_service.verify_integrity():
+        if not snapshot["global_integrity"]:
             result.is_balanced = False
             result.discrepancies.append({"type": "global_chain_integrity_failure"})
 
@@ -93,9 +106,7 @@ class ReconciliationEngine:
                 )
                 continue
 
-            account_entries = [
-                entry for entry in entries if entry.account_id == account_id
-            ]
+            account_entries = snapshot["account_entries"].get(account_id, ())
             invalid_currency_entries = [
                 entry.id for entry in account_entries
                 if entry.currency != account.currency
@@ -110,13 +121,13 @@ class ReconciliationEngine:
                     }
                 )
 
-            if not self._ledger_service.verify_integrity(account_id):
+            if not snapshot["account_integrity"].get(account_id, False):
                 result.is_balanced = False
                 result.discrepancies.append(
                     {"type": "account_chain_integrity_failure", "account_id": account_id}
                 )
 
-            ledger_balance = self._ledger_service.get_balance(account_id)
+            ledger_balance = self._balance_from_entries(account_entries, account_id)
             difference = ledger_balance - account.balance
             result.account_balances[account_id] = {
                 "currency": account.currency,
@@ -153,7 +164,9 @@ class ReconciliationEngine:
             )
             return result
 
-        ledger_balance = self._ledger_service.get_balance(account_id)
+        snapshot = self._ledger_service.get_consistent_snapshot()
+        entries = snapshot["account_entries"].get(account_id, ())
+        ledger_balance = self._balance_from_entries(entries, account_id)
         account_balance = account.balance
 
         result.account_balances[account_id] = {
@@ -174,7 +187,6 @@ class ReconciliationEngine:
                 }
             )
 
-        entries = self._ledger_service.get_entries(account_id)
         result.ledger_entries_count = len(entries)
 
         for entry in entries:
@@ -185,7 +197,7 @@ class ReconciliationEngine:
 
         result.difference = result.total_credits - result.total_debits
 
-        chain_integrity = self._ledger_service.verify_integrity(account_id)
+        chain_integrity = snapshot["account_integrity"].get(account_id, False)
         if not chain_integrity:
             result.is_balanced = False
             result.discrepancies.append(
@@ -203,7 +215,7 @@ class ReconciliationEngine:
     def find_orphaned_entries(self) -> list[dict]:
         orphaned = []
 
-        for entry in self._ledger_service.global_chain.entries:
+        for entry in self._ledger_service.get_consistent_snapshot()["global_entries"]:
             try:
                 self._transaction_service.get_transaction(entry.transaction_id)
             except Exception:
