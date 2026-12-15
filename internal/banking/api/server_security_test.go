@@ -322,3 +322,39 @@ func TestDecodeSingleJSONRejectsTrailingValuesAndGarbage(t *testing.T) {
 		})
 	}
 }
+
+
+func TestDecodeSingleJSONRejectsDuplicateKeysAtEveryObjectDepth(t *testing.T) {
+	for _, body := range []string{
+		`{"amount":10,"amount":20}`,
+		`{"outer":{"value":1,"value":2}}`,
+		`{"items":[{"id":"a","id":"b"}]}`,
+	} {
+		t.Run(body, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			var decoded map[string]interface{}
+			if err := decodeSingleJSON(request, &decoded); err == nil {
+				t.Fatal("duplicate object keys must be rejected")
+			}
+		})
+	}
+}
+
+func TestDecodeSingleJSONBoundsNestingTokensAndBodyBytes(t *testing.T) {
+	deep := strings.Repeat("[", maxJSONNestingDepth+1) + "0" + strings.Repeat("]", maxJSONNestingDepth+1)
+	manyTokens := "[" + strings.Repeat("0,", maxJSONTokens/2) + "0]"
+	oversized := strings.Repeat(" ", int(maxRequestBodyBytes)+1)
+	for name, body := range map[string]string{
+		"deep nesting": deep,
+		"token count": manyTokens,
+		"body bytes": oversized,
+	} {
+		t.Run(name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+			var decoded interface{}
+			if err := decodeSingleJSON(request, &decoded); err == nil {
+				t.Fatal("over-budget JSON must be rejected")
+			}
+		})
+	}
+}
