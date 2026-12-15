@@ -53,6 +53,26 @@ def test_postgres_rls_filters_rows_even_without_repository_tenant_predicates(uow
         ).all()
     assert rows == [(customer_a, tenant_a)]
 
+    # SET LOCAL must be cleared when the transaction ends and the pooled
+    # connection is returned; a later context-free borrower sees no rows.
+    with uow._engine.connect() as connection:
+        assert connection.execute(text("SELECT id FROM customers WHERE id = :id"), {"id": customer_a}).all() == []
+
+
+def test_rls_is_enabled_and_forced_on_every_tenant_owned_banking_table(uow: UnitOfWork) -> None:
+    expected = {"customers", "accounts", "transactions", "ledger_entries"}
+    with uow._engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity "
+                "FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = current_schema() AND c.relname = ANY(:tables)"
+            ),
+            {"tables": list(expected)},
+        ).all()
+    assert {row[0] for row in rows} == expected
+    assert all(row[1] and row[2] for row in rows)
+
 
 def test_postgres_rls_rejects_cross_tenant_writes(uow: UnitOfWork) -> None:
     suffix = uuid.uuid4().hex
