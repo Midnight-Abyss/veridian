@@ -1158,10 +1158,6 @@ class RepositoryBehaviorTests(unittest.TestCase):
                 rows, self._rows = self._rows, []
                 return rows
 
-            def fetchall(self):
-                rows, self._rows = self._rows, []
-                return rows
-
         class FakeConnection:
             def __init__(self, state: FakePostgresState) -> None:
                 self.state = state
@@ -1277,6 +1273,10 @@ class RepositoryBehaviorTests(unittest.TestCase):
 
             def fetchone(self):
                 return None if not self._rows else self._rows.pop(0)
+
+            def fetchall(self):
+                rows, self._rows = self._rows, []
+                return rows
 
         class FakeConnection:
             def __init__(self, state: FakePostgresState) -> None:
