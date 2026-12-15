@@ -27,17 +27,9 @@ def repo():
 
     r = PostgresDecisionRepository(DB_URL)
     yield r
-    # Cleanup tables after tests
-    try:
-        import psycopg
-
-        with psycopg.connect(DB_URL) as conn:
-            with conn.cursor() as cur:
-                cur.execute("DROP TABLE IF EXISTS audit_events")
-                cur.execute("DROP TABLE IF EXISTS decisions")
-            conn.commit()
-    except Exception:
-        pass
+    # These tables are Alembic-managed. Never drop migration-owned tables
+    # from a test fixture; the CI database is disposable and migrations own
+    # their lifecycle.
 
 
 SAMPLE_REQUEST = {
