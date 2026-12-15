@@ -39,16 +39,18 @@ class UnitOfWork:
     def begin(self, tenant_id: str | None = None) -> Generator[UnitOfWork, None, None]:
         if self._session_context.get() is not None:
             raise RuntimeError("Nested Unit of Work contexts are not supported")
+        postgres_tenant_id: str | None = None
         if self._engine.dialect.name == "postgresql":
             if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
                 raise ValueError("A valid tenant_id is required for PostgreSQL banking transactions")
+            postgres_tenant_id = tenant_id.strip()
         session = self._session_factory()
         token = self._session_context.set(session)
         try:
-            if self._engine.dialect.name == "postgresql":
+            if postgres_tenant_id is not None:
                 session.execute(
                     text("SELECT set_config('veridian.tenant_id', :tenant_id, true)"),
-                    {"tenant_id": tenant_id.strip()},
+                    {"tenant_id": postgres_tenant_id},
                 )
             yield self
             session.commit()
