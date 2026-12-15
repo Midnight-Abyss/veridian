@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import ipaddress
 import logging
 import os
 import re
@@ -633,8 +634,14 @@ def make_bank_handler(state: BankState):  # noqa: C901
 # ─── Build & Main ─────────────────────────────────────────────────────────────
 
 
-def build_server(host: str = "0.0.0.0", port: int = 8080) -> tuple[ThreadingHTTPServer, BankState, dict]:
-    """Build server, seed demo data, return (server, state, seed_info)."""
+def build_server(host: str = "127.0.0.1", port: int = 8080) -> tuple[ThreadingHTTPServer, BankState, dict]:
+    """Build the demo server on loopback only; it has no remote auth boundary."""
+    try:
+        bind_address = ipaddress.ip_address(host)
+    except ValueError as exc:
+        raise ValueError("Demo bank server must bind to a loopback IP address") from exc
+    if not bind_address.is_loopback:
+        raise ValueError("Demo bank server must bind to a loopback IP address")
     state = BankState()
     seed_info = seed_demo_data(state)
 
