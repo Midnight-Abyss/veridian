@@ -65,7 +65,9 @@ class Transaction:
             raise InvalidTransactionError(f"Transaction {self.id} is in status {self.status.value}, expected completed")
 
     def _assert_reversible(self) -> None:
-        if self.status not in (TransactionStatus.COMPLETED, TransactionStatus.FLAGGED_FRAUD):
+        # Fraud-flagged and review-pending transactions have not posted ledger
+        # effects. Reversing them would create an unbacked compensating debit.
+        if self.status != TransactionStatus.COMPLETED:
             raise InvalidTransactionError(f"Transaction {self.id} in status {self.status.value} cannot be reversed")
 
     def validate(self) -> None:
