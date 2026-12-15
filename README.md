@@ -44,9 +44,11 @@ A separate opt-in adapter, `src/veridian/banking/api/persistent_routes.py`, now 
 
 The standalone FastAPI banking router in `src/veridian/banking/api/routes.py` is **not mounted** by the decisioning ASGI application. Its current handlers use a mutable process-global service registry and do not enforce JWT authentication, route scopes, or tenant authorization. Do not mount or expose this router until authenticated tenant context is propagated through every handler and all reads and writes use tenant-scoped durable services. The separate `veridian-server` banking demo also remains an in-memory application and must not be treated as durable financial infrastructure.
 
-### Compliance Framework
+### Standards mapping (not a compliance attestation)
 
-| Standard | Implementation |
+The following table records design areas mapped to standards terminology. It is not evidence of certification, a completed control assessment, or compliance with the listed frameworks. Control effectiveness, scope, operating evidence and independent assessment remain unverified.
+
+| Reference framework | Prototype areas mapped |
 |----------|---------------|
 | ISO 27001 | RBAC, encryption (AES-256-GCM), audit logging, security policies |
 | PCI DSS | PAN masking, CVV never stored, card data encryption, key rotation |
