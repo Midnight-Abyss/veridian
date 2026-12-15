@@ -60,3 +60,47 @@ def test_tenant_scoped_transaction_list_bounds_limit(limit):
     service = TransactionService(AccountService(), LedgerService())
     with pytest.raises(ValueError, match="between 1 and 500"):
         service.list_transactions_for_tenant("account", "tenant-a", limit=limit)
+
+
+def test_concurrent_duplicate_idempotency_key_creates_only_one_transaction(monkeypatch):
+    import threading
+
+    from veridian.banking.transaction import IdempotencyConflictError, Transaction
+
+    customers = CustomerService()
+    accounts = AccountService()
+    service = TransactionService(accounts, LedgerService())
+    account = _account(customers, accounts, "tenant-a", "concurrent")
+    validation_barrier = threading.Barrier(2)
+    original_validate = Transaction.validate
+
+    def synchronized_validate(transaction):
+        original_validate(transaction)
+        validation_barrier.wait(timeout=5)
+
+    monkeypatch.setattr(Transaction, "validate", synchronized_validate)
+    outcomes = []
+    errors = []
+
+    def create():
+        try:
+            outcomes.append(service.create_transaction(
+                TransactionType.DEPOSIT,
+                Decimal("10.00"),
+                "shared-idempotency-key",
+                dest_account_id=account.id,
+            ))
+        except Exception as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=create) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert all(not thread.is_alive() for thread in threads)
+    assert len(outcomes) == 1
+    assert len(errors) == 1
+    assert isinstance(errors[0], IdempotencyConflictError)
+    assert service.total_transactions == 1
