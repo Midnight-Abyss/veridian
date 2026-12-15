@@ -180,3 +180,11 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - The legacy in-memory demo banking server now binds to 127.0.0.1 by default and rejects non-loopback or ambiguous bind addresses. This prevents accidental LAN/WAN exposure of demo endpoints that use static demo PINs and do not implement a complete remote authorization boundary.
 - Added regression coverage for loopback default and rejection of wildcard, external, hostname and IPv6 bind inputs.
 - This is containment, not production authentication. The demo server remains an in-memory demonstration service; use the separate persistent banking runtime for tenant-authorized API validation. Wildcard CORS and demo credentials remain unsuitable for production even on a loopback-bound service.
+
+
+## Implementation update — 2026-12-15 (legacy demo request-body bounds)
+
+- The loopback-only in-memory demo server now rejects malformed, negative, oversized and overlong Content-Length values before reading request bodies.
+- JSON request bodies are capped at 64 KiB; short reads are rejected, and malformed framing closes the connection to avoid treating unread body bytes as a subsequent request.
+- Added regressions for invalid/oversized lengths, bounded valid JSON and truncated bodies.
+- This is resource/framing hardening for the demo endpoint only. It does not add remote authentication, remove wildcard CORS, or make the in-memory server suitable for production.
