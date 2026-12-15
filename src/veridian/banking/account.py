@@ -18,6 +18,12 @@ class InsufficientFundsError(AccountError):
     pass
 
 
+class DailyWithdrawalLimitError(InsufficientFundsError):
+    """Raised when a debit would exceed the account's configured daily limit."""
+
+    pass
+
+
 class AccountFrozenError(AccountError):
     pass
 
@@ -86,6 +92,11 @@ class Account:
     def debit(self, amount: Decimal) -> None:
         self._assert_active()
         self._validate_amount(amount)
+        if self.daily_withdrawn > self.daily_withdrawal_limit or amount > self.daily_withdrawal_limit - self.daily_withdrawn:
+            raise DailyWithdrawalLimitError(
+                f"Daily withdrawal limit exceeded: limit {self.daily_withdrawal_limit}, "
+                f"already withdrawn {self.daily_withdrawn}, requested {amount}"
+            )
         if not self.can_debit(amount):
             raise InsufficientFundsError(f"Insufficient funds: available {self.balance + self.overdraft_limit}, requested {amount}")
         self.balance -= amount
