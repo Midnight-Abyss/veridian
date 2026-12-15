@@ -165,3 +165,11 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - The connection check uses psycopg, confirms the active backend session is encrypted, and accepts TLS 1.2/1.3 only. Output is limited to protocol and cipher; the DSN and credentials are not logged.
 - Unit tests cover DSN normalization, weak/duplicate SSL modes, and symlink CA rejection.
 - This is a host-side preflight, not evidence of a live database connection in this environment. Backup/restore, failover, monitoring and actual deployment qualification remain open.
+
+
+## Implementation update — 2026-12-15 (tenant selector substitution regression)
+
+- Added persistent banking API regression coverage proving that a valid tenant-A JWT cannot select tenant B by changing only the `X-Tenant-Id` header.
+- Added explicit coverage for a missing tenant selector.
+- The current route already rejects both conditions through its JWT tenant-membership check and required-header validation; this change locks those behaviors into API-level tests.
+- Repository/domain tenant isolation tests remain separate and continue to cover cross-tenant account, transaction, ledger and reversal references.
