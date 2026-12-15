@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from ..enums import EntryType
@@ -10,7 +11,6 @@ from ..ledger import DoubleEntryViolationError, LedgerChain, LedgerEntry
 
 if TYPE_CHECKING:
     from datetime import datetime
-    from decimal import Decimal
 
 
 class LedgerService:
