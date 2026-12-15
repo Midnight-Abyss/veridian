@@ -6,18 +6,19 @@
 ## What is established
 - Python and Go banking paths have debit-limit and numeric-boundary checks, tenant-bound foreign keys, double-entry balance checks, ledger-chain integrity checks and regression coverage for rollback/concurrency.
 - PostgreSQL integration tests exercise tenant isolation and the restricted runtime role.
-- In-memory event delivery rejects queue saturation explicitly, drains accepted events on close, and returns defensive history copies.
-- Webhook configuration now requires HTTPS, rejects URL credentials/fragments and malformed ports, bounds timeout/retry/backoff/concurrency, restricts event filters, and rejects reserved or CRLF-injected headers.
-- Webhook redirects are disabled; logs no longer include full endpoint URLs or raw exception messages. Async dispatch snapshots mutable event lists, caps in-flight workers and rejects overload explicitly; registry mutation/notification is lock-protected.
-- Exact-head CI run `49643607538` passed: Python `692 passed, 29 skipped`, coverage `81.70%`; Go banking and PostgreSQL integration jobs also passed.
-- Assessed source revision: `b3ff24e954f2b9b5ece95b62c2d624817e4617bf`.
+- The persistent transfer path writes account balances, transaction state, both ledger legs and a tenant-scoped `transfer.completed` outbox event in one database transaction.
+- The outbox has tenant-scoped deduplication, forced PostgreSQL RLS, bounded `SKIP LOCKED` lease claims, ownership-checked acknowledgements, retry scheduling and dead-letter state.
+- Webhook configuration requires HTTPS, rejects URL credentials/fragments and malformed ports, bounds timeout/retry/backoff/concurrency, restricts event filters, rejects reserved or CRLF-injected headers, and disables redirects. Logs omit full endpoint URLs and raw exception messages.
+- Exact-head CI run `49647658329` passed: Python `699 passed, 30 skipped`, coverage `81.79%`; Go banking and PostgreSQL integration jobs also passed. Ruff, Bandit, mypy, repository checks, deterministic vectors, auditability, chaos smoke and red-team guardrail checks passed.
+- Assessed source revision: `46a07f8ef46d68bf7dddcbb4490568a6b63f0341`.
 
 ## Remaining Tier 4 gates
 1. Make the persistent transactional service the authoritative application path; the default service still uses in-memory state.
-2. Replace daemon-thread webhook delivery with a durable transactional outbox, managed worker lifecycle, idempotent delivery, retry/dead-letter operations and DNS/IP-aware egress policy. Current concurrency bounds are in-process backpressure, not durable delivery.
-3. Complete persistent reversal support, scheduled withdrawal-limit resets and operational recovery semantics.
-4. Complete the general-ledger model, including external clearing, fee revenue, interest expense and trial-balance reconciliation.
-5. Add deployment/rollback, backup/restore, key rotation, production observability, incident response and independent security review.
+2. Add a managed outbox worker lifecycle and real delivery adapter, including graceful drain, crash/restart validation, receiver idempotency, delivery observability and operational dead-letter replay. The current implementation is durable event storage and lease primitives, not an end-to-end delivery service.
+3. Add DNS/IP-aware egress policy for webhook destinations and prevent DNS rebinding/redirect-based access to internal networks.
+4. Complete persistent reversal support, scheduled withdrawal-limit resets and operational recovery semantics.
+5. Complete the general-ledger model, including external clearing, fee revenue, interest expense and trial-balance reconciliation.
+6. Add deployment/rollback, backup/restore, key rotation, production observability, incident response and independent security review.
 
 ## Release boundary
-A green CI run and internally balanced ledger chains do not establish a complete bank ledger or operational banking readiness. Reconciliation coverage, durable delivery and production service-path integration remain release gates.
+A green CI run and internally balanced ledger chains do not establish a complete bank ledger or operational banking readiness. Durable delivery and production service-path integration remain release gates.
