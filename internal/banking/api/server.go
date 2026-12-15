@@ -29,21 +29,93 @@ func requestBodyLimitMiddleware(next http.Handler) http.Handler {
 	return http.MaxBytesHandler(next, maxRequestBodyBytes)
 }
 
-// decodeSingleJSON rejects concatenated JSON values and non-whitespace trailing
-// bytes. A request body is one command, never a stream of commands.
-func decodeSingleJSON(r *http.Request, destination interface{}) error {
-	decoder := json.NewDecoder(r.Body)
-	if err := decoder.Decode(destination); err != nil {
+const maxJSONNestingDepth = 64
+const maxJSONTokens = 100000
+
+func scanJSONValue(decoder *json.Decoder, depth int, tokenCount *int) error {
+	if depth > maxJSONNestingDepth {
+		return errors.New("request JSON exceeds the nesting limit")
+	}
+	token, err := decoder.Token()
+	if err != nil {
 		return err
 	}
-	var trailing interface{}
-	if err := decoder.Decode(&trailing); err != io.EOF {
+	*tokenCount++
+	if *tokenCount > maxJSONTokens {
+		return errors.New("request JSON exceeds the token limit")
+	}
+	delimiter, isDelimiter := token.(json.Delim)
+	if !isDelimiter {
+		return nil
+	}
+	switch delimiter {
+	case '{':
+		seen := make(map[string]struct{})
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			*tokenCount++
+			if *tokenCount > maxJSONTokens {
+				return errors.New("request JSON exceeds the token limit")
+			}
+			key, ok := keyToken.(string)
+			if !ok {
+				return errors.New("request JSON object key is not a string")
+			}
+			if _, duplicate := seen[key]; duplicate {
+				return errors.New("request JSON contains a duplicate object key")
+			}
+			seen[key] = struct{}{}
+			if err := scanJSONValue(decoder, depth+1, tokenCount); err != nil {
+				return err
+			}
+		}
+		closing, err := decoder.Token()
+		if err != nil || closing != json.Delim('}') {
+			return errors.New("request JSON object is malformed")
+		}
+	case '[':
+		for decoder.More() {
+			if err := scanJSONValue(decoder, depth+1, tokenCount); err != nil {
+				return err
+			}
+		}
+		closing, err := decoder.Token()
+		if err != nil || closing != json.Delim(']') {
+			return errors.New("request JSON array is malformed")
+		}
+	default:
+		return errors.New("request JSON contains an unexpected delimiter")
+	}
+	return nil
+}
+
+// decodeSingleJSON bounds and validates the complete request before decoding it
+// into the endpoint's typed request structure. Duplicate keys are rejected so
+// downstream components cannot disagree about which value was authoritative.
+func decodeSingleJSON(r *http.Request, destination interface{}) error {
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxRequestBodyBytes+1))
+	if err != nil {
+		return err
+	}
+	if int64(len(body)) > maxRequestBodyBytes {
+		return errors.New("request body exceeds the size limit")
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(body)))
+	decoder.UseNumber()
+	tokenCount := 0
+	if err := scanJSONValue(decoder, 0, &tokenCount); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); err != io.EOF {
 		if err == nil {
 			return errors.New("request body must contain exactly one JSON value")
 		}
 		return err
 	}
-	return nil
+	return json.Unmarshal(body, destination)
 }
 
 type rateWindow struct {
