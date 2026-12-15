@@ -80,6 +80,8 @@ class Transaction:
                 raise InvalidTransactionError("Source account required for this transaction type")
             if not self.dest_account_id:
                 raise InvalidTransactionError("Destination account required for this transaction type")
+            if self.source_account_id == self.dest_account_id:
+                raise InvalidTransactionError("Source and destination accounts must be different")
         if self.type in (TransactionType.DEPOSIT, TransactionType.WIRE_IN, TransactionType.ACH_CREDIT) and not self.dest_account_id:
             raise InvalidTransactionError("Destination account required for this transaction type")
         if self.type in (TransactionType.WITHDRAWAL,) and not self.source_account_id:
