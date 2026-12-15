@@ -53,6 +53,7 @@ class LedgerService:
             description=description,
             metadata=metadata or {},
             tenant_id=tenant_id,
+            hash_version=2,
         )
 
         # Account chains and the global chain have different predecessor hashes.
