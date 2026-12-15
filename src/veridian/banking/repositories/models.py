@@ -183,6 +183,7 @@ class LedgerEntryModel(Base):
     )
     hash: Mapped[str] = mapped_column(String(64), nullable=False)
     previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    hash_version: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1, server_default="1")
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
     extra_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSON, nullable=True)
 
