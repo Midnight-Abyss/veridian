@@ -26,9 +26,14 @@ class TransactionService:
         self._global_lock = threading.Lock()
 
     def _get_lock(self, key: str) -> threading.Lock:
-        if key not in self._locks:
-            self._locks[key] = threading.Lock()
-        return self._locks[key]
+        # Lock creation must be atomic: two threads that both observe a missing
+        # key must not receive different locks for the same account.
+        with self._global_lock:
+            lock = self._locks.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                self._locks[key] = lock
+            return lock
 
     def get_transaction(self, transaction_id: str) -> Transaction:
         if transaction_id not in self._transactions:
