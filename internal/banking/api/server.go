@@ -21,6 +21,7 @@ import (
 // maxRequestBodyBytes limits inbound API payloads to 1 MiB. Banking endpoints
 // accept small JSON commands, not bulk uploads.
 const maxRequestBodyBytes int64 = 1 << 20
+const maxRateWindowEntries = 10000
 
 func requestBodyLimitMiddleware(next http.Handler) http.Handler {
 	return http.MaxBytesHandler(next, maxRequestBodyBytes)
@@ -488,7 +489,20 @@ func (s *Server) rateLimitMiddleware(next http.Handler) http.Handler {
 		}
 
 		s.rateMu.Lock()
-		window := s.rateWindows[ip]
+		window, exists := s.rateWindows[ip]
+		if !exists && len(s.rateWindows) >= maxRateWindowEntries {
+			for key, entry := range s.rateWindows {
+				if now.Sub(entry.started) >= time.Minute {
+					delete(s.rateWindows, key)
+				}
+			}
+			if len(s.rateWindows) >= maxRateWindowEntries {
+				s.rateMu.Unlock()
+				writeError(w, http.StatusServiceUnavailable, "rate limiter capacity reached")
+				return
+			}
+		}
+		window = s.rateWindows[ip]
 		if window.started.IsZero() || now.Sub(window.started) >= time.Minute {
 			window = rateWindow{started: now, count: 0}
 		}
@@ -501,13 +515,6 @@ func (s *Server) rateLimitMiddleware(next http.Handler) http.Handler {
 		}
 		window.count++
 		s.rateWindows[ip] = window
-		if len(s.rateWindows) > 10000 {
-			for key, entry := range s.rateWindows {
-				if now.Sub(entry.started) >= time.Minute {
-					delete(s.rateWindows, key)
-				}
-			}
-		}
 		s.rateMu.Unlock()
 
 		next.ServeHTTP(w, r)
