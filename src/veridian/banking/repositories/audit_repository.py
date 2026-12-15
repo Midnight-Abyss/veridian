@@ -182,6 +182,7 @@ class AuditRepository:
                 values = {
                     "id": entry.id,
                     "previous_hash": entry.previous_hash,
+                    "tenant_id": entry.tenant_id,
                     "entity_type": entry.entity_type,
                     "entity_id": entry.entity_id,
                     "action": entry.action,
