@@ -60,7 +60,7 @@ def test_postgres_rls_filters_rows_even_without_repository_tenant_predicates(uow
 
 
 def test_rls_is_enabled_and_forced_on_every_tenant_owned_banking_table(uow: UnitOfWork) -> None:
-    expected = {"customers", "accounts", "transactions", "ledger_entries", "disputes", "audit_logs", "audit_events"}
+    expected = {"customers", "accounts", "transactions", "ledger_entries", "disputes", "audit_logs", "audit_events", "banking_outbox"}
     with uow._engine.connect() as connection:
         rows = connection.execute(
             text(
@@ -353,3 +353,38 @@ def test_postgres_decision_repository_sets_audit_rls_context() -> None:
         )
     finally:
         repository.close()
+
+
+
+def test_outbox_rls_rejects_cross_tenant_writes_and_hides_other_tenants(uow: UnitOfWork) -> None:
+    from datetime import datetime, timezone
+
+    tenant_a, tenant_b = f"outbox-a-{uuid.uuid4().hex}", f"outbox-b-{uuid.uuid4().hex}"
+    event_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+
+    with pytest.raises(DBAPIError):
+        with uow.begin(tenant_id=tenant_a) as active:
+            active.session.execute(
+                text(
+                    "INSERT INTO banking_outbox "
+                    "(id, tenant_id, dedupe_key, event_type, aggregate_id, payload, available_at, created_at) "
+                    "VALUES (:id, :tenant_id, :dedupe_key, 'transfer.completed', :aggregate_id, "
+                    "'{}'::jsonb, :available_at, :created_at)"
+                ),
+                {
+                    "id": event_id,
+                    "tenant_id": tenant_b,
+                    "dedupe_key": f"transfer:{event_id}",
+                    "aggregate_id": event_id,
+                    "available_at": now,
+                    "created_at": now,
+                },
+            )
+
+    with uow.begin(tenant_id=tenant_a) as active:
+        rows = active.session.execute(
+            text("SELECT id FROM banking_outbox WHERE tenant_id = :tenant"),
+            {"tenant": tenant_b},
+        ).all()
+    assert rows == []
