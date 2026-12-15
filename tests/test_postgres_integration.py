@@ -272,7 +272,8 @@ def test_postgres_outbox_dispatcher_commits_delivery_with_tenant_context():
     destination_id = str(uuid.uuid4())
     account_base = str(uuid.uuid4().int % 10**10).zfill(10)
 
-    uow = UnitOfWork(DB_URL)
+    sqlalchemy_url = DB_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+    uow = UnitOfWork(sqlalchemy_url)
     service = PersistentBankingService(uow)
     try:
         service.save_customer(Customer(
