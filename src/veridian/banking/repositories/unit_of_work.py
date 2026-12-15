@@ -113,6 +113,17 @@ class UnitOfWork:
         if not inspect(self._engine).has_table("alembic_version"):
             raise RuntimeError("Database migrations are missing; apply Alembic migrations before startup")
         with self._engine.connect() as connection:
+            if self._engine.dialect.name == "postgresql":
+                role_flags = connection.execute(
+                    text(
+                        "SELECT rolsuper, rolbypassrls FROM pg_roles "
+                        "WHERE rolname = current_user"
+                    )
+                ).one_or_none()
+                if role_flags is None or bool(role_flags[0]) or bool(role_flags[1]):
+                    raise RuntimeError(
+                        "Persistent banking database role must not be SUPERUSER or BYPASSRLS"
+                    )
             revisions = connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
         if revisions != [expected_revision]:
             raise RuntimeError(
