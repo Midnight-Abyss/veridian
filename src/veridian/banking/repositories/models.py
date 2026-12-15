@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     SmallInteger,
@@ -28,7 +29,10 @@ class Base(DeclarativeBase):
 
 class CustomerModel(Base):
     __tablename__ = "customers"
-    __table_args__ = (UniqueConstraint("tenant_id", "email", name="uq_customers_tenant_email"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "email", name="uq_customers_tenant_email"),
+        UniqueConstraint("tenant_id", "id", name="uq_customers_tenant_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy", index=True)
@@ -67,6 +71,11 @@ class AccountModel(Base):
     __tablename__ = "accounts"
     __table_args__ = (
         Index("idx_accounts_tenant_customer", "tenant_id", "customer_id"),
+        UniqueConstraint("tenant_id", "id", name="uq_accounts_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "customer_id"], ["customers.tenant_id", "customers.id"],
+            name="fk_accounts_tenant_customer",
+        ),
         Index("idx_accounts_customer", "customer_id"),
         Index("idx_accounts_status", "status"),
         Index("idx_accounts_number", "account_number"),
@@ -74,7 +83,7 @@ class AccountModel(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy", index=True)
-    customer_id: Mapped[str] = mapped_column(String(36), ForeignKey("customers.id"), nullable=False)
+    customer_id: Mapped[str] = mapped_column(String(36), nullable=False)
     account_number: Mapped[str] = mapped_column(String(10), nullable=False, unique=True)
     type: Mapped[str] = mapped_column(String(50), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending_kyc")
@@ -113,6 +122,19 @@ class TransactionModel(Base):
     __tablename__ = "transactions"
     __table_args__ = (
         Index("idx_transactions_tenant_created", "tenant_id", "created_at"),
+        UniqueConstraint("tenant_id", "id", name="uq_transactions_tenant_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_account_id"], ["accounts.tenant_id", "accounts.id"],
+            name="fk_transactions_tenant_source_account",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "dest_account_id"], ["accounts.tenant_id", "accounts.id"],
+            name="fk_transactions_tenant_dest_account",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "reversal_transaction_id"], ["transactions.tenant_id", "transactions.id"],
+            name="fk_transactions_tenant_reversal",
+        ),
         Index("idx_transactions_source", "source_account_id"),
         Index("idx_transactions_dest", "dest_account_id"),
         Index("idx_transactions_status", "status"),
@@ -125,8 +147,8 @@ class TransactionModel(Base):
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
     type: Mapped[str] = mapped_column(String(50), nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="pending")
-    source_account_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("accounts.id"), nullable=True)
-    dest_account_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("accounts.id"), nullable=True)
+    source_account_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    dest_account_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     amount: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
     description: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -146,9 +168,7 @@ class TransactionModel(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     failed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     reversed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    reversal_transaction_id: Mapped[str | None] = mapped_column(
-        String(36), ForeignKey("transactions.id"), nullable=True
-    )
+    reversal_transaction_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     source_account: Mapped[AccountModel | None] = relationship(
         "AccountModel", foreign_keys=[source_account_id], back_populates="source_transactions"
@@ -157,13 +177,25 @@ class TransactionModel(Base):
         "AccountModel", foreign_keys=[dest_account_id], back_populates="dest_transactions"
     )
     ledger_entries: Mapped[list[LedgerEntryModel]] = relationship("LedgerEntryModel", back_populates="transaction")
-    reversal_transaction: Mapped[TransactionModel | None] = relationship("TransactionModel", remote_side=[id])
+    reversal_transaction: Mapped[TransactionModel | None] = relationship(
+        "TransactionModel",
+        remote_side="[TransactionModel.tenant_id, TransactionModel.id]",
+        foreign_keys="[TransactionModel.tenant_id, TransactionModel.reversal_transaction_id]",
+    )
 
 
 class LedgerEntryModel(Base):
     __tablename__ = "ledger_entries"
     __table_args__ = (
         Index("idx_ledger_tenant_account", "tenant_id", "account_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "transaction_id"], ["transactions.tenant_id", "transactions.id"],
+            name="fk_ledger_entries_tenant_transaction",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "account_id"], ["accounts.tenant_id", "accounts.id"],
+            name="fk_ledger_entries_tenant_account",
+        ),
         Index("idx_ledger_account", "account_id"),
         Index("idx_ledger_transaction", "transaction_id"),
         Index("idx_ledger_timestamp", "timestamp"),
@@ -171,8 +203,8 @@ class LedgerEntryModel(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy", index=True)
-    transaction_id: Mapped[str] = mapped_column(String(36), ForeignKey("transactions.id"), nullable=False)
-    account_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id"), nullable=False)
+    transaction_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    account_id: Mapped[str] = mapped_column(String(36), nullable=False)
     entry_type: Mapped[str] = mapped_column(String(10), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
