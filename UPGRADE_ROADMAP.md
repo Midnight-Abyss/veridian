@@ -224,7 +224,7 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 
 ## Implementation update — 2026-12-15 (dispute tenant row-level security)
 
-- Added Alembic migration `007_dispute_tenant_rls` with ENABLE and FORCE RLS on `disputes`.
+- Added the missing durable `disputes` table and its indexes, then enabled and forced RLS in Alembic migration `007_dispute_tenant_rls`.
 - Because dispute records do not carry a duplicated tenant column, the policy derives ownership through both referenced customer and transaction records. Both must belong to the active transaction-local tenant context for reads and writes.
 - Persistent startup now requires migration revision `007_dispute_tenant_rls`; stale databases fail closed until the migration is applied.
 - Added PostgreSQL integration coverage for cross-tenant dispute visibility and cross-tenant customer-reference rejection, and extended the forced-RLS table assertion.
