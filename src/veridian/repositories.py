@@ -195,7 +195,6 @@ class SQLiteDecisionRepository:
     ) -> None:
         try:
             with self._connect() as conn:
-                self._set_audit_tenant_context(conn, tenant_id)
                 self._insert_audit_event(conn, tenant_id, event_type, details, transaction_id, actor_sub)
                 conn.commit()
         except sqlite3.Error as exc:
@@ -430,6 +429,7 @@ class PostgresDecisionRepository:
     ) -> None:
         try:
             with self._connect() as conn:
+                self._set_audit_tenant_context(conn, tenant_id)
                 self._insert_audit_event(conn, tenant_id, event_type, details, transaction_id, actor_sub)
                 conn.commit()
         except Exception as exc:
