@@ -14,6 +14,17 @@ if TYPE_CHECKING:
 
 
 EventHandler = Callable[[dict[str, Any]], None]
+MAX_OUTBOX_ERROR_CHARS = 1024
+
+
+def _bounded_error(exc: Exception) -> str:
+    """Bound persisted handler errors and remove control characters from log text."""
+    try:
+        message = str(exc)
+    except Exception:
+        message = "<unprintable exception>"
+    safe_message = "".join(character if character.isprintable() else " " for character in message)
+    return f"{type(exc).__name__[:80]}: {safe_message}"[:MAX_OUTBOX_ERROR_CHARS]
 
 
 class OutboxDispatcher:
@@ -86,7 +97,7 @@ class OutboxDispatcher:
             try:
                 handler(event)
             except Exception as exc:
-                status = self._record_failure(tenant_id, event["id"], f"{type(exc).__name__}: {exc}")
+                status = self._record_failure(tenant_id, event["id"], _bounded_error(exc))
                 result["dead" if status == "dead" else "retried"] += 1
                 continue
 
