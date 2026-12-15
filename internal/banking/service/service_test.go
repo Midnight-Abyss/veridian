@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"errors"
 	"testing"
 
 	"deus-oculus-bank/internal/banking/domain"
@@ -54,6 +55,34 @@ func TestAccountService_DebitCredit(t *testing.T) {
 
 	if acc.Balance != 7000 {
 		t.Errorf("expected balance 7000, got %d", acc.Balance)
+	}
+}
+
+func TestAccountService_DailyWithdrawalLimit(t *testing.T) {
+	svc := service.NewAccountService()
+	acc, err := svc.CreateAccount("cust-1", domain.AccountTypeChecking, "USD", 0)
+	if err != nil {
+		t.Fatalf("failed to create account: %v", err)
+	}
+	acc.DailyWithdrawalLimit = 1000
+	acc.DailyWithdrawn = 600
+	if err := svc.Credit(acc.ID, 5000); err != nil {
+		t.Fatalf("failed to fund account: %v", err)
+	}
+
+	err = svc.Debit(acc.ID, 401)
+	if !errors.Is(err, domain.ErrDailyWithdrawalLimitExceeded) {
+		t.Fatalf("expected daily withdrawal limit error, got %v", err)
+	}
+	if acc.Balance != 5000 || acc.DailyWithdrawn != 600 {
+		t.Fatalf("rejected debit mutated account: balance=%d daily_withdrawn=%d", acc.Balance, acc.DailyWithdrawn)
+	}
+
+	if err := svc.Debit(acc.ID, 400); err != nil {
+		t.Fatalf("exact remaining daily limit should be allowed: %v", err)
+	}
+	if acc.Balance != 4600 || acc.DailyWithdrawn != 1000 {
+		t.Fatalf("unexpected account state after permitted debit: balance=%d daily_withdrawn=%d", acc.Balance, acc.DailyWithdrawn)
 	}
 }
 
