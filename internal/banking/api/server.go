@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -25,6 +26,23 @@ const maxRateWindowEntries = 10000
 
 func requestBodyLimitMiddleware(next http.Handler) http.Handler {
 	return http.MaxBytesHandler(next, maxRequestBodyBytes)
+}
+
+// decodeSingleJSON rejects concatenated JSON values and non-whitespace trailing
+// bytes. A request body is one command, never a stream of commands.
+func decodeSingleJSON(r *http.Request, destination interface{}) error {
+	decoder := json.NewDecoder(r.Body)
+	if err := decoder.Decode(destination); err != nil {
+		return err
+	}
+	var trailing interface{}
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return io.ErrUnexpectedEOF
+		}
+		return err
+	}
+	return nil
 }
 
 type rateWindow struct {
@@ -175,7 +193,7 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) {
 		Currency       string `json:"currency"`
 		OverdraftLimit int64  `json:"overdraft_limit"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeSingleJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -271,7 +289,7 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		Description     string `json:"description"`
 		IdempotencyKey  string `json:"idempotency_key"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeSingleJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -314,7 +332,7 @@ func (s *Server) deposit(w http.ResponseWriter, r *http.Request) {
 		Description    string `json:"description"`
 		IdempotencyKey string `json:"idempotency_key"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeSingleJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -357,7 +375,7 @@ func (s *Server) withdraw(w http.ResponseWriter, r *http.Request) {
 		Description    string `json:"description"`
 		IdempotencyKey string `json:"idempotency_key"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeSingleJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
