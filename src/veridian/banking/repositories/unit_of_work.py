@@ -15,7 +15,7 @@ from .customer_repository import CustomerRepository
 from .dispute_repository import DisputeRepository
 from .ledger_repository import LedgerRepository
 from .models import Base
-from .outbox_repository import OutboxRepository, OutboxEventModel  # noqa: F401 — register model metadata
+from .outbox_repository import OutboxEventModel, OutboxRepository  # noqa: F401 — register model metadata
 from .transaction_repository import TransactionRepository
 
 if TYPE_CHECKING:
