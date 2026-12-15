@@ -15,13 +15,17 @@ from __future__ import annotations
 
 import json
 import logging
+import math
+import re
 import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum
+from types import MappingProxyType
 from typing import Any
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +52,64 @@ class WebhookConfig:
     max_retries: int = 3
     retry_backoff_seconds: float = 1.0
     headers: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        parsed = urlsplit(self.url)
+        if (
+            parsed.scheme.lower() != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.fragment
+        ):
+            raise ValueError("webhook URL must be an HTTPS URL without credentials or fragment")
+        try:
+            if parsed.port is not None and not 1 <= parsed.port <= 65535:
+                raise ValueError("webhook URL port is out of range")
+        except ValueError as exc:
+            raise ValueError("webhook URL has an invalid port") from exc
+        if not isinstance(self.timeout_seconds, (int, float)) or isinstance(self.timeout_seconds, bool):
+            raise ValueError("webhook timeout must be numeric")
+        if not math.isfinite(self.timeout_seconds) or not 0.1 <= self.timeout_seconds <= 60:
+            raise ValueError("webhook timeout must be between 0.1 and 60 seconds")
+        if isinstance(self.max_retries, bool) or not isinstance(self.max_retries, int):
+            raise ValueError("webhook max_retries must be an integer")
+        if not 1 <= self.max_retries <= 10:
+            raise ValueError("webhook max_retries must be between 1 and 10")
+        if (
+            not isinstance(self.retry_backoff_seconds, (int, float))
+            or isinstance(self.retry_backoff_seconds, bool)
+            or not math.isfinite(self.retry_backoff_seconds)
+            or not 0 <= self.retry_backoff_seconds <= 60
+        ):
+            raise ValueError("webhook retry backoff must be between 0 and 60 seconds")
+        events = frozenset(self.events)
+        if not events or not events.issubset({"block", "review"}):
+            raise ValueError("webhook events must be a non-empty subset of block/review")
+        object.__setattr__(self, "events", events)
+        reserved = {"content-type", "content-length", "host", "transfer-encoding",
+                    "user-agent", "x-webhook-signature"}
+        copied_headers: dict[str, str] = {}
+        for name, value in self.headers.items():
+            if (
+                not isinstance(name, str)
+                or not re.fullmatch(r"[!#$%&'*+.^_|~0-9A-Za-z-]+", name)
+                or name.lower() in reserved
+                or not isinstance(value, str)
+                or "\r" in value
+                or "\n" in value
+                or len(value) > 8192
+            ):
+                raise ValueError("webhook contains an invalid or reserved header")
+            copied_headers[name] = value
+        object.__setattr__(self, "headers", MappingProxyType(copied_headers))
+
+
+class _NoRedirectHandler(HTTPRedirectHandler):
+    """Prevent configured webhook endpoints from redirecting delivery elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 @dataclass
@@ -223,6 +285,7 @@ class WebhookDispatcher:
             signature = hmac.new(self.config.secret.encode(), body, hashlib.sha256).hexdigest()
             headers["X-Webhook-Signature"] = f"sha256={signature}"
 
+        opener = build_opener(_NoRedirectHandler())
         for attempt in range(self.config.max_retries):
             try:
                 req = Request(
@@ -237,7 +300,6 @@ class WebhookDispatcher:
                     logger.info(
                         "webhook_delivered",
                         extra={
-                            "url": self.config.url,
                             "transaction_id": event.transaction_id,
                             "attempt": attempt + 1,
                             "status": status,
@@ -248,10 +310,9 @@ class WebhookDispatcher:
                 logger.warning(
                     "webhook_delivery_failed",
                     extra={
-                        "url": self.config.url,
                         "transaction_id": event.transaction_id,
                         "attempt": attempt + 1,
-                        "error": str(exc),
+                        "error_type": type(exc).__name__,
                     },
                 )
             if attempt < self.config.max_retries - 1:
