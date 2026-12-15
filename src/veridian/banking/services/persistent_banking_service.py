@@ -211,6 +211,7 @@ class PersistentBankingService:
                 balance_before=source_before,
                 balance_after=source.balance,
                 description=description,
+                hash_version=2,
             )
             debit_entry.seal(uow.ledger.get_head_hash_for_tenant(tenant_id, source_account_id))
 
@@ -225,6 +226,7 @@ class PersistentBankingService:
                 balance_before=destination_before,
                 balance_after=destination.balance,
                 description=description,
+                hash_version=2,
             )
             credit_entry.seal(uow.ledger.get_head_hash_for_tenant(tenant_id, dest_account_id))
 
