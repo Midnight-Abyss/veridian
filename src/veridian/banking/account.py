@@ -84,14 +84,25 @@ class Account:
         return amount > Decimal("0.00")
 
     def _validate_amount(self, amount: Decimal) -> None:
+        if not isinstance(amount, Decimal) or not amount.is_finite():
+            raise InvalidAccountOperationError("Amount must be a finite decimal value")
         if amount <= Decimal("0.00"):
             raise InvalidAccountOperationError("Amount must be positive")
-        if amount.as_tuple().exponent < -2:  # type: ignore[operator]
+        if amount.as_tuple().exponent < -2:
             raise InvalidAccountOperationError("Amount cannot have more than 2 decimal places")
 
     def debit(self, amount: Decimal) -> None:
         self._assert_active()
         self._validate_amount(amount)
+        if (
+            not isinstance(self.daily_withdrawal_limit, Decimal)
+            or not isinstance(self.daily_withdrawn, Decimal)
+            or not self.daily_withdrawal_limit.is_finite()
+            or not self.daily_withdrawn.is_finite()
+            or self.daily_withdrawal_limit < Decimal("0.00")
+            or self.daily_withdrawn < Decimal("0.00")
+        ):
+            raise InvalidAccountOperationError("Daily withdrawal limit state is invalid")
         if self.daily_withdrawn > self.daily_withdrawal_limit or amount > self.daily_withdrawal_limit - self.daily_withdrawn:
             raise DailyWithdrawalLimitError(
                 f"Daily withdrawal limit exceeded: limit {self.daily_withdrawal_limit}, "
