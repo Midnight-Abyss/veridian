@@ -314,3 +314,12 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - New in-memory and persistent ledger entries use deterministic version-2 hashes binding entry ID, tenant, transaction, account, entry type, amount, currency, before/after balances, UTC timestamp, description, metadata, and predecessor hash.
 - Ledger repositories round-trip the hash version so historical rows continue to verify under their original contract.
 - Added tamper-detection coverage for material fields and compatibility coverage for version-1 entries. The new migration is now the required persistent startup head.
+
+
+### Tenant-bound relational integrity
+
+- Added migration `012_tenant_bound_foreign_keys` to bind customer, account, transaction, reversal, and ledger relationships to matching tenant IDs at the database layer.
+- Existing single-column foreign keys are replaced with composite tenant-aware constraints; existing rows are validated during migration rather than silently repaired.
+- Persistent startup now requires migration head `012_tenant_bound_foreign_keys`.
+- Added PostgreSQL integration coverage proving direct SQL cannot create a transaction or ledger entry that references another tenant's account.
+- Transfer validation now rejects same-account source/destination pairs before any state mutation.
