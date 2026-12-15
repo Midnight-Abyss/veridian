@@ -698,6 +698,14 @@ class TestAuditRepository:
         session.commit()
         assert repo.verify_integrity() is False
 
+    def test_verify_integrity_rejects_unknown_hash_versions(self, session):
+        repo = AuditRepository(session)
+        entry = repo.add(entity_type="customer", entity_id="cust-1", action="create")
+        session.commit()
+        entry.hash_version = 3
+        session.commit()
+        assert repo.verify_integrity() is False
+
     def test_count(self, session):
         repo = AuditRepository(session)
         assert repo.count() == 0
