@@ -91,11 +91,7 @@ class PersistentBankingService:
         description: str = "",
         source_customer_id: str | None = None,
     ) -> Transaction:
-        """Atomically debit, credit, persist transaction and append both ledger legs.
-
-        When source_customer_id is supplied by an authenticated API boundary,
-        the source account must belong to that customer within the tenant.
-        """
+        """Atomically debit, credit, persist both ledger legs and enqueue an event."""
         tenant_id = tenant_id.strip()
         idempotency_key = idempotency_key.strip()
         if not tenant_id or len(tenant_id) > 128:
@@ -123,9 +119,7 @@ class PersistentBankingService:
                 source_customer_id,
             )
         except IntegrityError:
-            # Concurrent requests can race past the initial read. The unique
-            # (tenant_id, idempotency_key) index decides the winner; this read
-            # returns the committed winner only when its request matches.
+            # The tenant/idempotency unique index chooses the winner in a race.
             with self._uow.begin(tenant_id=tenant_id) as uow:
                 existing = uow.transactions.get_by_idempotency_key_for_tenant(tenant_id, idempotency_key)
                 account = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
@@ -160,8 +154,7 @@ class PersistentBankingService:
                     return existing
                 raise IdempotencyConflictError("Idempotency key was already used for a different transfer")
 
-            # Lock accounts in deterministic order to avoid deadlocks when
-            # concurrent transfers touch the same pair in opposite directions.
+            # Lock accounts in deterministic order to avoid deadlocks.
             locked: dict[str, Account] = {}
             for account_id in sorted({source_account_id, dest_account_id}):
                 account = uow.accounts.get_by_id_for_tenant(tenant_id, account_id, for_update=True)
@@ -234,4 +227,17 @@ class PersistentBankingService:
             uow.ledger.add(credit_entry)
             uow.accounts.update_for_tenant(tenant_id, source)
             uow.accounts.update_for_tenant(tenant_id, destination)
+            uow.outbox.enqueue(
+                tenant_id=tenant_id,
+                event_type="transfer.completed",
+                aggregate_id=transaction.id,
+                dedupe_key=f"transaction:{transaction.id}:transfer.completed",
+                payload={
+                    "transaction_id": transaction.id,
+                    "source_account_id": source_account_id,
+                    "dest_account_id": dest_account_id,
+                    "amount": str(amount),
+                    "currency": transfer_currency,
+                },
+            )
             return transaction
