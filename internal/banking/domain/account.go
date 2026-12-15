@@ -52,6 +52,7 @@ var (
 	ErrAccountFrozen        = errors.New("account is frozen")
 	ErrAccountClosed        = errors.New("account is closed")
 	ErrInsufficientFunds    = errors.New("insufficient funds")
+	ErrDailyWithdrawalLimitExceeded = errors.New("daily withdrawal limit exceeded")
 	ErrInvalidAmount        = errors.New("amount must be positive")
 	ErrInvalidAccountOperation = errors.New("invalid account operation")
 )
@@ -72,6 +73,9 @@ func (a *Account) Debit(amount int64) error {
 	}
 	if a.Status == AccountStatusClosed {
 		return ErrAccountClosed
+	}
+	if a.DailyWithdrawn > a.DailyWithdrawalLimit || amount > a.DailyWithdrawalLimit-a.DailyWithdrawn {
+		return ErrDailyWithdrawalLimitExceeded
 	}
 	if !a.CanDebit(amount) {
 		return ErrInsufficientFunds
