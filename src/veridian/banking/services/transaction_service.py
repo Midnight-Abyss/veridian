@@ -35,6 +35,49 @@ class TransactionService:
                 self._locks[key] = lock
             return lock
 
+    def _resolve_idempotent_request(
+        self,
+        existing: Transaction,
+        tx_type: TransactionType,
+        amount: Decimal,
+        source_account_id: str | None,
+        dest_account_id: str | None,
+        currency: str,
+        description: str,
+        metadata: dict | None,
+        originating_ip: str | None,
+        idempotency_key: str,
+    ) -> Transaction:
+        requested = (
+            tx_type,
+            amount,
+            source_account_id,
+            dest_account_id,
+            currency,
+            description,
+            metadata or {},
+            originating_ip,
+        )
+        stored = (
+            existing.type,
+            existing.amount,
+            existing.source_account_id,
+            existing.dest_account_id,
+            existing.currency,
+            existing.description,
+            existing.metadata,
+            existing.originating_ip,
+        )
+        if requested != stored:
+            raise IdempotencyConflictError(
+                f"Idempotency key {idempotency_key} was reused with different transaction parameters"
+            )
+        if existing.status == TransactionStatus.PENDING:
+            raise IdempotencyConflictError(
+                f"Idempotency key {idempotency_key} already in use by pending transaction"
+            )
+        return existing
+
     def get_transaction(self, transaction_id: str) -> Transaction:
         if transaction_id not in self._transactions:
             raise TransactionError(f"Transaction {transaction_id} not found")
@@ -110,9 +153,10 @@ class TransactionService:
         with self._global_lock:
             if scoped_key in self._idempotency_keys:
                 existing = self._transactions[self._idempotency_keys[scoped_key]]
-                if existing.status == TransactionStatus.PENDING:
-                    raise IdempotencyConflictError(f"Idempotency key {idempotency_key} already in use by pending transaction")
-                return existing
+                return self._resolve_idempotent_request(
+                    existing, tx_type, amount, source_account_id, dest_account_id,
+                    currency, description, metadata, originating_ip, idempotency_key,
+                )
 
         transaction = Transaction(
             id=str(uuid.uuid4()),
@@ -136,11 +180,10 @@ class TransactionService:
             existing_id = self._idempotency_keys.get(scoped_key)
             if existing_id is not None:
                 existing = self._transactions[existing_id]
-                if existing.status == TransactionStatus.PENDING:
-                    raise IdempotencyConflictError(
-                        f"Idempotency key {idempotency_key} already in use by pending transaction"
-                    )
-                return existing
+                return self._resolve_idempotent_request(
+                    existing, tx_type, amount, source_account_id, dest_account_id,
+                    currency, description, metadata, originating_ip, idempotency_key,
+                )
             self._transactions[transaction.id] = transaction
             self._idempotency_keys[scoped_key] = transaction.id
 
