@@ -15,6 +15,7 @@ from .customer_repository import CustomerRepository
 from .dispute_repository import DisputeRepository
 from .ledger_repository import LedgerRepository
 from .models import Base
+from .outbox_repository import OutboxRepository, OutboxEventModel  # noqa: F401 — register model metadata
 from .transaction_repository import TransactionRepository
 
 if TYPE_CHECKING:
@@ -92,6 +93,10 @@ class UnitOfWork:
     def disputes(self) -> DisputeRepository:
         return DisputeRepository(self.session)
 
+    @property
+    def outbox(self) -> OutboxRepository:
+        return OutboxRepository(self.session)
+
     def commit(self) -> None:
         self.session.commit()
 
@@ -100,7 +105,6 @@ class UnitOfWork:
 
     def flush(self) -> None:
         self.session.flush()
-
 
     def verify_schema_revision(self, expected_revision: str) -> None:
         """Require an Alembic-managed schema at the exact expected head.
