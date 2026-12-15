@@ -40,6 +40,7 @@ class LedgerRepository:
             timestamp=entry.timestamp,
             hash=entry.hash,
             previous_hash=entry.previous_hash,
+            hash_version=entry.hash_version,
             description=entry.description,
             extra_metadata=entry.metadata,
         )
@@ -152,6 +153,7 @@ class LedgerRepository:
             timestamp=timestamp,
             hash=model.hash,
             previous_hash=model.previous_hash,
+            hash_version=model.hash_version,
             description=model.description or "",
             metadata=model.extra_metadata or {},
         )
