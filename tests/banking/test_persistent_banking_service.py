@@ -79,6 +79,17 @@ def test_transfer_commits_balances_transaction_and_both_ledger_legs(service):
     assert all(entry.timestamp.tzinfo is not None for entry in entries)
 
 
+def test_transfer_rejects_same_source_and_destination_account(service):
+    source_id, _ = seed_pair(service, "tenant-a", "a8")
+    with pytest.raises(InvalidTransactionError, match="must be different"):
+        service.transfer("tenant-a", "self-transfer", source_id, source_id, Decimal("10.00"))
+
+    assert service.get_account("tenant-a", source_id).balance == Decimal("100.00")
+    with service._uow.begin() as uow:
+        assert uow.transactions.get_by_idempotency_key_for_tenant("tenant-a", "self-transfer") is None
+        assert uow.ledger.get_by_account_for_tenant("tenant-a", source_id) == []
+
+
 def test_idempotent_replay_does_not_debit_twice(service):
     source_id, destination_id = seed_pair(service, "tenant-a", "a2")
     first = service.transfer("tenant-a", "same-key", source_id, destination_id, Decimal("30.00"))
