@@ -172,7 +172,7 @@ def test_composite_foreign_keys_reject_cross_tenant_banking_relationships(uow: U
 
 def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> None:
     # The dedicated application role must be accepted at the exact schema head.
-    uow.verify_schema_revision("012_tenant_bound_foreign_keys")
+    uow.verify_schema_revision("013_banking_transactional_outbox")
 
     admin_url = os.getenv("VERIDIAN_RLS_ADMIN_DATABASE_URL", "")
     if not admin_url:
@@ -180,7 +180,7 @@ def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> 
     admin_uow = UnitOfWork(admin_url)
     try:
         with pytest.raises(RuntimeError, match="SUPERUSER or BYPASSRLS"):
-            admin_uow.verify_schema_revision("012_tenant_bound_foreign_keys")
+            admin_uow.verify_schema_revision("013_banking_transactional_outbox")
     finally:
         admin_uow._engine.dispose()
 
