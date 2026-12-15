@@ -266,3 +266,5 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - Persistent banking startup now requires the exact migration head `010_audit_events_tenant_rls`. Added real-PostgreSQL integration coverage for cross-tenant audit-event reads and writes, and included `audit_events` in the forced-RLS schema assertion.
 - Corrected the PostgreSQL integration fixture so it no longer drops Alembic-managed `decisions` and `audit_events` tables during teardown.
 - This hardens database tenant isolation. It does not make the hash-chained `audit_logs` and decision `audit_events` a single unified audit ledger, nor does it provide external tamper anchoring. Legacy/superuser database roles must not be used by the runtime.
+
+- The restricted-runtime integration run also exposed the separate PostgreSQL sequence privilege needed by the serial `audit_events.id`; the CI role now receives `USAGE, SELECT` on that sequence. A repository-level integration test verifies that the decision repository sets tenant context for both audit-event writes and reads, rather than relying only on a SQLAlchemy-level RLS test.
