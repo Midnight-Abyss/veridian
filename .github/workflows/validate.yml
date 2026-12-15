@@ -85,6 +85,7 @@ jobs:
       - name: Run banking RLS integration tests as restricted role
         env:
           VERIDIAN_RLS_TEST_DATABASE_URL: postgresql+psycopg://veridian_app:apppass@localhost:5432/veridian_test
+          VERIDIAN_RLS_ADMIN_DATABASE_URL: postgresql+psycopg://veridian:testpass@localhost:5432/veridian_test
         run: pytest tests/test_banking_rls_integration.py -v --tb=short
       - name: Run integration tests against PostgreSQL
         env:
