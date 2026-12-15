@@ -220,3 +220,13 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - **Operational requirement:** do not run the application with a superuser or `BYPASSRLS` role. The migration role and runtime role must be distinct. The audit-log and dispute tables are not included in this RLS migration because they lack tenant ownership columns and are not exposed by the persistent API; they remain separate release gates before those capabilities are exposed.
 - No production database was migrated and no real financial service was deployed by this change.
 - Added a persistent-startup role check: PostgreSQL startup now refuses the active database role if `rolsuper` or `rolbypassrls` is true. Integration tests verify that the restricted runtime role passes schema verification and a superuser role is rejected.
+
+
+## Implementation update — 2026-12-15 (dispute tenant row-level security)
+
+- Added Alembic migration `007_dispute_tenant_rls` with ENABLE and FORCE RLS on `disputes`.
+- Because dispute records do not carry a duplicated tenant column, the policy derives ownership through both referenced customer and transaction records. Both must belong to the active transaction-local tenant context for reads and writes.
+- Persistent startup now requires migration revision `007_dispute_tenant_rls`; stale databases fail closed until the migration is applied.
+- Added PostgreSQL integration coverage for cross-tenant dispute visibility and cross-tenant customer-reference rejection, and extended the forced-RLS table assertion.
+- Audit logs remain outside the RLS boundary: their entity references are polymorphic and cannot safely derive tenant ownership without a deliberate schema/data migration. Do not expose audit-log capabilities without that authorization review.
+- This migration has not been applied to a production database. Runtime roles must retain the non-superuser, non-BYPASSRLS contract.
