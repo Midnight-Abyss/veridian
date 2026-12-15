@@ -20,6 +20,7 @@ class ReconciliationResult:
     discrepancies: list = field(default_factory=list)
     ledger_entries_count: int = 0
     transactions_count: int = 0
+    currency_totals: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         """Serialize to a JSON-safe dictionary."""
@@ -33,6 +34,7 @@ class ReconciliationResult:
             "discrepancies": self.discrepancies,
             "ledger_entries_count": self.ledger_entries_count,
             "transactions_count": self.transactions_count,
+            "currency_totals": self.currency_totals,
         }
 
 
@@ -43,33 +45,90 @@ class ReconciliationEngine:
         self._transaction_service = transaction_service
 
     def reconcile_all(self) -> ReconciliationResult:
+        """Reconcile account balances and chain integrity without netting currencies.
+
+        Account-level ledger entries are not a complete general ledger: deposits,
+        withdrawals, fees and interest may have a single account-side posting.
+        Therefore aggregate debit/credit equality is not a valid global invariant.
+        """
         result = ReconciliationResult()
+        entries = self._ledger_service.global_chain.entries
+        result.ledger_entries_count = len(entries)
 
-        result.ledger_entries_count = self._ledger_service.global_chain.total_entries
-
-        total_debits = Decimal("0.00")
-        total_credits = Decimal("0.00")
-
-        for entry in self._ledger_service.global_chain.entries:
-            if entry.entry_type == EntryType.DEBIT:
-                total_debits += entry.amount
-            else:
-                total_credits += entry.amount
-
-        result.total_debits = total_debits
-        result.total_credits = total_credits
-        result.difference = total_credits - total_debits
-
-        if result.difference != Decimal("0.00"):
-            result.is_balanced = False
-            result.discrepancies.append(
-                {
-                    "type": "global_imbalance",
-                    "total_debits": str(total_debits),
-                    "total_credits": str(total_credits),
-                    "difference": str(result.difference),
-                }
+        currency_totals: dict[str, dict[str, Decimal]] = {}
+        account_ids = {entry.account_id for entry in entries}
+        for entry in entries:
+            totals = currency_totals.setdefault(
+                entry.currency,
+                {"debits": Decimal("0.00"), "credits": Decimal("0.00")},
             )
+            if entry.entry_type == EntryType.DEBIT:
+                totals["debits"] += entry.amount
+                result.total_debits += entry.amount
+            elif entry.entry_type == EntryType.CREDIT:
+                totals["credits"] += entry.amount
+                result.total_credits += entry.amount
+            else:
+                result.is_balanced = False
+                result.discrepancies.append(
+                    {"type": "invalid_entry_type", "entry_id": entry.id}
+                )
+
+        result.currency_totals = {
+            currency: {key: str(value) for key, value in totals.items()}
+            for currency, totals in sorted(currency_totals.items())
+        }
+
+        if not self._ledger_service.verify_integrity():
+            result.is_balanced = False
+            result.discrepancies.append({"type": "global_chain_integrity_failure"})
+
+        for account_id in sorted(account_ids):
+            try:
+                account = self._account_service.get_account(account_id)
+            except Exception:
+                result.is_balanced = False
+                result.discrepancies.append(
+                    {"type": "ledger_account_not_found", "account_id": account_id}
+                )
+                continue
+
+            account_entries = [
+                entry for entry in entries if entry.account_id == account_id
+            ]
+            invalid_currency_entries = [
+                entry.id for entry in account_entries
+                if entry.currency != account.currency
+            ]
+            if invalid_currency_entries:
+                result.is_balanced = False
+                result.discrepancies.append(
+                    {
+                        "type": "account_currency_mismatch",
+                        "account_id": account_id,
+                        "entry_ids": invalid_currency_entries,
+                    }
+                )
+
+            ledger_balance = self._ledger_service.get_balance(account_id)
+            difference = ledger_balance - account.balance
+            result.account_balances[account_id] = {
+                "currency": account.currency,
+                "ledger_balance": str(ledger_balance),
+                "account_balance": str(account.balance),
+                "difference": str(difference),
+            }
+            if difference != Decimal("0.00"):
+                result.is_balanced = False
+                result.discrepancies.append(
+                    {
+                        "type": "balance_mismatch",
+                        "account_id": account_id,
+                        "ledger_balance": str(ledger_balance),
+                        "account_balance": str(account.balance),
+                        "difference": str(difference),
+                    }
+                )
 
         return result
 
