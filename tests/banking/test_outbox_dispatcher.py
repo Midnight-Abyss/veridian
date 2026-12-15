@@ -6,8 +6,8 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from veridian.banking.repositories.outbox_repository import OutboxEventModel
-from veridian.banking.services.outbox_dispatcher import OutboxDispatcher
 from veridian.banking.repositories.unit_of_work import UnitOfWork
+from veridian.banking.services.outbox_dispatcher import OutboxDispatcher
 
 
 def _uow_with_event():
