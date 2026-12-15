@@ -256,3 +256,13 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 
 - The audit repository now enforces the same bounded tenant identifier syntax as the persistent server configuration before writing records.
 - Added regression coverage for blank, path-like, slash-containing and overlength tenant identifiers, plus tampering of the persisted tenant identity after hash creation.
+
+
+## Implementation update — 2026-12-15 (decision audit-event tenant RLS)
+
+- The final audit-store review distinguished `audit_logs` from the decision service's separate `audit_events` table. The latter already carried `tenant_id` and `actor_sub`, but its PostgreSQL access was protected only by query predicates; it was not covered by database RLS.
+- Added migration `010_audit_events_tenant_rls` to ENABLE and FORCE RLS on `audit_events`, using the transaction-local `veridian.tenant_id` for both row visibility and write checks.
+- Updated the PostgreSQL decision repository to set the tenant context inside each transaction before audit-event reads or writes. The transaction-local setting is cleared automatically when the transaction ends.
+- Persistent banking startup now requires the exact migration head `010_audit_events_tenant_rls`. Added real-PostgreSQL integration coverage for cross-tenant audit-event reads and writes, and included `audit_events` in the forced-RLS schema assertion.
+- Corrected the PostgreSQL integration fixture so it no longer drops Alembic-managed `decisions` and `audit_events` tables during teardown.
+- This hardens database tenant isolation. It does not make the hash-chained `audit_logs` and decision `audit_events` a single unified audit ledger, nor does it provide external tamper anchoring. Legacy/superuser database roles must not be used by the runtime.
