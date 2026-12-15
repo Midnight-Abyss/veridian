@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from veridian.webhooks import (
@@ -99,6 +101,8 @@ class TestWebhookConfiguration:
             {"timeout_seconds": float("inf")},
             {"max_retries": 0},
             {"max_retries": 11},
+            {"max_concurrency": 0},
+            {"max_concurrency": 33},
             {"retry_backoff_seconds": -1},
             {"retry_backoff_seconds": float("nan")},
             {"events": set()},
@@ -132,3 +136,32 @@ class TestWebhookConfiguration:
         assert _NoRedirectHandler().redirect_request(
             None, None, 302, "Found", {}, "https://other.example/"
         ) is None
+
+
+def test_dispatch_bounds_concurrency_and_snapshots_mutable_event_fields():
+    dispatcher = WebhookDispatcher(
+        WebhookConfig(url="https://hooks.example.com/alerts", max_concurrency=1)
+    )
+    started = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+    received = []
+
+    def blocked_delivery(event):
+        received.append(event)
+        started.set()
+        release.wait(timeout=2)
+        finished.set()
+
+    dispatcher._send_with_retry = blocked_delivery
+    event = _event()
+    dispatcher.dispatch(event)
+    assert started.wait(timeout=1)
+    event.reasons.append("mutated after dispatch")
+    with pytest.raises(RuntimeError, match="capacity exhausted"):
+        dispatcher.dispatch(_event())
+    release.set()
+    assert finished.wait(timeout=1)
+    assert dispatcher._slots.acquire(timeout=1)
+    dispatcher._slots.release()
+    assert received[0].reasons == ["high velocity", "large amount"]
