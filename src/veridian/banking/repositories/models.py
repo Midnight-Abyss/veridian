@@ -10,6 +10,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
+    SmallInteger,
     Float,
     ForeignKey,
     Index,
@@ -233,6 +234,7 @@ class AuditLogModel(Base):
     )
     hash: Mapped[str] = mapped_column(String(64), nullable=False)
     previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    hash_version: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
 
 
 class DisputeModel(Base):
