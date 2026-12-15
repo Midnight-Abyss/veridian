@@ -59,7 +59,7 @@ class LedgerEntry:
             encoded = payload.encode()
         elif self.hash_version == 2:
             # Bind every material ledger attribute using deterministic JSON.
-            payload = {
+            v2_payload = {
                 "version": 2,
                 "previous_hash": self.previous_hash,
                 "id": self.id,
@@ -76,7 +76,7 @@ class LedgerEntry:
                 "metadata": self.metadata,
             }
             encoded = json.dumps(
-                payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                v2_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
             ).encode("utf-8")
         else:
             raise ValueError(f"Unsupported ledger hash version: {self.hash_version}")
