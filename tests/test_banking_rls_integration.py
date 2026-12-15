@@ -264,7 +264,8 @@ def test_postgres_decision_repository_sets_audit_rls_context() -> None:
 
     tenant_a, tenant_b = f"decision-a-{uuid.uuid4().hex}", f"decision-b-{uuid.uuid4().hex}"
     event_type = f"decision.rls.{uuid.uuid4().hex}"
-    repository = PostgresDecisionRepository(DB_URL)
+    psycopg_url = DB_URL.replace("postgresql+psycopg://", "postgresql://", 1)
+    repository = PostgresDecisionRepository(psycopg_url)
     try:
         repository.add_audit_event(
             tenant_a,
