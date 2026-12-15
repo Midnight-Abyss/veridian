@@ -1,5 +1,6 @@
-"""Atomicity tests for the in-memory ledger service."""
+"""Atomicity and concurrency tests for the in-memory ledger service."""
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 import pytest
@@ -61,3 +62,28 @@ def test_create_double_entry_rolls_back_first_leg_if_second_leg_fails(monkeypatc
     assert ledger.get_chain("account-a").entries == []
     assert ledger.get_chain("account-b").entries == []
     assert ledger.global_chain.entries == []
+
+
+
+def test_concurrent_entries_preserve_global_and_account_chain_integrity():
+    ledger = LedgerService()
+
+    def append(index):
+        account_id = f"account-{index % 8}"
+        ledger.create_entry(
+            transaction_id=f"tx-concurrent-{index}",
+            account_id=account_id,
+            entry_type=EntryType.CREDIT,
+            amount=Decimal("1.00"),
+            currency="USD",
+            balance_before=Decimal(index),
+            balance_after=Decimal(index + 1),
+        )
+
+    with ThreadPoolExecutor(max_workers=16) as executor:
+        list(executor.map(append, range(256)))
+
+    assert len(ledger.global_chain.entries) == 256
+    assert ledger.global_chain.verify_integrity()
+    assert all(chain.verify_integrity() for chain in ledger._chains.values())
+    assert sum(len(chain.entries) for chain in ledger._chains.values()) == 256
