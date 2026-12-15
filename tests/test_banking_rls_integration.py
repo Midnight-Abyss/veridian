@@ -60,7 +60,7 @@ def test_postgres_rls_filters_rows_even_without_repository_tenant_predicates(uow
 
 
 def test_rls_is_enabled_and_forced_on_every_tenant_owned_banking_table(uow: UnitOfWork) -> None:
-    expected = {"customers", "accounts", "transactions", "ledger_entries", "disputes", "audit_logs"}
+    expected = {"customers", "accounts", "transactions", "ledger_entries", "disputes", "audit_logs", "audit_events"}
     with uow._engine.connect() as connection:
         rows = connection.execute(
             text(
@@ -102,7 +102,7 @@ def test_postgres_rls_denies_reads_without_transaction_local_tenant(uow: UnitOfW
 
 def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> None:
     # The dedicated application role must be accepted at the exact schema head.
-    uow.verify_schema_revision("009_audit_log_tenant_rls")
+    uow.verify_schema_revision("010_audit_events_tenant_rls")
 
     admin_url = os.getenv("VERIDIAN_RLS_ADMIN_DATABASE_URL", "")
     if not admin_url:
@@ -110,7 +110,7 @@ def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> 
     admin_uow = UnitOfWork(admin_url)
     try:
         with pytest.raises(RuntimeError, match="SUPERUSER or BYPASSRLS"):
-            admin_uow.verify_schema_revision("009_audit_log_tenant_rls")
+            admin_uow.verify_schema_revision("010_audit_events_tenant_rls")
     finally:
         admin_uow._engine.dispose()
 
@@ -216,4 +216,44 @@ def test_audit_log_rls_scopes_reads_and_rejects_cross_tenant_writes(uow: UnitOfW
                     "hash": "b" * 64,
                     "previous_hash": "0" * 64,
                 },
+            )
+
+
+def _insert_audit_event(uow: UnitOfWork, tenant_id: str, event_id: str) -> None:
+    with uow.begin(tenant_id=tenant_id) as active:
+        active.session.execute(
+            text(
+                "INSERT INTO audit_events (tenant_id, transaction_id, actor_sub, event_type, details_json) "
+                "VALUES (:tenant_id, :transaction_id, :actor_sub, 'rls.test', '{}'::jsonb)"
+            ),
+            {
+                "tenant_id": tenant_id,
+                "transaction_id": event_id,
+                "actor_sub": "rls-test-actor",
+            },
+        )
+
+
+def test_decision_audit_events_rls_scopes_reads_and_rejects_cross_tenant_writes(uow: UnitOfWork) -> None:
+    suffix = uuid.uuid4().hex
+    tenant_a, tenant_b = f"audit-event-a-{suffix}", f"audit-event-b-{suffix}"
+    event_a, event_b = str(uuid.uuid4()), str(uuid.uuid4())
+    _insert_audit_event(uow, tenant_a, event_a)
+    _insert_audit_event(uow, tenant_b, event_b)
+
+    with uow.begin(tenant_id=tenant_a) as active:
+        visible = active.session.execute(
+            text("SELECT transaction_id FROM audit_events WHERE transaction_id IN (:a, :b) ORDER BY transaction_id"),
+            {"a": event_a, "b": event_b},
+        ).scalars().all()
+    assert visible == [event_a]
+
+    with uow.begin(tenant_id=tenant_a) as active:
+        with pytest.raises(DBAPIError):
+            active.session.execute(
+                text(
+                    "INSERT INTO audit_events (tenant_id, transaction_id, actor_sub, event_type, details_json) "
+                    "VALUES (:tenant_b, :transaction_id, 'attacker', 'rls.cross_tenant', '{}'::jsonb)"
+                ),
+                {"tenant_b": tenant_b, "transaction_id": str(uuid.uuid4())},
             )
