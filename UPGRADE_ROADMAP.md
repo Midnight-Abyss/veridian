@@ -188,3 +188,11 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - JSON request bodies are capped at 64 KiB; short reads are rejected, and malformed framing closes the connection to avoid treating unread body bytes as a subsequent request.
 - Added regressions for invalid/oversized lengths, bounded valid JSON and truncated bodies.
 - This is resource/framing hardening for the demo endpoint only. It does not add remote authentication, remove wildcard CORS, or make the in-memory server suitable for production.
+
+
+## Implementation update — 2026-12-15 (tenant-scoped in-memory transaction reads)
+
+- Added explicit get_transaction_for_tenant and list_transactions_for_tenant methods to the legacy in-memory transaction service. Both require a non-empty tenant identifier; single-record reads return the same not-found error for absent and cross-tenant IDs.
+- Account transaction listings verify the account's tenant before returning records and enforce a bounded integer limit (1–500).
+- Added regression coverage for cross-tenant reads, cross-tenant account listing, missing tenant identifiers and invalid limits.
+- Boundary: existing legacy HTTP handlers are still unmounted and continue to lack authenticated tenant context. These service methods do not make the legacy router safe to expose and do not replace the persistent-only API. Route wiring remains a separate release gate.
