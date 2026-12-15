@@ -207,6 +207,51 @@ class TestAccount:
         assert interest == Decimal("50.00")
         assert account.balance == Decimal("1050.00")
 
+    @pytest.mark.parametrize(
+        "amount",
+        [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")],
+    )
+    def test_credit_and_debit_reject_non_finite_amounts(self, amount):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+        )
+        with pytest.raises(InvalidAccountOperationError, match="finite decimal"):
+            account.credit(amount)
+        with pytest.raises(InvalidAccountOperationError, match="finite decimal"):
+            account.debit(amount)
+        assert account.balance == Decimal("0.00")
+        assert account.available_balance == Decimal("0.00")
+
+    @pytest.mark.parametrize(
+        "limit,withdrawn",
+        [
+            (Decimal("-1.00"), Decimal("0.00")),
+            (Decimal("10.00"), Decimal("-1.00")),
+            (Decimal("NaN"), Decimal("0.00")),
+            (Decimal("10.00"), Decimal("Infinity")),
+        ],
+    )
+    def test_debit_rejects_corrupt_daily_limit_state(self, limit, withdrawn):
+        account = Account(
+            id="test-id",
+            customer_id="cust-1",
+            account_number="1234567890",
+            type=AccountType.CHECKING,
+            status=AccountStatus.ACTIVE,
+            balance=Decimal("100.00"),
+            available_balance=Decimal("100.00"),
+            daily_withdrawal_limit=limit,
+            daily_withdrawn=withdrawn,
+        )
+        with pytest.raises(InvalidAccountOperationError, match="Daily withdrawal limit state"):
+            account.debit(Decimal("1.00"))
+        assert account.balance == Decimal("100.00")
+        assert account.daily_withdrawn == withdrawn
+
     def test_invalid_amount(self):
         account = Account(
             id="test-id",
