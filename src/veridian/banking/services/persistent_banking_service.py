@@ -30,14 +30,14 @@ class PersistentBankingService:
     def save_customer(self, customer: Customer) -> Customer:
         if not customer.tenant_id:
             raise InvalidTransactionError("Customer tenant_id is required")
-        with self._uow.begin() as uow:
+        with self._uow.begin(tenant_id=customer.tenant_id) as uow:
             uow.customers.add(customer)
         return customer
 
     def save_account(self, account: Account) -> Account:
         if not account.tenant_id:
             raise InvalidTransactionError("Account tenant_id is required")
-        with self._uow.begin() as uow:
+        with self._uow.begin(tenant_id=account.tenant_id) as uow:
             customer = uow.customers.get_by_id_for_tenant(account.tenant_id, account.customer_id)
             if customer is None:
                 raise AccountNotFoundError("Customer not found in tenant")
@@ -45,21 +45,21 @@ class PersistentBankingService:
         return account
 
     def get_account(self, tenant_id: str, account_id: str) -> Account:
-        with self._uow.begin() as uow:
+        with self._uow.begin(tenant_id=tenant_id) as uow:
             account = uow.accounts.get_by_id_for_tenant(tenant_id, account_id)
             if account is None:
                 raise AccountNotFoundError("Account not found")
             return account
 
     def get_transaction(self, tenant_id: str, transaction_id: str) -> Transaction:
-        with self._uow.begin() as uow:
+        with self._uow.begin(tenant_id=tenant_id) as uow:
             transaction = uow.transactions.get_by_id_for_tenant(tenant_id, transaction_id)
             if transaction is None:
                 raise InvalidTransactionError("Transaction not found")
             return transaction
 
     def list_transaction_entries(self, tenant_id: str, transaction_id: str) -> list[LedgerEntry]:
-        with self._uow.begin() as uow:
+        with self._uow.begin(tenant_id=tenant_id) as uow:
             return uow.ledger.get_by_transaction_for_tenant(tenant_id, transaction_id)
 
     @staticmethod
@@ -126,7 +126,7 @@ class PersistentBankingService:
             # Concurrent requests can race past the initial read. The unique
             # (tenant_id, idempotency_key) index decides the winner; this read
             # returns the committed winner only when its request matches.
-            with self._uow.begin() as uow:
+            with self._uow.begin(tenant_id=tenant_id) as uow:
                 existing = uow.transactions.get_by_idempotency_key_for_tenant(tenant_id, idempotency_key)
                 account = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
                 resolved_currency = currency if currency is not None else (account.currency if account else "")
@@ -149,7 +149,7 @@ class PersistentBankingService:
         description: str,
         source_customer_id: str | None,
     ) -> Transaction:
-        with self._uow.begin() as uow:
+        with self._uow.begin(tenant_id=tenant_id) as uow:
             existing = uow.transactions.get_by_idempotency_key_for_tenant(tenant_id, idempotency_key)
             if existing:
                 source = uow.accounts.get_by_id_for_tenant(tenant_id, source_account_id)
