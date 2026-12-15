@@ -388,3 +388,47 @@ def test_outbox_rls_rejects_cross_tenant_writes_and_hides_other_tenants(uow: Uni
             {"tenant": tenant_b},
         ).all()
     assert rows == []
+
+
+def test_outbox_dispatcher_claim_and_ack_are_tenant_scoped_under_restricted_role(uow: UnitOfWork) -> None:
+    from sqlalchemy import select
+
+    from veridian.banking.repositories.outbox_repository import OutboxEventModel
+    from veridian.banking.services.outbox_dispatcher import OutboxDispatcher
+
+    suffix = uuid.uuid4().hex
+    tenant_id = f"outbox-rls-{suffix}"
+    other_tenant = f"outbox-other-{suffix}"
+    dedupe_key = f"rls-event-{suffix}"
+
+    with uow.begin(tenant_id=tenant_id) as active:
+        event = active.outbox.enqueue(
+            tenant_id, "rls.lab.event", "aggregate-rls",
+            dedupe_key, {"tenant": tenant_id},
+        )
+        active.flush()
+        event_id = event.id
+
+    received = []
+    dispatcher = OutboxDispatcher(
+        uow, {"rls.lab.event": received.append},
+        worker_id=f"rls-worker-{suffix}",
+    )
+    result = dispatcher.dispatch_batch(tenant_id)
+
+    assert result["claimed"] == 1
+    assert result["delivered"] == 1
+    assert received[0]["tenant_id"] == tenant_id
+    assert received[0]["id"] == event_id
+
+    with uow.begin(tenant_id=tenant_id) as active:
+        delivered = active.session.scalar(
+            select(OutboxEventModel).where(OutboxEventModel.id == event_id)
+        )
+        assert delivered is not None
+        assert delivered.status == "delivered"
+
+    with uow.begin(tenant_id=other_tenant) as active:
+        assert active.session.scalar(
+            select(OutboxEventModel).where(OutboxEventModel.id == event_id)
+        ) is None
