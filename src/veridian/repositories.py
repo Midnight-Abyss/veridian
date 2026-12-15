@@ -69,7 +69,7 @@ def _decision_saved_audit_details(response_payload: dict[str, Any]) -> dict[str,
 class SQLiteDecisionRepository:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
-        self._verify_schema()
+        self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=5.0)
@@ -284,7 +284,7 @@ class PostgresDecisionRepository:
         except ImportError:
             self._pool = None  # Fall back to per-request connections
 
-        self._init_db()
+        self._verify_schema()
 
     def _connect(self) -> Any:
         if self._pool is not None:
