@@ -102,7 +102,7 @@ def test_postgres_rls_denies_reads_without_transaction_local_tenant(uow: UnitOfW
 
 def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> None:
     # The dedicated application role must be accepted at the exact schema head.
-    uow.verify_schema_revision("010_audit_events_tenant_rls")
+    uow.verify_schema_revision("011_ledger_hash_v2")
 
     admin_url = os.getenv("VERIDIAN_RLS_ADMIN_DATABASE_URL", "")
     if not admin_url:
@@ -110,7 +110,7 @@ def test_schema_verification_rejects_superuser_runtime_role(uow: UnitOfWork) -> 
     admin_uow = UnitOfWork(admin_url)
     try:
         with pytest.raises(RuntimeError, match="SUPERUSER or BYPASSRLS"):
-            admin_uow.verify_schema_revision("010_audit_events_tenant_rls")
+            admin_uow.verify_schema_revision("011_ledger_hash_v2")
     finally:
         admin_uow._engine.dispose()
 
