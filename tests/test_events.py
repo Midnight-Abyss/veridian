@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-import time
+import threading
+
+import pytest
 
 from veridian.events import (
     AsyncEventBus,
@@ -32,14 +34,14 @@ class TestInMemoryEventBus:
     def test_subscribe_receives_event(self):
         bus = InMemoryEventBus()
         received = []
-        bus.subscribe(EventTopic.DECISION_CREATED.value, lambda e: received.append(e))
+        bus.subscribe(EventTopic.DECISION_CREATED.value, lambda event: received.append(event))
         bus.publish(_make_event())
         assert len(received) == 1
 
     def test_topic_filtering(self):
         bus = InMemoryEventBus()
         received = []
-        bus.subscribe(EventTopic.DECISION_BLOCKED.value, lambda e: received.append(e))
+        bus.subscribe(EventTopic.DECISION_BLOCKED.value, lambda event: received.append(event))
         bus.publish(_make_event(EventTopic.DECISION_CREATED.value))
         assert len(received) == 0
 
@@ -51,40 +53,89 @@ class TestInMemoryEventBus:
         assert len(bus.get_history(EventTopic.DECISION_BLOCKED.value)) == 1
         assert len(bus.get_history(EventTopic.DECISION_CREATED.value)) == 2
 
-    def test_close_prevents_publish(self):
+    def test_close_prevents_publish_and_subscribe(self):
         bus = InMemoryEventBus()
         bus.close()
-        try:
+        with pytest.raises(RuntimeError, match="closed"):
             bus.publish(_make_event())
-            assert False, "should have raised"
-        except RuntimeError:
-            pass
+        with pytest.raises(RuntimeError, match="closed"):
+            bus.subscribe("topic", lambda event: None)
 
     def test_handler_exception_does_not_crash(self):
         bus = InMemoryEventBus()
-        bus.subscribe(EventTopic.DECISION_CREATED.value, lambda e: 1 / 0)  # type: ignore[arg-type]
-        bus.publish(_make_event())  # should not raise
+        bus.subscribe(EventTopic.DECISION_CREATED.value, lambda event: 1 / 0)
+        bus.publish(_make_event())
         assert len(bus.get_history()) == 1
+
+    def test_history_isolated_from_input_and_reader_mutation(self):
+        bus = InMemoryEventBus()
+        event = _make_event()
+        bus.publish(event)
+        event.payload["decision"] = "allow"
+        first_read = bus.get_history()
+        assert first_read[0].payload["decision"] == "block"
+        first_read[0].payload["decision"] = "review"
+        assert bus.get_history()[0].payload["decision"] == "block"
+
+    def test_negative_history_limit_rejected(self):
+        with pytest.raises(ValueError, match="limit"):
+            InMemoryEventBus().get_history(limit=-1)
 
 
 class TestAsyncEventBus:
-    def test_async_publish(self):
+    def test_async_publish_and_close_drain(self):
         inner = InMemoryEventBus()
-        bus = AsyncEventBus(inner, queue_size=100)
-        bus.publish(_make_event())
-        time.sleep(0.3)  # let the worker drain
-        assert len(inner.get_history()) == 1
-        bus.close()
-
-    def test_async_subscribe(self):
-        inner = InMemoryEventBus()
+        entered = threading.Event()
+        release = threading.Event()
         received = []
-        inner.subscribe(EventTopic.DECISION_CREATED.value, lambda e: received.append(e))
-        bus = AsyncEventBus(inner)
+
+        def blocking_handler(event):
+            entered.set()
+            assert release.wait(timeout=2)
+            received.append(event)
+
+        inner.subscribe(EventTopic.DECISION_CREATED.value, blocking_handler)
+        bus = AsyncEventBus(inner, queue_size=2)
         bus.publish(_make_event())
-        time.sleep(0.3)
-        assert len(received) == 1
+        assert entered.wait(timeout=1)
+        bus.publish(_make_event())
+        closer = threading.Thread(target=bus.close)
+        closer.start()
+        release.set()
+        closer.join(timeout=2)
+        assert not closer.is_alive()
+        assert len(received) == 2
+        assert len(inner.get_history()) == 2
+
+    def test_queue_saturation_is_explicit(self):
+        inner = InMemoryEventBus()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def blocking_handler(event):
+            entered.set()
+            assert release.wait(timeout=2)
+
+        inner.subscribe(EventTopic.DECISION_CREATED.value, blocking_handler)
+        bus = AsyncEventBus(inner, queue_size=1)
+        bus.publish(_make_event())
+        assert entered.wait(timeout=1)
+        bus.publish(_make_event())
+        with pytest.raises(BufferError, match="full"):
+            bus.publish(_make_event())
+        release.set()
         bus.close()
+        assert len(inner.get_history()) == 2
+
+    def test_publish_after_close_rejected(self):
+        bus = AsyncEventBus(InMemoryEventBus())
+        bus.close()
+        with pytest.raises(RuntimeError, match="closed"):
+            bus.publish(_make_event())
+
+    def test_invalid_queue_size_rejected(self):
+        with pytest.raises(ValueError, match="queue_size"):
+            AsyncEventBus(InMemoryEventBus(), queue_size=0)
 
 
 class TestDecisionEventHelper:
