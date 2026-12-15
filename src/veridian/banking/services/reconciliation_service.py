@@ -107,8 +107,11 @@ class ReconciliationEngine:
                 continue
 
             account_entries = snapshot["account_entries"].get(account_id, ())
+            global_account_entries = [
+                entry for entry in entries if entry.account_id == account_id
+            ]
             invalid_currency_entries = [
-                entry.id for entry in account_entries
+                entry.id for entry in global_account_entries
                 if entry.currency != account.currency
             ]
             if invalid_currency_entries:
