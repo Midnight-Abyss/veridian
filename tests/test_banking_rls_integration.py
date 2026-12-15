@@ -60,7 +60,7 @@ def test_postgres_rls_filters_rows_even_without_repository_tenant_predicates(uow
 
 
 def test_rls_is_enabled_and_forced_on_every_tenant_owned_banking_table(uow: UnitOfWork) -> None:
-    expected = {"customers", "accounts", "transactions", "ledger_entries", "disputes"}
+    expected = {"customers", "accounts", "transactions", "ledger_entries", "disputes", "audit_logs"}
     with uow._engine.connect() as connection:
         rows = connection.execute(
             text(
@@ -166,4 +166,54 @@ def test_dispute_rls_derives_tenant_from_both_owner_records(uow: UnitOfWork) -> 
                     ":customer_b, 'unauthorized', 'submitted', 10.00, 'USD', 'cross tenant')"
                 ),
                 {"id": str(uuid.uuid4()), "tenant_a": tenant_a, "customer_b": customer_b},
+            )
+
+
+def _insert_audit_log(uow: UnitOfWork, tenant_id: str, entry_id: str) -> None:
+    with uow.begin(tenant_id=tenant_id) as active:
+        active.session.execute(
+            text(
+                "INSERT INTO audit_logs "
+                "(id, tenant_id, entity_type, entity_id, action, hash, previous_hash) "
+                "VALUES (:id, :tenant_id, 'customer', :entity_id, 'create', :hash, :previous_hash)"
+            ),
+            {
+                "id": entry_id,
+                "tenant_id": tenant_id,
+                "entity_id": entry_id,
+                "hash": "a" * 64,
+                "previous_hash": "0" * 64,
+            },
+        )
+
+
+def test_audit_log_rls_scopes_reads_and_rejects_cross_tenant_writes(uow: UnitOfWork) -> None:
+    suffix = uuid.uuid4().hex
+    tenant_a, tenant_b = f"audit-a-{suffix}", f"audit-b-{suffix}"
+    entry_a, entry_b = str(uuid.uuid4()), str(uuid.uuid4())
+    _insert_audit_log(uow, tenant_a, entry_a)
+    _insert_audit_log(uow, tenant_b, entry_b)
+
+    with uow.begin(tenant_id=tenant_a) as active:
+        visible = active.session.execute(
+            text("SELECT id FROM audit_logs WHERE id IN (:a, :b) ORDER BY id"),
+            {"a": entry_a, "b": entry_b},
+        ).scalars().all()
+    assert visible == [entry_a]
+
+    with uow.begin(tenant_id=tenant_a) as active:
+        with pytest.raises(DBAPIError):
+            active.session.execute(
+                text(
+                    "INSERT INTO audit_logs "
+                    "(id, tenant_id, entity_type, entity_id, action, hash, previous_hash) "
+                    "VALUES (:id, :tenant_b, 'customer', :entity_id, 'create', :hash, :previous_hash)"
+                ),
+                {
+                    "id": str(uuid.uuid4()),
+                    "tenant_b": tenant_b,
+                    "entity_id": "cross-tenant",
+                    "hash": "b" * 64,
+                    "previous_hash": "0" * 64,
+                },
             )
