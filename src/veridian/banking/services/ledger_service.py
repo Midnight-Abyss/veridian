@@ -22,9 +22,11 @@ class LedgerService:
         self._global_chain = LedgerChain()
 
     def get_chain(self, account_id: str) -> LedgerChain:
-        if account_id not in self._chains:
-            self._chains[account_id] = LedgerChain()
-        return self._chains[account_id]
+        # Compatibility API: callers must not mutate the returned chain directly.
+        with self._lock:
+            if account_id not in self._chains:
+                self._chains[account_id] = LedgerChain()
+            return self._chains[account_id]
 
     @property
     def global_chain(self) -> LedgerChain:
@@ -144,6 +146,20 @@ class LedgerService:
     def get_entries(self, account_id: str) -> list[LedgerEntry]:
         chain = self.get_chain(account_id)
         return chain.get_account_entries(account_id)
+
+    def get_consistent_snapshot(self) -> dict:
+        """Return a detached view of all chains under one service lock."""
+        with self._lock:
+            account_entries = {
+                account_id: tuple(copy.copy(entry) for entry in chain.entries)
+                for account_id, chain in self._chains.items()
+            }
+            return {
+                "global_entries": tuple(copy.copy(entry) for entry in self._global_chain.entries),
+                "account_entries": account_entries,
+                "global_integrity": self._global_chain.verify_integrity(),
+                "account_integrity": {key: chain.verify_integrity() for key, chain in self._chains.items()},
+            }
 
     def _require_tenant_id(self, tenant_id: str) -> str:
         if not isinstance(tenant_id, str) or not tenant_id.strip():
