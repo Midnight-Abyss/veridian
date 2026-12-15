@@ -123,12 +123,35 @@ class LedgerChain:
         return [e for e in self.entries if e.transaction_id == transaction_id]
 
     def verify_double_entry(self, transaction_id: str) -> bool:
+        """Verify non-empty, positive debit/credit legs balance per currency."""
         tx_entries = self.get_entries_for_transaction(transaction_id)
-        if not tx_entries:
-            return True
-        total_debits = sum(e.amount for e in tx_entries if e.entry_type == EntryType.DEBIT)
-        total_credits = sum(e.amount for e in tx_entries if e.entry_type == EntryType.CREDIT)
-        return total_debits == total_credits
+        if len(tx_entries) < 2:
+            return False
+
+        totals: dict[str, dict[EntryType, Decimal]] = {}
+        for entry in tx_entries:
+            if (
+                not isinstance(entry.amount, Decimal)
+                or not entry.amount.is_finite()
+                or entry.amount <= Decimal("0")
+                or not isinstance(entry.currency, str)
+                or not entry.currency.strip()
+            ):
+                return False
+            if entry.entry_type not in (EntryType.DEBIT, EntryType.CREDIT):
+                return False
+            currency_totals = totals.setdefault(
+                entry.currency,
+                {EntryType.DEBIT: Decimal("0"), EntryType.CREDIT: Decimal("0")},
+            )
+            currency_totals[entry.entry_type] += entry.amount
+
+        return bool(totals) and all(
+            amounts[EntryType.DEBIT] > Decimal("0")
+            and amounts[EntryType.CREDIT] > Decimal("0")
+            and amounts[EntryType.DEBIT] == amounts[EntryType.CREDIT]
+            for amounts in totals.values()
+        )
 
     @property
     def total_entries(self) -> int:
