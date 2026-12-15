@@ -207,6 +207,8 @@ class TransactionService:
 
             if source.currency != dest.currency:
                 raise InvalidTransactionError("Currency mismatch between accounts")
+            if transaction.currency != source.currency:
+                raise InvalidTransactionError("Transaction currency does not match account currency")
 
             source_balance_before = source.balance
             dest_balance_before = dest.balance
@@ -246,6 +248,8 @@ class TransactionService:
 
         with account_lock:
             dest = self._account_service.get_account(transaction.dest_account_id)
+            if transaction.currency != dest.currency:
+                raise InvalidTransactionError("Transaction currency does not match account currency")
             balance_before = dest.balance
 
             dest.credit(transaction.amount)
@@ -278,6 +282,8 @@ class TransactionService:
 
         with account_lock:
             source = self._account_service.get_account(transaction.source_account_id)
+            if transaction.currency != source.currency:
+                raise InvalidTransactionError("Transaction currency does not match account currency")
             balance_before = source.balance
 
             source.debit(transaction.amount)
