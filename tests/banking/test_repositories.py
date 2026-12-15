@@ -655,6 +655,7 @@ class TestAuditRepository:
             user_id="user-1",
             previous_state={"status": "pending"},
             new_state={"status": "active"},
+            tenant_id="tenant-a",
         )
         session.commit()
         assert repo.verify_integrity() is True
