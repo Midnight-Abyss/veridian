@@ -173,3 +173,10 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - Added explicit coverage for a missing tenant selector.
 - The current route already rejects both conditions through its JWT tenant-membership check and required-header validation; this change locks those behaviors into API-level tests.
 - Repository/domain tenant isolation tests remain separate and continue to cover cross-tenant account, transaction, ledger and reversal references.
+
+
+## Demo server exposure hardening (2026-12-15)
+
+- The legacy in-memory demo banking server now binds to 127.0.0.1 by default and rejects non-loopback or ambiguous bind addresses. This prevents accidental LAN/WAN exposure of demo endpoints that use static demo PINs and do not implement a complete remote authorization boundary.
+- Added regression coverage for loopback default and rejection of wildcard, external, hostname and IPv6 bind inputs.
+- This is containment, not production authentication. The demo server remains an in-memory demonstration service; use the separate persistent banking runtime for tenant-authorized API validation. Wildcard CORS and demo credentials remain unsuitable for production even on a loopback-bound service.
