@@ -294,10 +294,15 @@ class PostgresDecisionRepository:
     @staticmethod
     def _set_audit_tenant_context(conn: Any, tenant_id: str) -> None:
         """Set transaction-local tenant context before touching RLS-protected audit rows."""
-        if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+        if (
+            not isinstance(tenant_id, str)
+            or not tenant_id
+            or tenant_id != tenant_id.strip()
+            or len(tenant_id) > 128
+        ):
             raise ValueError("A valid tenant_id is required for audit access")
         with conn.cursor() as cur:
-            cur.execute("SELECT set_config('veridian.tenant_id', %s, true)", (tenant_id.strip(),))
+            cur.execute("SELECT set_config('veridian.tenant_id', %s, true)", (tenant_id,))
 
     def close(self) -> None:
         """Shutdown the connection pool if active."""
