@@ -196,3 +196,12 @@ The persistent-only banking runtime now rejects all SQLite URLs, including file-
 - Account transaction listings verify the account's tenant before returning records and enforce a bounded integer limit (1–500).
 - Added regression coverage for cross-tenant reads, cross-tenant account listing, missing tenant identifiers and invalid limits.
 - Boundary: existing legacy HTTP handlers are still unmounted and continue to lack authenticated tenant context. These service methods do not make the legacy router safe to expose and do not replace the persistent-only API. Route wiring remains a separate release gate.
+
+
+## Implementation update — 2026-12-15 (tenant-scoped in-memory ledger reads)
+
+- Added explicit tenant-scoped APIs for account ledger entries, transaction legs, account balances and statements in the in-memory ledger service.
+- Reads filter on the persisted ledger entry tenant identity, including the case where account IDs and transaction IDs collide across tenants in the in-memory adapter.
+- Tenant identifiers are mandatory; statement limits are constrained to 1–500. Legacy unscoped methods remain for compatibility and must not be mounted in authenticated multi-tenant routes.
+- Added regression tests proving same-ID cross-tenant ledger entries and balances are isolated, plus missing-tenant and limit validation.
+- This is additive adapter hardening. It does not make the legacy global ledger APIs safe for external exposure, nor does it replace PostgreSQL repository/RLS enforcement.
