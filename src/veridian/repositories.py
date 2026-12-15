@@ -69,7 +69,7 @@ def _decision_saved_audit_details(response_payload: dict[str, Any]) -> dict[str,
 class SQLiteDecisionRepository:
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
-        self._init_db()
+        self._verify_schema()
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=5.0)
@@ -317,39 +317,21 @@ class PostgresDecisionRepository:
         except Exception:
             return False
 
-    def _init_db(self) -> None:
+    def _verify_schema(self) -> None:
+        """Require Alembic-managed tables and the exact security migration head.
+
+        Runtime identities must not create or alter application schema. Migrations
+        own table lifecycle, RLS policies, grants and data transformations.
+        """
         with self._connect() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS decisions (
-                        id BIGSERIAL PRIMARY KEY,
-                        tenant_id TEXT NOT NULL,
-                        transaction_id TEXT NOT NULL,
-                        request_json JSONB NOT NULL,
-                        response_json JSONB NOT NULL,
-                        deterministic_decision TEXT NOT NULL,
-                        final_decision TEXT NOT NULL,
-                        artifact_hash TEXT NOT NULL,
-                        created_at TIMESTAMPTZ DEFAULT NOW(),
-                        UNIQUE(tenant_id, transaction_id)
-                    )
-                    """
-                )
-                cur.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS audit_events (
-                        id BIGSERIAL PRIMARY KEY,
-                        tenant_id TEXT NOT NULL,
-                        transaction_id TEXT,
-                        actor_sub TEXT,
-                        event_type TEXT NOT NULL,
-                        details_json JSONB NOT NULL,
-                        created_at TIMESTAMPTZ DEFAULT NOW()
-                    )
-                    """
-                )
-            conn.commit()
+                cur.execute("SELECT version_num FROM alembic_version")
+                revisions = cur.fetchall()
+        if revisions != [("010_audit_events_tenant_rls",)]:
+            raise RuntimeError(
+                "PostgreSQL decision repository requires Alembic head "
+                "010_audit_events_tenant_rls; apply migrations before startup"
+            )
 
     def _classify_postgres_error(self, exc: Exception, *, operation: str) -> RepositoryError:
         sqlstate = getattr(exc, "sqlstate", None)
