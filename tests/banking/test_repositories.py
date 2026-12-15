@@ -672,6 +672,32 @@ class TestAuditRepository:
         session.commit()
         assert repo.verify_integrity() is False
 
+    def test_add_rejects_invalid_tenant_identifiers(self, session):
+        repo = AuditRepository(session)
+        for tenant_id in ("", " ", "../tenant", "tenant/a", "x" * 129):
+            with pytest.raises(ValueError, match="tenant_id"):
+                repo.add(
+                    entity_type="customer",
+                    entity_id="cust-1",
+                    action="create",
+                    tenant_id=tenant_id,
+                )
+        assert repo.count() == 0
+
+    def test_verify_integrity_detects_tenant_identity_tampering(self, session):
+        repo = AuditRepository(session)
+        entry = repo.add(
+            entity_type="customer",
+            entity_id="cust-1",
+            action="create",
+            tenant_id="tenant-a",
+        )
+        session.commit()
+        assert repo.verify_integrity() is True
+        entry.tenant_id = "tenant-b"
+        session.commit()
+        assert repo.verify_integrity() is False
+
     def test_count(self, session):
         repo = AuditRepository(session)
         assert repo.count() == 0
