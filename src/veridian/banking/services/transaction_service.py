@@ -210,32 +210,41 @@ class TransactionService:
             if transaction.currency != source.currency:
                 raise InvalidTransactionError("Transaction currency does not match account currency")
 
-            source_balance_before = source.balance
-            dest_balance_before = dest.balance
+            source_state = source.__dict__.copy()
+            dest_state = dest.__dict__.copy()
+            try:
+                source_balance_before = source.balance
+                dest_balance_before = dest.balance
 
-            source.debit(transaction.amount)
-            dest.credit(transaction.amount)
+                source.debit(transaction.amount)
+                dest.credit(transaction.amount)
 
-            source_balance_after = source.balance
-            dest_balance_after = dest.balance
+                source_balance_after = source.balance
+                dest_balance_after = dest.balance
 
-            self._ledger_service.create_double_entry(
-                transaction_id=transaction.id,
-                debit_account_id=transaction.source_account_id,
-                credit_account_id=transaction.dest_account_id,
-                amount=transaction.amount,
-                currency=transaction.currency,
-                debit_balance_before=source_balance_before,
-                debit_balance_after=source_balance_after,
-                credit_balance_before=dest_balance_before,
-                credit_balance_after=dest_balance_after,
-                description=transaction.description,
-                metadata=transaction.metadata,
-                tenant_id=transaction.tenant_id,
-            )
+                self._ledger_service.create_double_entry(
+                    transaction_id=transaction.id,
+                    debit_account_id=transaction.source_account_id,
+                    credit_account_id=transaction.dest_account_id,
+                    amount=transaction.amount,
+                    currency=transaction.currency,
+                    debit_balance_before=source_balance_before,
+                    debit_balance_after=source_balance_after,
+                    credit_balance_before=dest_balance_before,
+                    credit_balance_after=dest_balance_after,
+                    description=transaction.description,
+                    metadata=transaction.metadata,
+                    tenant_id=transaction.tenant_id,
+                )
 
-            transaction.complete()
-            return transaction
+                transaction.complete()
+                return transaction
+            except BaseException:
+                source.__dict__.clear()
+                source.__dict__.update(source_state)
+                dest.__dict__.clear()
+                dest.__dict__.update(dest_state)
+                raise
 
     def process_deposit(
         self,
@@ -250,26 +259,32 @@ class TransactionService:
             dest = self._account_service.get_account(transaction.dest_account_id)
             if transaction.currency != dest.currency:
                 raise InvalidTransactionError("Transaction currency does not match account currency")
-            balance_before = dest.balance
+            account_state = dest.__dict__.copy()
+            try:
+                balance_before = dest.balance
 
-            dest.credit(transaction.amount)
-            balance_after = dest.balance
+                dest.credit(transaction.amount)
+                balance_after = dest.balance
 
-            self._ledger_service.create_entry(
-                transaction_id=transaction.id,
-                account_id=transaction.dest_account_id,
-                entry_type=EntryType.CREDIT,
-                amount=transaction.amount,
-                currency=transaction.currency,
-                balance_before=balance_before,
-                balance_after=balance_after,
-                description=transaction.description,
-                metadata=transaction.metadata,
-                tenant_id=transaction.tenant_id,
-            )
+                self._ledger_service.create_entry(
+                    transaction_id=transaction.id,
+                    account_id=transaction.dest_account_id,
+                    entry_type=EntryType.CREDIT,
+                    amount=transaction.amount,
+                    currency=transaction.currency,
+                    balance_before=balance_before,
+                    balance_after=balance_after,
+                    description=transaction.description,
+                    metadata=transaction.metadata,
+                    tenant_id=transaction.tenant_id,
+                )
 
-            transaction.complete()
-            return transaction
+                transaction.complete()
+                return transaction
+            except BaseException:
+                dest.__dict__.clear()
+                dest.__dict__.update(account_state)
+                raise
 
     def process_withdrawal(
         self,
@@ -284,26 +299,32 @@ class TransactionService:
             source = self._account_service.get_account(transaction.source_account_id)
             if transaction.currency != source.currency:
                 raise InvalidTransactionError("Transaction currency does not match account currency")
-            balance_before = source.balance
+            account_state = source.__dict__.copy()
+            try:
+                balance_before = source.balance
 
-            source.debit(transaction.amount)
-            balance_after = source.balance
+                source.debit(transaction.amount)
+                balance_after = source.balance
 
-            self._ledger_service.create_entry(
-                transaction_id=transaction.id,
-                account_id=transaction.source_account_id,
-                entry_type=EntryType.DEBIT,
-                amount=transaction.amount,
-                currency=transaction.currency,
-                balance_before=balance_before,
-                balance_after=balance_after,
-                description=transaction.description,
-                metadata=transaction.metadata,
-                tenant_id=transaction.tenant_id,
-            )
+                self._ledger_service.create_entry(
+                    transaction_id=transaction.id,
+                    account_id=transaction.source_account_id,
+                    entry_type=EntryType.DEBIT,
+                    amount=transaction.amount,
+                    currency=transaction.currency,
+                    balance_before=balance_before,
+                    balance_after=balance_after,
+                    description=transaction.description,
+                    metadata=transaction.metadata,
+                    tenant_id=transaction.tenant_id,
+                )
 
-            transaction.complete()
-            return transaction
+                transaction.complete()
+                return transaction
+            except BaseException:
+                source.__dict__.clear()
+                source.__dict__.update(account_state)
+                raise
 
     def process_transaction(
         self,
@@ -352,26 +373,32 @@ class TransactionService:
             source = self._account_service.get_account(transaction.source_account_id)
             if transaction.currency != source.currency:
                 raise InvalidTransactionError("Transaction currency does not match account currency")
-            balance_before = source.balance
+            account_state = source.__dict__.copy()
+            try:
+                balance_before = source.balance
 
-            source.debit(transaction.amount)
-            balance_after = source.balance
+                source.debit(transaction.amount)
+                balance_after = source.balance
 
-            self._ledger_service.create_entry(
-                transaction_id=transaction.id,
-                account_id=transaction.source_account_id,
-                entry_type=EntryType.DEBIT,
-                amount=transaction.amount,
-                currency=transaction.currency,
-                balance_before=balance_before,
-                balance_after=balance_after,
-                description=transaction.description or "Fee",
-                metadata=transaction.metadata,
-                tenant_id=transaction.tenant_id,
-            )
+                self._ledger_service.create_entry(
+                    transaction_id=transaction.id,
+                    account_id=transaction.source_account_id,
+                    entry_type=EntryType.DEBIT,
+                    amount=transaction.amount,
+                    currency=transaction.currency,
+                    balance_before=balance_before,
+                    balance_after=balance_after,
+                    description=transaction.description or "Fee",
+                    metadata=transaction.metadata,
+                    tenant_id=transaction.tenant_id,
+                )
 
-            transaction.complete()
-            return transaction
+                transaction.complete()
+                return transaction
+            except BaseException:
+                source.__dict__.clear()
+                source.__dict__.update(account_state)
+                raise
 
     def _process_interest(self, transaction: Transaction) -> Transaction:
         if not transaction.dest_account_id:
@@ -383,26 +410,32 @@ class TransactionService:
             dest = self._account_service.get_account(transaction.dest_account_id)
             if transaction.currency != dest.currency:
                 raise InvalidTransactionError("Transaction currency does not match account currency")
-            balance_before = dest.balance
+            account_state = dest.__dict__.copy()
+            try:
+                balance_before = dest.balance
 
-            dest.credit(transaction.amount)
-            balance_after = dest.balance
+                dest.credit(transaction.amount)
+                balance_after = dest.balance
 
-            self._ledger_service.create_entry(
-                transaction_id=transaction.id,
-                account_id=transaction.dest_account_id,
-                entry_type=EntryType.CREDIT,
-                amount=transaction.amount,
-                currency=transaction.currency,
-                balance_before=balance_before,
-                balance_after=balance_after,
-                description=transaction.description or "Interest",
-                metadata=transaction.metadata,
-                tenant_id=transaction.tenant_id,
-            )
+                self._ledger_service.create_entry(
+                    transaction_id=transaction.id,
+                    account_id=transaction.dest_account_id,
+                    entry_type=EntryType.CREDIT,
+                    amount=transaction.amount,
+                    currency=transaction.currency,
+                    balance_before=balance_before,
+                    balance_after=balance_after,
+                    description=transaction.description or "Interest",
+                    metadata=transaction.metadata,
+                    tenant_id=transaction.tenant_id,
+                )
 
-            transaction.complete()
-            return transaction
+                transaction.complete()
+                return transaction
+            except BaseException:
+                dest.__dict__.clear()
+                dest.__dict__.update(account_state)
+                raise
 
     def reverse_transaction(
         self,
