@@ -1,6 +1,8 @@
 """Tests for banking services."""
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Barrier
 
 import pytest
 
@@ -368,3 +370,18 @@ class TestComplianceService:
         )
         alerts = compliance_service.screen_transaction(tx)
         assert any(a.alert_type == "ctr_required" for a in alerts)
+
+
+
+def test_transaction_service_reuses_one_account_lock_under_concurrency(transaction_service):
+    workers = 16
+    barrier = Barrier(workers)
+
+    def acquire_lock(_index):
+        barrier.wait(timeout=5)
+        return transaction_service._get_lock("shared-account")
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        locks = list(executor.map(acquire_lock, range(workers)))
+
+    assert all(lock is locks[0] for lock in locks)
