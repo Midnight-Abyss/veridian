@@ -113,7 +113,9 @@ class WebhookConfig:
 class _NoRedirectHandler(HTTPRedirectHandler):
     """Prevent configured webhook endpoints from redirecting delivery elsewhere."""
 
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(
+        self, req: Request, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> None:
         return None
 
 
@@ -263,7 +265,7 @@ class WebhookDispatcher:
         return event.final_decision in self.config.events
 
     def dispatch(self, event: DecisionEvent) -> None:
-        """Queue and send the event asynchronously."""
+        """Start a bounded asynchronous delivery or reject overload explicitly."""
         if not self.should_dispatch(event):
             return
         if not self._slots.acquire(blocking=False):
