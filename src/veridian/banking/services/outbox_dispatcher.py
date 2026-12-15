@@ -5,7 +5,8 @@ side effect succeeds but before the delivery acknowledgement commits.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from threading import Event, Lock, Thread
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -122,3 +123,118 @@ class OutboxDispatcher:
                 retry_delay_seconds=self.retry_delay_seconds,
                 max_attempts=self.max_attempts,
             )
+
+
+class OutboxWorker:
+    """Managed polling lifecycle around an at-least-once dispatcher.
+
+    The tenant provider is explicit: this worker never discovers tenants by
+    bypassing RLS or enumerating the database. Stop is cooperative and joins
+    the non-daemon worker thread so callers can own shutdown ordering.
+    """
+
+    def __init__(
+        self,
+        dispatcher: OutboxDispatcher,
+        tenant_ids: Callable[[], Iterable[str]],
+        *,
+        poll_interval_seconds: float = 1.0,
+    ) -> None:
+        if not callable(tenant_ids):
+            raise ValueError("tenant_ids must be a callable provider")
+        if (
+            not isinstance(poll_interval_seconds, (int, float))
+            or isinstance(poll_interval_seconds, bool)
+            or not 0.05 <= poll_interval_seconds <= 60
+        ):
+            raise ValueError("poll_interval_seconds must be between 0.05 and 60")
+        self._dispatcher = dispatcher
+        self._tenant_ids = tenant_ids
+        self._poll_interval_seconds = float(poll_interval_seconds)
+        self._stop_event = Event()
+        self._state_lock = Lock()
+        self._thread: Thread | None = None
+        self._last_error: str | None = None
+        self._last_result: dict[str, dict[str, int]] = {}
+
+    @property
+    def is_running(self) -> bool:
+        with self._state_lock:
+            return self._thread is not None and self._thread.is_alive()
+
+    @property
+    def last_error(self) -> str | None:
+        with self._state_lock:
+            return self._last_error
+
+    @property
+    def last_result(self) -> dict[str, dict[str, int]]:
+        with self._state_lock:
+            return {tenant: dict(result) for tenant, result in self._last_result.items()}
+
+    def run_once(self) -> dict[str, dict[str, int]]:
+        """Dispatch at most one bounded batch per explicitly supplied tenant."""
+        supplied = self._tenant_ids()
+        if supplied is None:
+            raise ValueError("tenant_ids provider returned None")
+        tenants: list[str] = []
+        seen: set[str] = set()
+        for tenant_id in supplied:
+            if not isinstance(tenant_id, str) or not tenant_id.strip() or len(tenant_id) > 128:
+                raise ValueError("tenant_ids provider returned an invalid tenant")
+            if tenant_id not in seen:
+                seen.add(tenant_id)
+                tenants.append(tenant_id)
+            if len(tenants) > 1000:
+                raise ValueError("tenant_ids provider exceeded the 1,000-tenant batch limit")
+        return {
+            tenant_id: self._dispatcher.dispatch_batch(tenant_id)
+            for tenant_id in tenants
+        }
+
+    def start(self) -> None:
+        """Start one owned, non-daemon worker thread."""
+        with self._state_lock:
+            if self._thread is not None and self._thread.is_alive():
+                raise RuntimeError("Outbox worker is already running")
+            self._stop_event.clear()
+            self._last_error = None
+            self._thread = Thread(
+                target=self._run,
+                name=f"{self._dispatcher.worker_id}-outbox",
+                daemon=False,
+            )
+            self._thread.start()
+
+    def stop(self, timeout: float | None = 10.0) -> bool:
+        """Request cooperative shutdown and return whether the thread stopped."""
+        if timeout is not None and (
+            not isinstance(timeout, (int, float))
+            or isinstance(timeout, bool)
+            or timeout < 0
+        ):
+            raise ValueError("timeout must be a non-negative number or None")
+        self._stop_event.set()
+        with self._state_lock:
+            thread = self._thread
+        if thread is None:
+            return True
+        thread.join(timeout)
+        stopped = not thread.is_alive()
+        if stopped:
+            with self._state_lock:
+                if self._thread is thread:
+                    self._thread = None
+        return stopped
+
+    def _run(self) -> None:
+        while not self._stop_event.is_set():
+            try:
+                result = self.run_once()
+                with self._state_lock:
+                    self._last_result = result
+                    self._last_error = None
+            except Exception as exc:
+                with self._state_lock:
+                    self._last_error = _bounded_error(exc)
+            self._stop_event.wait(self._poll_interval_seconds)
