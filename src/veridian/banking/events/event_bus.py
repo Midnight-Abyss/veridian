@@ -8,6 +8,10 @@ import threading
 from datetime import datetime, timezone
 from enum import Enum
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
+
+from veridian.webhooks import _NoRedirectHandler, _PinnedHTTPSHandler, _resolve_public_webhook_ip
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -117,10 +121,28 @@ class WebhookDispatcher:
         self._delivery_log: list[dict] = []
 
     def register_endpoint(self, url: str, events: list[BankingEventType], secret: str | None = None) -> None:
+        parsed = urlsplit(url)
+        if (
+            parsed.scheme.lower() != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.fragment
+            or parsed.netloc.endswith(":")
+        ):
+            raise ValueError("banking webhook URL must be HTTPS without credentials or fragments")
+        try:
+            parsed.port
+        except ValueError as exc:
+            raise ValueError("banking webhook URL has an invalid port") from exc
+        if not isinstance(events, list) or not events:
+            raise ValueError("banking webhook events must be a non-empty list")
+        if secret is not None and not isinstance(secret, str):
+            raise ValueError("banking webhook secret must be text")
         self._endpoints.append(
             {
                 "url": url,
-                "events": events,
+                "events": list(events),
                 "secret": secret,
                 "active": True,
             }
@@ -135,18 +157,21 @@ class WebhookDispatcher:
 
             if event.type in endpoint["events"]:
                 result = {
-                    "endpoint": endpoint["url"],
+                    "endpoint": urlsplit(endpoint["url"]).hostname,
                     "event_id": event.id,
                     "status": "pending",
                     "timestamp": datetime.now(timezone.utc).isoformat(),
                 }
 
                 try:
-                    import urllib.error
-                    import urllib.request
-
                     payload = event.to_json().encode()
-                    req = urllib.request.Request(
+                    _hostname, _port, pinned_ip = _resolve_public_webhook_ip(endpoint["url"])
+                    opener = build_opener(
+                        ProxyHandler({}),
+                        _NoRedirectHandler(),
+                        _PinnedHTTPSHandler(pinned_ip),
+                    )
+                    req = Request(
                         endpoint["url"],
                         data=payload,
                         headers={"Content-Type": "application/json"},
@@ -163,12 +188,12 @@ class WebhookDispatcher:
                         ).hexdigest()
                         req.add_header("X-Banking-Signature", signature)
 
-                    with urllib.request.urlopen(req, timeout=10) as response:  # nosec B310 — URL is a registered webhook endpoint (operator-configured, not user input)
+                    with opener.open(req, timeout=10) as response:
                         result["status"] = "delivered"
                         result["response_code"] = response.status
-                except Exception as e:
+                except Exception as exc:
                     result["status"] = "failed"
-                    result["error"] = str(e)
+                    result["error_type"] = type(exc).__name__
 
                 self._delivery_log.append(result)
                 results.append(result)
