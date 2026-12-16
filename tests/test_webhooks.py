@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import socket
 import threading
+
+import veridian.webhooks as webhook_module
 
 import pytest
 
@@ -88,6 +91,7 @@ class TestWebhookConfiguration:
             "https://user:password@hooks.example.com/alerts",
             "https://hooks.example.com/alerts#fragment",
             "https://hooks.example.com:99999/alerts",
+            "https://hooks.example.com:/alerts",
         ],
     )
     def test_rejects_unsafe_or_malformed_urls(self, url):
@@ -165,3 +169,65 @@ def test_dispatch_bounds_concurrency_and_snapshots_mutable_event_fields(monkeypa
     assert dispatcher._slots.acquire(timeout=1)
     dispatcher._slots.release()
     assert received[0].reasons == ["high velocity", "large amount"]
+
+
+def test_webhook_dns_resolution_rejects_private_and_mixed_address_sets(monkeypatch):
+    public_record = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))
+    private_record = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))
+
+    monkeypatch.setattr(webhook_module.socket, "getaddrinfo", lambda *_args, **_kwargs: [public_record])
+    assert webhook_module._resolve_public_webhook_ip("https://hooks.example.test/path") == (
+        "hooks.example.test", 443, "8.8.8.8"
+    )
+
+    monkeypatch.setattr(
+        webhook_module.socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [public_record, private_record],
+    )
+    with pytest.raises(ValueError, match="non-public"):
+        webhook_module._resolve_public_webhook_ip("https://hooks.example.test/path")
+
+
+def test_webhook_literal_private_ip_is_rejected_without_dns(monkeypatch):
+    def unexpected_dns(*_args, **_kwargs):
+        raise AssertionError("IP literals must not trigger DNS")
+
+    monkeypatch.setattr(webhook_module.socket, "getaddrinfo", unexpected_dns)
+    with pytest.raises(ValueError, match="non-public"):
+        webhook_module._resolve_public_webhook_ip("https://127.0.0.1/hook")
+
+
+def test_pinned_https_connection_uses_ip_for_socket_and_hostname_for_tls(monkeypatch):
+    class FakeSocket:
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    class FakeTLSContext:
+        def __init__(self):
+            self.server_hostname = None
+
+        def wrap_socket(self, raw_socket, *, server_hostname):
+            self.server_hostname = server_hostname
+            return raw_socket
+
+    raw_socket = FakeSocket()
+    tls_context = FakeTLSContext()
+    connected_to = []
+    monkeypatch.setattr(
+        webhook_module.socket,
+        "create_connection",
+        lambda address, *_args, **_kwargs: connected_to.append(address) or raw_socket,
+    )
+
+    connection = webhook_module._PinnedHTTPSConnection(
+        "hooks.example.test", "8.8.8.8", timeout=1
+    )
+    connection._context = tls_context
+    connection.connect()
+
+    assert connected_to == [("8.8.8.8", 443)]
+    assert tls_context.server_hostname == "hooks.example.test"
+    assert connection.sock is raw_socket
