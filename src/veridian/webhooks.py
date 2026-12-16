@@ -20,7 +20,6 @@ import logging
 import math
 import re
 import socket
-import ssl
 import threading
 import time
 from dataclasses import dataclass, field, replace
