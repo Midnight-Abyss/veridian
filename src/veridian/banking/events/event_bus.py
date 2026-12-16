@@ -132,9 +132,11 @@ class WebhookDispatcher:
         ):
             raise ValueError("banking webhook URL must be HTTPS without credentials or fragments")
         try:
-            parsed.port
+            port = parsed.port
         except ValueError as exc:
             raise ValueError("banking webhook URL has an invalid port") from exc
+        if port is not None and not 1 <= port <= 65535:
+            raise ValueError("banking webhook URL port is out of range")
         if not isinstance(events, list) or not events:
             raise ValueError("banking webhook events must be a non-empty list")
         if secret is not None and not isinstance(secret, str):
