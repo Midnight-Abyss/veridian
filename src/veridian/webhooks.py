@@ -20,6 +20,7 @@ import logging
 import math
 import re
 import socket
+import ssl
 import threading
 import time
 from dataclasses import dataclass, field, replace
@@ -138,7 +139,10 @@ def _resolve_public_webhook_ip(url: str) -> tuple[str, int, str]:
         records = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
         addresses = []
         for record in records:
-            address = ipaddress.ip_address(record[4][0].split("%", 1)[0])
+            socket_address = record[4][0]
+            if not isinstance(socket_address, str):
+                raise ValueError("webhook DNS returned an invalid socket address")
+            address = ipaddress.ip_address(socket_address.split("%", 1)[0])
             if address not in addresses:
                 addresses.append(address)
     if not addresses:
@@ -152,17 +156,19 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     """Preserve TLS hostname validation while connecting to a vetted IP."""
 
     def __init__(self, host: str, pinned_ip: str, **kwargs: Any) -> None:
-        super().__init__(host, **kwargs)
+        context = kwargs.pop("context", None)
+        self._tls_context = context if context is not None else ssl.create_default_context()
+        super().__init__(host, context=self._tls_context, **kwargs)
         self._pinned_ip = pinned_ip
 
     def connect(self) -> None:
-        if self._tunnel_host:
+        if getattr(self, "_tunnel_host", None):
             raise OSError("webhook proxy tunneling is disabled")
         raw_socket = socket.create_connection(
-            (self._pinned_ip, self.port), self.timeout, self.source_address
+            (self._pinned_ip, self.port), self.timeout, getattr(self, "source_address", None)
         )
         try:
-            self.sock = self._context.wrap_socket(raw_socket, server_hostname=self.host)
+            self.sock = self._tls_context.wrap_socket(raw_socket, server_hostname=self.host)
         except BaseException:
             raw_socket.close()
             raise
@@ -172,15 +178,17 @@ class _PinnedHTTPSHandler(HTTPSHandler):
     """HTTPS handler that never performs a second DNS lookup at connect time."""
 
     def __init__(self, pinned_ip: str) -> None:
-        super().__init__()
+        context = ssl.create_default_context()
+        super().__init__(context=context, check_hostname=context.check_hostname)
+        self._tls_context = context
         self._pinned_ip = pinned_ip
 
     def https_open(self, request: Request):
         return self.do_open(
             lambda host, **kwargs: _PinnedHTTPSConnection(host, self._pinned_ip, **kwargs),
             request,
-            context=self._context,
-            check_hostname=self._check_hostname,
+            context=self._tls_context,
+            check_hostname=self._tls_context.check_hostname,
         )
 
 
