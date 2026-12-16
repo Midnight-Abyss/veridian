@@ -119,8 +119,15 @@ def _resolve_public_webhook_ip(url: str) -> tuple[str, int, str]:
     """Resolve once per attempt and return a public IP pinned for the TLS socket."""
     parsed = urlsplit(url)
     hostname = parsed.hostname
-    if not hostname or parsed.scheme.lower() != "https":
-        raise ValueError("webhook endpoint must use HTTPS")
+    if (
+        not hostname
+        or parsed.scheme.lower() != "https"
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+        or parsed.netloc.endswith(":")
+    ):
+        raise ValueError("webhook endpoint must be HTTPS without credentials or fragments")
     port = parsed.port or 443
     try:
         literal = ipaddress.ip_address(hostname)
