@@ -13,10 +13,14 @@ Usage:
 
 from __future__ import annotations
 
+import http.client
+import ipaddress
 import json
 import logging
 import math
 import re
+import socket
+import ssl
 import threading
 import time
 from dataclasses import dataclass, field, replace
@@ -25,7 +29,7 @@ from types import MappingProxyType
 from typing import Any
 from urllib.error import URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +66,7 @@ class WebhookConfig:
             or parsed.username is not None
             or parsed.password is not None
             or parsed.fragment
+            or parsed.netloc.endswith(":")
         ):
             raise ValueError("webhook URL must be an HTTPS URL without credentials or fragment")
         try:
@@ -108,6 +113,67 @@ class WebhookConfig:
                 raise ValueError("webhook contains an invalid or reserved header")
             copied_headers[name] = value
         object.__setattr__(self, "headers", MappingProxyType(copied_headers))
+
+
+
+def _resolve_public_webhook_ip(url: str) -> tuple[str, int, str]:
+    """Resolve once per attempt and return a public IP pinned for the TLS socket."""
+    parsed = urlsplit(url)
+    hostname = parsed.hostname
+    if not hostname or parsed.scheme.lower() != "https":
+        raise ValueError("webhook endpoint must use HTTPS")
+    port = parsed.port or 443
+    try:
+        literal = ipaddress.ip_address(hostname)
+        addresses = [literal]
+    except ValueError:
+        records = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+        addresses = []
+        for record in records:
+            address = ipaddress.ip_address(record[4][0].split("%", 1)[0])
+            if address not in addresses:
+                addresses.append(address)
+    if not addresses:
+        raise ValueError("webhook hostname did not resolve to an address")
+    if any(not address.is_global for address in addresses):
+        raise ValueError("webhook endpoint resolves to a non-public address")
+    return hostname, port, addresses[0].compressed
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """Preserve TLS hostname validation while connecting to a vetted IP."""
+
+    def __init__(self, host: str, pinned_ip: str, **kwargs: Any) -> None:
+        super().__init__(host, **kwargs)
+        self._pinned_ip = pinned_ip
+
+    def connect(self) -> None:
+        if self._tunnel_host:
+            raise OSError("webhook proxy tunneling is disabled")
+        raw_socket = socket.create_connection(
+            (self._pinned_ip, self.port), self.timeout, self.source_address
+        )
+        try:
+            self.sock = self._context.wrap_socket(raw_socket, server_hostname=self.host)
+        except BaseException:
+            raw_socket.close()
+            raise
+
+
+class _PinnedHTTPSHandler(HTTPSHandler):
+    """HTTPS handler that never performs a second DNS lookup at connect time."""
+
+    def __init__(self, pinned_ip: str) -> None:
+        super().__init__()
+        self._pinned_ip = pinned_ip
+
+    def https_open(self, request: Request):
+        return self.do_open(
+            lambda host, **kwargs: _PinnedHTTPSConnection(host, self._pinned_ip, **kwargs),
+            request,
+            context=self._context,
+            check_hostname=self._check_hostname,
+        )
 
 
 class _NoRedirectHandler(HTTPRedirectHandler):
@@ -308,16 +374,21 @@ class WebhookDispatcher:
             signature = hmac.new(self.config.secret.encode(), body, hashlib.sha256).hexdigest()
             headers["X-Webhook-Signature"] = f"sha256={signature}"
 
-        opener = build_opener(_NoRedirectHandler())
         for attempt in range(self.config.max_retries):
             try:
+                _hostname, _port, pinned_ip = _resolve_public_webhook_ip(self.config.url)
+                opener = build_opener(
+                    ProxyHandler({}),
+                    _NoRedirectHandler(),
+                    _PinnedHTTPSHandler(pinned_ip),
+                )
                 req = Request(
                     self.config.url,
                     data=body,
                     headers=headers,
                     method="POST",
                 )
-                with opener.open(req, timeout=self.config.timeout_seconds) as resp:  # nosec B310 \u2014 URL is operator-registered WebhookConfig.url, not user input
+                with opener.open(req, timeout=self.config.timeout_seconds) as resp:  # nosec B310 — URL is operator-registered and DNS-pinned to a public IP
                     status = resp.status
                 if 200 <= status < 300:
                     logger.info(
@@ -329,7 +400,7 @@ class WebhookDispatcher:
                         },
                     )
                     return
-            except (URLError, OSError) as exc:
+            except (URLError, OSError, ValueError) as exc:
                 logger.warning(
                     "webhook_delivery_failed",
                     extra={
@@ -345,7 +416,7 @@ class WebhookDispatcher:
         logger.error(
             "webhook_delivery_exhausted",
             extra={
-                "url": self.config.url,
+                "hostname": urlsplit(self.config.url).hostname,
                 "transaction_id": event.transaction_id,
                 "max_retries": self.config.max_retries,
             },
