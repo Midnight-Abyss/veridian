@@ -5,9 +5,9 @@ from __future__ import annotations
 import socket
 import threading
 
-import veridian.webhooks as webhook_module
-
 import pytest
+
+import veridian.webhooks as webhook_module
 
 from veridian.webhooks import (
     DecisionEvent,
