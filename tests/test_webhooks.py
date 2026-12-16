@@ -232,3 +232,20 @@ def test_pinned_https_connection_uses_ip_for_socket_and_hostname_for_tls(monkeyp
     assert connected_to == [("8.8.8.8", 443)]
     assert tls_context.server_hostname == "hooks.example.test"
     assert connection.sock is raw_socket
+
+
+def test_webhook_dns_resolution_rejects_reserved_nat64_transition_addresses(monkeypatch):
+    nat64_record = (
+        socket.AF_INET6,
+        socket.SOCK_STREAM,
+        6,
+        "",
+        ("64:ff9b::7f00:1", 443, 0, 0),
+    )
+    monkeypatch.setattr(
+        webhook_module.socket,
+        "getaddrinfo",
+        lambda *_args, **_kwargs: [nat64_record],
+    )
+    with pytest.raises(ValueError, match="non-public"):
+        webhook_module._resolve_public_webhook_ip("https://hooks.example.test/path")
