@@ -12,6 +12,7 @@ from veridian.banking.events.event_bus import BankingEvent, BankingEventType, We
         "http://hooks.example.test/path",
         "https://user:pass@hooks.example.test/path",
         "https://hooks.example.test:/path",
+        "https://hooks.example.test:0/path",
         "https://hooks.example.test/path#fragment",
     ],
 )
