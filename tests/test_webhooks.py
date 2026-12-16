@@ -8,7 +8,6 @@ import threading
 import pytest
 
 import veridian.webhooks as webhook_module
-
 from veridian.webhooks import (
     DecisionEvent,
     PayloadFormatter,
