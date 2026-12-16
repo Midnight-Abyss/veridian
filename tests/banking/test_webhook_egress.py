@@ -50,3 +50,54 @@ def test_banking_webhook_dispatch_fails_closed_on_non_public_dns(monkeypatch):
     assert results[0]["status"] == "failed"
     assert results[0]["error_type"] == "ValueError"
     assert results[0]["endpoint"] == "hooks.example.test"
+
+
+def test_banking_webhook_uses_pinned_https_handler_and_disables_proxies(monkeypatch):
+    captured = {}
+
+    class FakeResponse:
+        status = 204
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            captured["request"] = request
+            captured["timeout"] = timeout
+            return FakeResponse()
+
+    def fake_build_opener(*handlers):
+        captured["handlers"] = handlers
+        return FakeOpener()
+
+    monkeypatch.setattr(
+        event_bus,
+        "_resolve_public_webhook_ip",
+        lambda _url: ("hooks.example.test", 443, "8.8.8.8"),
+    )
+    monkeypatch.setattr(event_bus, "build_opener", fake_build_opener)
+
+    dispatcher = WebhookDispatcher()
+    dispatcher.register_endpoint(
+        "https://hooks.example.test/path",
+        [BankingEventType.TRANSFER_COMPLETED],
+    )
+    event = BankingEvent(
+        BankingEventType.TRANSFER_COMPLETED,
+        "transfer-002",
+        {"amount": 200},
+        tenant_id="tenant-lab",
+    )
+
+    result = dispatcher.dispatch(event)[0]
+
+    assert result["status"] == "delivered"
+    assert result["response_code"] == 204
+    assert captured["timeout"] == 10
+    assert any(isinstance(handler, event_bus._PinnedHTTPSHandler) for handler in captured["handlers"])
+    assert any(isinstance(handler, event_bus.ProxyHandler) for handler in captured["handlers"])
+    assert captured["request"].get_method() == "POST"
