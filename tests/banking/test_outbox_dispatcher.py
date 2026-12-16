@@ -256,3 +256,32 @@ def test_managed_worker_stop_reports_timeout_then_joins_after_handler_finishes(t
         release_handler.set()
         worker.stop(timeout=2)
         uow._engine.dispose()
+
+
+def test_managed_worker_recovers_after_transient_tenant_provider_error():
+    uow = _uow_with_event()
+    recovered = Event()
+    attempts = 0
+
+    def tenants():
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise OSError("temporary tenant registry outage")
+        recovered.set()
+        return []
+
+    worker = OutboxWorker(
+        OutboxDispatcher(uow, {"lab.event": lambda _event: None}, worker_id="managed-recovery"),
+        tenants,
+        poll_interval_seconds=0.05,
+    )
+    try:
+        worker.start()
+        assert recovered.wait(2)
+        assert worker.last_error is None
+        assert worker.last_result == {}
+        assert worker.stop(timeout=2) is True
+    finally:
+        worker.stop(timeout=2)
+        uow._engine.dispose()
