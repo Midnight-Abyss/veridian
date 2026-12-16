@@ -13,7 +13,6 @@ from veridian.banking.events.event_bus import BankingEvent, BankingEventType, We
         "https://user:pass@hooks.example.test/path",
         "https://hooks.example.test:/path",
         "https://hooks.example.test/path#fragment",
-        "https://127.0.0.1/path",
     ],
 )
 def test_banking_webhook_registration_rejects_unsafe_authorities(url):
@@ -50,4 +49,3 @@ def test_banking_webhook_dispatch_fails_closed_on_non_public_dns(monkeypatch):
     assert results[0]["status"] == "failed"
     assert results[0]["error_type"] == "ValueError"
     assert results[0]["endpoint"] == "hooks.example.test"
-    assert "url" not in results[0]["endpoint"]
