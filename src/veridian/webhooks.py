@@ -143,7 +143,7 @@ def _resolve_public_webhook_ip(url: str) -> tuple[str, int, str]:
                 addresses.append(address)
     if not addresses:
         raise ValueError("webhook hostname did not resolve to an address")
-    if any(not address.is_global for address in addresses):
+    if any(not address.is_global or address.is_reserved for address in addresses):
         raise ValueError("webhook endpoint resolves to a non-public address")
     return hostname, port, addresses[0].compressed
 
