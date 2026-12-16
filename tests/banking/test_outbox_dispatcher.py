@@ -223,8 +223,15 @@ def test_managed_worker_rejects_invalid_tenant_provider_output():
         uow._engine.dispose()
 
 
-def test_managed_worker_stop_reports_timeout_then_joins_after_handler_finishes():
-    uow = _uow_with_event()
+def test_managed_worker_stop_reports_timeout_then_joins_after_handler_finishes(tmp_path):
+    # A file-backed SQLite database is required because the worker uses a
+    # separate thread; sqlite:///:memory: would create a different DB per thread.
+    uow = UnitOfWork(f"sqlite:///{tmp_path / 'worker.db'}")
+    uow.create_tables()
+    with uow.begin(tenant_id="tenant-lab") as active:
+        active.outbox.enqueue(
+            "tenant-lab", "lab.event", "aggregate-1", "dedupe-1", {"value": 7}
+        )
     handler_started = Event()
     release_handler = Event()
 
