@@ -279,9 +279,9 @@ def test_managed_worker_recovers_after_transient_tenant_provider_error():
     try:
         worker.start()
         assert recovered.wait(2)
+        assert worker.stop(timeout=2) is True
         assert worker.last_error is None
         assert worker.last_result == {}
-        assert worker.stop(timeout=2) is True
     finally:
         worker.stop(timeout=2)
         uow._engine.dispose()
