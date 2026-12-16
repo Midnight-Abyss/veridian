@@ -92,6 +92,7 @@ class TestWebhookConfiguration:
             "https://hooks.example.com/alerts#fragment",
             "https://hooks.example.com:99999/alerts",
             "https://hooks.example.com:/alerts",
+            "https://hooks.example.com:0/alerts",
         ],
     )
     def test_rejects_unsafe_or_malformed_urls(self, url):
