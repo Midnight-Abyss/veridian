@@ -128,7 +128,9 @@ def _resolve_public_webhook_ip(url: str) -> tuple[str, int, str]:
         or parsed.netloc.endswith(":")
     ):
         raise ValueError("webhook endpoint must be HTTPS without credentials or fragments")
-    port = parsed.port or 443
+    port = parsed.port if parsed.port is not None else 443
+    if not 1 <= port <= 65535:
+        raise ValueError("webhook endpoint port is out of range")
     try:
         literal = ipaddress.ip_address(hostname)
         addresses = [literal]
