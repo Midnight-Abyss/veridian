@@ -225,7 +225,7 @@ def test_pinned_https_connection_uses_ip_for_socket_and_hostname_for_tls(monkeyp
     connection = webhook_module._PinnedHTTPSConnection(
         "hooks.example.test", "8.8.8.8", timeout=1
     )
-    connection._context = tls_context
+    connection._tls_context = tls_context
     connection.connect()
 
     assert connected_to == [("8.8.8.8", 443)]
